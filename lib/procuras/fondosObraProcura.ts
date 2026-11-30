@@ -12,7 +12,7 @@ export type ResumenFondosObra = {
 };
 
 /**
- * Devuelve null si la obra no tiene ingresos registrados o si el CCO no se pudo leer:
+ * Devuelve null si el CCO no se pudo leer o la obra no tiene ingresos ni gastos:
  * el ticket sale igual, sin el bloque de fondos.
  */
 export async function cargarFondosObraProcura(
@@ -24,7 +24,13 @@ export async function cargarFondosObraProcura(
   try {
     const { cargarCcoDashboard } = await import('@/lib/contabilidad/cargarCcoDashboard');
     const { oficial } = await cargarCcoDashboard(supabase, { proyectoId: pid });
-    if (!(oficial.countIngresos > 0) && !(oficial.ingresos > 0)) return null;
+    if (
+      !(oficial.countIngresos > 0) &&
+      !(oficial.ingresos > 0) &&
+      !(oficial.costoTotal > 0)
+    ) {
+      return null;
+    }
     return {
       ingresosUsd: oficial.ingresos,
       costoTotalUsd: oficial.costoTotal,
@@ -51,6 +57,14 @@ export function bloqueFondosProcura(
     montoEstimadoUsd != null && Number.isFinite(Number(montoEstimadoUsd)) && Number(montoEstimadoUsd) > 0
       ? Number(montoEstimadoUsd)
       : null;
+
+  if (!(fondos.ingresosUsd > 0)) {
+    return (
+      '\n\n💰 <b>Fondos del cliente (CCO)</b>\n' +
+      'Sin ingresos registrados\n' +
+      `Gastado con honorarios: ${usd(fondos.costoTotalUsd)}`
+    );
+  }
 
   let veredicto = '';
   if (fondos.saldoCajaUsd <= 0) {

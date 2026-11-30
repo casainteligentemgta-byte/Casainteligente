@@ -180,6 +180,43 @@ function fmtUsd(n: number): string {
   });
 }
 
+function fmtBs(n: number): string {
+  return n.toLocaleString('es-VE', { maximumFractionDigits: 2 });
+}
+
+/** Sin ingresos de cliente: la tarjeta de caja muestra lo gastado, nunca un saldo negativo. */
+function tarjetaCaja(bloque: CcoKpiBloque, real?: boolean): {
+  title: string;
+  value: string;
+  footnote: string;
+  tone: 'money';
+} {
+  if (bloque.ingresos > 0) {
+    return real
+      ? {
+          title: 'SALDO REAL',
+          value: fmtUsd(bloque.saldoCaja),
+          footnote: 'Poder adquisitivo',
+          tone: 'money',
+        }
+      : {
+          title: 'SALDO EN CAJA',
+          value: fmtUsd(bloque.saldoCaja),
+          footnote: 'Disponible',
+          tone: 'money',
+        };
+  }
+  const gastadoUsd = Math.max(0, Number(bloque.costoTotal) || 0);
+  const ves = Number(bloque.gastadoVes);
+  const vesOk = Number.isFinite(ves) && ves > 0;
+  return {
+    title: 'GASTADO',
+    value: fmtUsd(gastadoUsd),
+    footnote: vesOk ? `≈ ${fmtBs(ves)} Bs` : 'Sin ingresos registrados',
+    tone: 'money',
+  };
+}
+
 function fmtUsdTick(n: number): string {
   if (Math.abs(n) >= 1000) return `${Math.round(n / 1000)}k`;
   return String(Math.round(n));
@@ -258,7 +295,7 @@ function KpiRow({ bloque, honorariosPct, real }: { bloque: CcoKpiBloque; honorar
         { title: 'GASTOS REALES', value: fmtUsd(bloque.gastosNetos), footnote: 'Proporcional', tone: 'brown' as const },
         { title: 'ADMIN REAL', value: fmtUsd(bloque.adminDelegada), footnote: 'Proporcional', tone: 'brown' as const },
         { title: 'COSTO REAL', value: fmtUsd(bloque.costoTotal), footnote: 'Proporcional', tone: 'red' as const },
-        { title: 'SALDO REAL', value: fmtUsd(bloque.saldoCaja), footnote: 'Poder adquisitivo', tone: 'money' as const },
+        tarjetaCaja(bloque, true),
       ]
     : [
         {
@@ -275,7 +312,7 @@ function KpiRow({ bloque, honorariosPct, real }: { bloque: CcoKpiBloque; honorar
           tone: 'brown' as const,
         },
         { title: 'COSTO TOTAL', value: fmtUsd(bloque.costoTotal), footnote: 'Gastos + Admin', tone: 'red' as const },
-        { title: 'SALDO EN CAJA', value: fmtUsd(bloque.saldoCaja), footnote: 'Disponible', tone: 'money' as const },
+        tarjetaCaja(bloque, false),
       ];
 
   return (

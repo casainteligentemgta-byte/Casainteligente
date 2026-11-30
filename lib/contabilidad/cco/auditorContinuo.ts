@@ -10,7 +10,7 @@ import {
 import { conciliarContratosPorProveedor } from '@/lib/contabilidad/cco/conciliacionContratos';
 import { cargarJerarquiaContratos } from '@/lib/contabilidad/cco/contratosJerarquia';
 import { honorariosAdminPctODefault } from '@/lib/contabilidad/cco/honorarios';
-import { calcularKpisOficiales } from '@/lib/contabilidad/cco/kpisOficiales';
+import { calcularKpisOficiales, type CcoKpisOficiales } from '@/lib/contabilidad/cco/kpisOficiales';
 import { limpiarDescuadreCco } from '@/lib/contabilidad/cco/limpiarDescuadreCco';
 import { obtenerConfigCco } from '@/lib/contabilidad/cco/proyectoConfig';
 import {
@@ -43,6 +43,9 @@ export type CcoAuditorContinuoObra = {
     contratos_con_anticipo: number;
     pagos_huerfanos: number;
     saldo_caja: number | null;
+    gastado_usd: number | null;
+    gastado_ves: number | null;
+    ingresos_usd: number | null;
   };
   error?: string;
 };
@@ -81,8 +84,56 @@ function fmtUsd(n: number): string {
   return n.toLocaleString('en-US', {
     style: 'currency',
     currency: 'USD',
+    minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
+}
+
+function fmtBs(n: number): string {
+  return n.toLocaleString('es-VE', {
+    maximumFractionDigits: 2,
+  });
+}
+
+export type CcoKpisCajaRapido = Pick<
+  CcoKpisOficiales,
+  'ingresos' | 'gastosNetos' | 'adminDelegada' | 'costoTotal' | 'saldoCaja'
+> & { gastadoVes: number };
+
+/** Línea de gasto para el aviso Telegram. Nunca imprime saldo negativo. */
+export function lineaGastadoObraTelegram(resumen: {
+  gastado_usd?: number | null;
+  gastado_ves?: number | null;
+}): string {
+  const usd = Number(resumen.gastado_usd);
+  const ves = Number(resumen.gastado_ves);
+  const usdSafe = Number.isFinite(usd) ? usd : 0;
+  const vesSafe = Number.isFinite(ves) ? ves : 0;
+  return `💰 Gastado en la obra: ${fmtUsd(usdSafe)} (≈ ${fmtBs(vesSafe)} Bs)`;
+}
+
+/**
+ * Solo alerta si hay ingresos registrados y el saldo cae por debajo del umbral.
+ * Sin ingresos no hay hallazgo: el aviso muestra lo gastado, no un saldo negativo.
+ */
+export function hallazgoGastosVsRecibido(opts: {
+  ingresos: number;
+  costoTotal: number;
+  saldoCaja: number;
+}): CcoHallazgo | null {
+  if (!(opts.ingresos > 0)) return null;
+  if (!(opts.saldoCaja < UMBRAL_SALDO_CAJA_NEG_USD)) return null;
+  return {
+    codigo: 'gastos_superan_recibido',
+    severidad: 'media',
+    titulo: 'Gastos superan lo recibido',
+    detalle: `Recibido ${fmtUsd(opts.ingresos)} · Gastado ${fmtUsd(opts.costoTotal)}`,
+    meta: {
+      ingresos_usd: opts.ingresos,
+      gastado_usd: opts.costoTotal,
+      saldo_caja: opts.saldoCaja,
+    },
+  };
 }
 
 async function labelObra(
@@ -110,7 +161,7 @@ async function saldoCajaRapido(
   supabase: SupabaseClient,
   proyectoId: string,
   honorariosPct: number,
-): Promise<number | null> {
+): Promise<CcoKpisCajaRapido | null> {
   try {
     const [{ data: ingresos }, { data: gastos }] = await Promise.all([
       supabase
@@ -134,7 +185,14 @@ async function saldoCajaRapido(
       gastos: (gastos ?? []) as Parameters<typeof calcularKpisOficiales>[0]['gastos'],
       honorariosPctGlobal: honorariosPct,
     });
-    return kpis.saldoCaja;
+    return {
+      ingresos: kpis.ingresos,
+      gastosNetos: kpis.gastosNetos,
+      adminDelegada: kpis.adminDelegada,
+      costoTotal: kpis.costoTotal,
+      saldoCaja: kpis.saldoCaja,
+      gastadoVes: kpis.gastadoVes,
+    };
   } catch {
     return null;
   }
@@ -155,6 +213,9 @@ export async function auditarObraCco(
     contratos_con_anticipo: 0,
     pagos_huerfanos: 0,
     saldo_caja: null as number | null,
+    gastado_usd: null as number | null,
+    gastado_ves: null as number | null,
+    ingresos_usd: null as number | null,
   };
 
   try {
@@ -336,20 +397,18 @@ export async function auditarObraCco(
       }
     }
 
-    const saldo = await saldoCajaRapido(
+    const kpisCaja = await saldoCajaRapido(
       supabase,
       proyectoId,
       honorariosAdminPctODefault(config.honorarios_admin_pct),
     );
-    resumen.saldo_caja = saldo;
-    if (saldo != null && saldo < UMBRAL_SALDO_CAJA_NEG_USD) {
-      hallazgos.push({
-        codigo: 'saldo_caja_negativo',
-        severidad: 'alta',
-        titulo: 'Saldo en caja negativo',
-        detalle: `Saldo oficial ${fmtUsd(saldo)} (ingresos − costo total). Revisar ingresos/gastos.`,
-        meta: { saldo_caja: saldo },
-      });
+    if (kpisCaja) {
+      resumen.saldo_caja = kpisCaja.saldoCaja;
+      resumen.gastado_usd = kpisCaja.costoTotal;
+      resumen.gastado_ves = kpisCaja.gastadoVes;
+      resumen.ingresos_usd = kpisCaja.ingresos;
+      const hallazgoCaja = hallazgoGastosVsRecibido(kpisCaja);
+      if (hallazgoCaja) hallazgos.push(hallazgoCaja);
     }
 
     return {
@@ -438,6 +497,7 @@ export function construirMensajeTelegramAuditorCco(
       ? `${base}/contabilidad/cco?proyecto=${encodeURIComponent(obra.proyecto_id)}&nav=auditoria`
       : '';
     lineas.push(`🏗 <b>${escapeHtml(obra.obra_label)}</b>`);
+    lineas.push(lineaGastadoObraTelegram(obra.resumen));
     for (const h of obra.hallazgos.slice(0, 6)) {
       const icon = h.severidad === 'alta' ? '🔴' : h.severidad === 'media' ? '🟡' : '⚪';
       // Gemelos / huérfanos: más contexto en Telegram (pares y lista).

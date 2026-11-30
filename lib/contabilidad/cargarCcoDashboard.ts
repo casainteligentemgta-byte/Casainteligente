@@ -48,6 +48,8 @@ export type CcoKpiBloque = {
   costoTotal: number;
   saldoCaja: number;
   countIngresos: number;
+  /** Σ monto_ves de gastos contados (no ANULADO). Ausente si no hay dato. */
+  gastadoVes?: number;
 };
 
 export type CcoProyectoOpcion = { id: string; nombre: string };
@@ -137,6 +139,7 @@ function aplicarDevaluacion(oficial: CcoKpiBloque, devalPct: number): CcoKpiBloq
     costoTotal: oficial.costoTotal * f,
     saldoCaja: oficial.saldoCaja * f,
     countIngresos: oficial.countIngresos,
+    gastadoVes: oficial.gastadoVes,
   };
 }
 
@@ -421,6 +424,7 @@ export async function cargarCcoDashboard(
     costoTotal,
     saldoCaja,
     countIngresos,
+    gastadoVes,
   } = kpisCalc;
 
   for (const row of comprasKpi) {
@@ -521,6 +525,7 @@ export async function cargarCcoDashboard(
     costoTotal,
     saldoCaja,
     countIngresos,
+    gastadoVes,
   };
 
   const { periodo: flujoPeriodo, acumulado: flujoAcumulado, gastos: gastosMensual } =

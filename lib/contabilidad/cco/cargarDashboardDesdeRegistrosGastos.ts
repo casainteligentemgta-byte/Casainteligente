@@ -31,6 +31,21 @@ function num(v: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
+/** VES del gasto contado: monto original si la moneda es bolívares; si no, base USD × tasa. */
+function vesDeRegistroGasto(
+  r: { moneda?: string | null; monto_orig?: number | null; tasa?: number | null },
+  baseUsd: number,
+): number {
+  const moneda = String(r.moneda ?? '').trim().toUpperCase();
+  const orig = num(r.monto_orig);
+  if ((moneda === 'VES' || moneda === 'VED' || moneda === 'VEF' || moneda.startsWith('BS')) && orig > 0) {
+    return orig;
+  }
+  const tasa = num(r.tasa);
+  if (tasa > 0 && baseUsd > 0) return baseUsd * tasa;
+  return 0;
+}
+
 function ym(fecha: string | null | undefined): string | null {
   const s = String(fecha ?? '').slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
@@ -45,6 +60,7 @@ function aplicarDevaluacion(oficial: CcoKpiBloque, devalPct: number): CcoKpiBloq
     costoTotal: aplicarFactorDevaluacion(oficial.costoTotal, devalPct),
     saldoCaja: aplicarFactorDevaluacion(oficial.saldoCaja, devalPct),
     countIngresos: oficial.countIngresos,
+    gastadoVes: oficial.gastadoVes,
   };
 }
 
@@ -102,6 +118,7 @@ export async function cargarDashboardDesdeRegistrosGastos(
   let gastosNetos = 0;
   let honorariosSum = 0;
   let costoTotalSum = 0;
+  let gastadoVes = 0;
   let countIngresos = 0;
   let countGastos = 0;
 
@@ -155,6 +172,7 @@ export async function cargarDashboardDesdeRegistrosGastos(
     gastosNetos += base;
     honorariosSum += hon;
     costoTotalSum += costo;
+    gastadoVes += vesDeRegistroGasto(r, base);
     if (periodo) porMesEgresos.set(periodo, (porMesEgresos.get(periodo) ?? 0) + base);
 
     const prov = r.proveedor?.trim() || 'Sin proveedor';
@@ -214,6 +232,7 @@ export async function cargarDashboardDesdeRegistrosGastos(
     costoTotal: Math.round(costoTotal * 100) / 100,
     saldoCaja: Math.round(saldoCaja * 100) / 100,
     countIngresos,
+    gastadoVes: Math.round(gastadoVes * 100) / 100,
   };
 
   const { periodo: flujoPeriodo, acumulado: flujoAcumulado, gastos: gastosMensual } =

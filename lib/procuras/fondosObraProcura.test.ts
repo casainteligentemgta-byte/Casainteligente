@@ -29,6 +29,16 @@ describe('fondos del cliente en el ticket del Contador', () => {
     assert.match(bloqueFondosProcura(sinSaldo, 50), /no tiene saldo en caja/)
   })
 
+  it('sin ingresos muestra lo gastado, nunca saldo negativo', () => {
+    const sinIngresos = { ingresosUsd: 0, costoTotalUsd: 2563.21, saldoCajaUsd: -2563.21 }
+    const b = bloqueFondosProcura(sinIngresos, 50)
+    assert.match(b, /Sin ingresos registrados/)
+    assert.match(b, /Gastado con honorarios: USD 2\.563,21/)
+    assert.doesNotMatch(b, /no tiene saldo en caja/)
+    assert.doesNotMatch(b, /Saldo en caja/)
+    assert.doesNotMatch(b, /-2\.563/)
+  })
+
   it('sin datos de fondos no agrega nada', () => {
     assert.equal(bloqueFondosProcura(null, 500), '')
   })

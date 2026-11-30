@@ -41,6 +41,8 @@ export type CcoKpisOficiales = {
    * Si no hay brechas, 0.
    */
   devaluacionPromedioBrechas: number;
+  /** Σ monto_ves de gastos contados (no ANULADO, con base USD > 0). */
+  gastadoVes: number;
 };
 
 function num(v: unknown): number {
@@ -103,6 +105,7 @@ export function calcularKpisOficiales(opts: {
   let gastosNetos = 0;
   let adminDelegada = 0;
   let countGastos = 0;
+  let gastadoVes = 0;
   let sumaBrecha = 0;
   let nBrecha = 0;
 
@@ -113,6 +116,7 @@ export function calcularKpisOficiales(opts: {
     const honorarios = honorariosDeFila(base, row, pctGlobal);
     gastosNetos += base;
     adminDelegada += honorarios;
+    gastadoVes += num(row.monto_ves);
     countGastos += 1;
     if (row.porcentaje_brecha_real != null) {
       const b = num(row.porcentaje_brecha_real);
@@ -140,5 +144,6 @@ export function calcularKpisOficiales(opts: {
     countGastos,
     honorariosPctEfectivo,
     devaluacionPromedioBrechas,
+    gastadoVes,
   };
 }
