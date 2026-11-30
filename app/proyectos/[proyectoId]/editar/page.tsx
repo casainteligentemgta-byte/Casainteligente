@@ -8,6 +8,11 @@ import {
   moduloProyectosStickyHeader,
 } from '@/lib/ui/moduloProyectosTheme';
 import { EntidadConNombre, SELECT_NOMBRE_ENTIDAD, conNombreEntidad, conNombreFila, nombreEntidad } from '@/lib/entidades/nombreEntidad';
+import {
+  esContratoCerrado,
+  parseModalidadContrato,
+  type ModalidadContrato,
+} from '@/lib/proyectos/modalidadContrato';
 
 type ObraRow = {
   id: string;
@@ -44,6 +49,7 @@ export default function EditarObraTalentoPage({ params }: { params: { proyectoId
   const [notas, setNotas] = useState('');
   const [entidades, setEntidades] = useState<EntidadOpt[]>([]);
   const [entidadId, setEntidadId] = useState('');
+  const [modalidad, setModalidad] = useState<ModalidadContrato>('administracion_delegada');
 
   useEffect(() => {
     void (async () => {
@@ -83,6 +89,7 @@ export default function EditarObraTalentoPage({ params }: { params: { proyectoId
       obra_fecha_entrega: string | null;
       obra_notas: string | null;
       entidad_id?: string | null;
+      modalidad_contrato?: string | null;
     };
     if (raw.tipo_proyecto && raw.tipo_proyecto !== 'talento') {
       setObra(null);
@@ -113,6 +120,7 @@ export default function EditarObraTalentoPage({ params }: { params: { proyectoId
     );
     setNotas((r.notas ?? '').trim());
     setEntidadId(r.entidad_id ? String(r.entidad_id) : '');
+    setModalidad(parseModalidadContrato(raw.modalidad_contrato));
   }, [supabase, id]);
 
   useEffect(() => {
@@ -136,7 +144,11 @@ export default function EditarObraTalentoPage({ params }: { params: { proyectoId
     const precio = precioUsd.trim() === '' ? null : Number(precioUsd.replace(',', '.'));
     if (precio != null && (!Number.isFinite(precio) || precio < 0)) {
       setSaving(false);
-      setError('Precio de venta (USD) no válido.');
+      setError(
+        esContratoCerrado(modalidad)
+          ? 'Monto del contrato (USD) no válido.'
+          : 'Precio de venta (USD) no válido.',
+      );
       return;
     }
     const ubi = ubicacion.trim();
@@ -159,6 +171,7 @@ export default function EditarObraTalentoPage({ params }: { params: { proyectoId
         obra_fecha_entrega: fechaEntrega,
         obra_notas: notasVal,
         entidad_id: entidadId.trim(),
+        modalidad_contrato: modalidad,
         updated_at: new Date().toISOString(),
       })
       .eq('id', id)
@@ -266,7 +279,25 @@ export default function EditarObraTalentoPage({ params }: { params: { proyectoId
               </select>
             </div>
             <div>
-              <label className={labelClass}>Precio venta (USD)</label>
+              <label className={labelClass}>Modalidad</label>
+              <select
+                value={modalidad}
+                onChange={(e) => setModalidad(parseModalidadContrato(e.target.value))}
+                className={fieldClass}
+                style={{ colorScheme: 'dark' }}
+              >
+                <option value="administracion_delegada" className="bg-zinc-900">
+                  Administración delegada
+                </option>
+                <option value="contrato_cerrado" className="bg-zinc-900">
+                  Contrato cerrado
+                </option>
+              </select>
+            </div>
+            <div>
+              <label className={labelClass}>
+                {esContratoCerrado(modalidad) ? 'Monto del contrato (USD)' : 'Precio venta (USD)'}
+              </label>
               <input
                 type="text"
                 inputMode="decimal"

@@ -29,8 +29,53 @@ describe('fondos del cliente en el ticket del Contador', () => {
     assert.match(bloqueFondosProcura(sinSaldo, 50), /no tiene saldo en caja/)
   })
 
+  it('sin ingresos muestra lo gastado, nunca saldo negativo', () => {
+    const sinIngresos = { ingresosUsd: 0, costoTotalUsd: 2563.21, saldoCajaUsd: -2563.21 }
+    const b = bloqueFondosProcura(sinIngresos, 50)
+    assert.match(b, /Sin ingresos registrados/)
+    assert.match(b, /Gastado con honorarios: USD 2\.563,21/)
+    assert.doesNotMatch(b, /no tiene saldo en caja/)
+    assert.doesNotMatch(b, /Saldo en caja/)
+    assert.doesNotMatch(b, /-2\.563/)
+  })
+
   it('sin datos de fondos no agrega nada', () => {
     assert.equal(bloqueFondosProcura(null, 500), '')
+  })
+
+  it('contrato cerrado: Gastado X de Y del contrato; avisa si el estimado supera el restante', () => {
+    const cerrado = {
+      ingresosUsd: 0,
+      costoTotalUsd: 8000,
+      saldoCajaUsd: -8000,
+      modalidad: 'contrato_cerrado' as const,
+      presupuestoUsd: 10000,
+    }
+    const b = bloqueFondosProcura(cerrado, 3000)
+    assert.match(b, /Gastado USD 8\.000,00 de USD 10\.000,00 del contrato/)
+    assert.match(b, /supera el presupuesto restante del contrato/)
+    assert.doesNotMatch(b, /Saldo en caja/)
+    assert.doesNotMatch(b, /Sin ingresos/)
+    assert.doesNotMatch(b, /Gastado con honorarios/)
+
+    const cubre = bloqueFondosProcura(cerrado, 500)
+    assert.match(cubre, /presupuesto restante del contrato cubre el estimado/)
+  })
+
+  it('contrato cerrado sin monto: solo Gastado, sin hallazgo de restante', () => {
+    const b = bloqueFondosProcura(
+      {
+        ingresosUsd: 0,
+        costoTotalUsd: 2512.16,
+        saldoCajaUsd: -2512.16,
+        modalidad: 'contrato_cerrado',
+        presupuestoUsd: 0,
+      },
+      50,
+    )
+    assert.match(b, /Gastado USD 2\.512,16/)
+    assert.doesNotMatch(b, / de USD /)
+    assert.doesNotMatch(b, /presupuesto restante/)
   })
 
   it('el ticket del Contador incluye el bloque antes de la pregunta', () => {

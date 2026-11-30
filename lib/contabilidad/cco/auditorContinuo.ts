@@ -10,9 +10,18 @@ import {
 import { conciliarContratosPorProveedor } from '@/lib/contabilidad/cco/conciliacionContratos';
 import { cargarJerarquiaContratos } from '@/lib/contabilidad/cco/contratosJerarquia';
 import { honorariosAdminPctODefault } from '@/lib/contabilidad/cco/honorarios';
-import { calcularKpisOficiales } from '@/lib/contabilidad/cco/kpisOficiales';
+import {
+  calcularKpisOficiales,
+  type CcoKpisOficiales,
+  type CcoKpisPresupuestoInput,
+} from '@/lib/contabilidad/cco/kpisOficiales';
 import { limpiarDescuadreCco } from '@/lib/contabilidad/cco/limpiarDescuadreCco';
 import { obtenerConfigCco } from '@/lib/contabilidad/cco/proyectoConfig';
+import {
+  esContratoCerrado,
+  parseModalidadContrato,
+  type ModalidadContrato,
+} from '@/lib/proyectos/modalidadContrato';
 import {
   getTelegramAllowedChatIds,
   getTelegramBotToken,
@@ -43,6 +52,12 @@ export type CcoAuditorContinuoObra = {
     contratos_con_anticipo: number;
     pagos_huerfanos: number;
     saldo_caja: number | null;
+    gastado_usd: number | null;
+    gastado_ves: number | null;
+    ingresos_usd: number | null;
+    modalidad: ModalidadContrato | null;
+    presupuesto_usd: number | null;
+    pct_consumido: number | null;
   };
   error?: string;
 };
@@ -81,8 +96,121 @@ function fmtUsd(n: number): string {
   return n.toLocaleString('en-US', {
     style: 'currency',
     currency: 'USD',
+    minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
+}
+
+function fmtBs(n: number): string {
+  return n.toLocaleString('es-VE', {
+    maximumFractionDigits: 2,
+  });
+}
+
+export type CcoKpisCajaRapido = Pick<
+  CcoKpisOficiales,
+  | 'ingresos'
+  | 'gastosNetos'
+  | 'adminDelegada'
+  | 'costoTotal'
+  | 'saldoCaja'
+  | 'gastadoVes'
+  | 'modalidad'
+  | 'presupuestoUsd'
+  | 'pctConsumido'
+>;
+
+function fmtPct(n: number): string {
+  const r = Math.round(n * 10) / 10;
+  return Number.isInteger(r) ? String(r) : r.toFixed(1);
+}
+
+/** Línea de gasto para el aviso Telegram. Nunca imprime saldo negativo. */
+export function lineaGastadoObraTelegram(resumen: {
+  gastado_usd?: number | null;
+  gastado_ves?: number | null;
+  modalidad?: string | null;
+  presupuesto_usd?: number | null;
+  pct_consumido?: number | null;
+}): string {
+  const usd = Number(resumen.gastado_usd);
+  const ves = Number(resumen.gastado_ves);
+  const usdSafe = Number.isFinite(usd) ? usd : 0;
+  const vesSafe = Number.isFinite(ves) ? ves : 0;
+  if (esContratoCerrado(resumen.modalidad)) {
+    const contrato = Number(resumen.presupuesto_usd);
+    if (Number.isFinite(contrato) && contrato > 0) {
+      const pct =
+        resumen.pct_consumido != null && Number.isFinite(Number(resumen.pct_consumido))
+          ? Number(resumen.pct_consumido)
+          : (usdSafe / contrato) * 100;
+      return `💰 Gastado en la obra: ${fmtUsd(usdSafe)} de ${fmtUsd(contrato)} (${fmtPct(pct)} %)`;
+    }
+    return `💰 Gastado ${fmtUsd(usdSafe)} (≈ ${fmtBs(vesSafe)} Bs)`;
+  }
+  return `💰 Gastado en la obra: ${fmtUsd(usdSafe)} (≈ ${fmtBs(vesSafe)} Bs)`;
+}
+
+/**
+ * Solo alerta si hay ingresos registrados y el saldo cae por debajo del umbral.
+ * Sin ingresos no hay hallazgo: el aviso muestra lo gastado, no un saldo negativo.
+ */
+export function hallazgoGastosVsRecibido(opts: {
+  ingresos: number;
+  costoTotal: number;
+  saldoCaja: number;
+}): CcoHallazgo | null {
+  if (!(opts.ingresos > 0)) return null;
+  if (!(opts.saldoCaja < UMBRAL_SALDO_CAJA_NEG_USD)) return null;
+  return {
+    codigo: 'gastos_superan_recibido',
+    severidad: 'media',
+    titulo: 'Gastos superan lo recibido',
+    detalle: `Recibido ${fmtUsd(opts.ingresos)} · Gastado ${fmtUsd(opts.costoTotal)}`,
+    meta: {
+      ingresos_usd: opts.ingresos,
+      gastado_usd: opts.costoTotal,
+      saldo_caja: opts.saldoCaja,
+    },
+  };
+}
+
+/**
+ * Contrato cerrado: media si supera el 100 % del monto; baja desde 85 %.
+ * Sin monto de contrato no hay hallazgo (solo se informa lo gastado).
+ */
+export function hallazgoConsumoContratoCerrado(opts: {
+  gastadoUsd: number;
+  presupuestoUsd: number | null | undefined;
+  pctConsumido?: number | null;
+}): CcoHallazgo | null {
+  const presupuesto = Number(opts.presupuestoUsd);
+  if (!(Number.isFinite(presupuesto) && presupuesto > 0)) return null;
+  const pct =
+    opts.pctConsumido != null && Number.isFinite(Number(opts.pctConsumido))
+      ? Number(opts.pctConsumido)
+      : (Number(opts.gastadoUsd) / presupuesto) * 100;
+  const gastado = Number(opts.gastadoUsd) || 0;
+  const detalle = `Gastado ${fmtUsd(gastado)} de ${fmtUsd(presupuesto)} (${fmtPct(pct)} %)`;
+  if (pct > 100) {
+    return {
+      codigo: 'contrato_sobreconsumido',
+      severidad: 'media',
+      titulo: 'Gasto supera el monto del contrato',
+      detalle,
+      meta: { gastado_usd: gastado, presupuesto_usd: presupuesto, pct_consumido: pct },
+    };
+  }
+  if (pct >= 85) {
+    return {
+      codigo: 'contrato_consumo_alto',
+      severidad: 'baja',
+      titulo: 'Consumo del contrato ≥ 85 %',
+      detalle,
+      meta: { gastado_usd: gastado, presupuesto_usd: presupuesto, pct_consumido: pct },
+    };
+  }
+  return null;
 }
 
 async function labelObra(
@@ -106,11 +234,57 @@ async function labelObra(
   return `Obra ${proyectoId.slice(0, 8)}`;
 }
 
+async function cargarPresupuestoKpiObra(
+  supabase: SupabaseClient,
+  proyectoId: string,
+): Promise<{ modalidad: ModalidadContrato; presupuesto: CcoKpisPresupuestoInput }> {
+  const { data, error } = await supabase
+    .from('ci_proyectos')
+    .select('modalidad_contrato,obra_precio_venta_usd,monto_aproximado,moneda,obra_presupuesto_ves')
+    .eq('id', proyectoId)
+    .maybeSingle();
+  if (error && /modalidad_contrato|42703|PGRST204|schema cache/i.test(error.message ?? '')) {
+    return { modalidad: 'administracion_delegada', presupuesto: {} };
+  }
+  const row = data as {
+    modalidad_contrato?: string | null;
+    obra_precio_venta_usd?: number | null;
+    monto_aproximado?: number | null;
+    moneda?: string | null;
+    obra_presupuesto_ves?: number | null;
+  } | null;
+  const modalidad = parseModalidadContrato(row?.modalidad_contrato);
+  let partidas: CcoKpisPresupuestoInput['partidas'] = [];
+  if (esContratoCerrado(modalidad)) {
+    const { data: part } = await supabase
+      .from('ci_presupuesto_partidas')
+      .select('monto_total_estimado')
+      .eq('proyecto_id', proyectoId)
+      .limit(4000);
+    partidas = (part ?? []).map((p) => ({
+      monto_total_estimado: Number((p as { monto_total_estimado?: number }).monto_total_estimado) || 0,
+    }));
+  }
+  return {
+    modalidad,
+    presupuesto: {
+      partidas,
+      montoAproximado: row?.monto_aproximado ?? null,
+      moneda: row?.moneda ?? null,
+      obraPrecioVentaUsd: row?.obra_precio_venta_usd ?? null,
+      obraPresupuestoVes: row?.obra_presupuesto_ves ?? null,
+      tasaBcv: 0,
+    },
+  };
+}
+
 async function saldoCajaRapido(
   supabase: SupabaseClient,
   proyectoId: string,
   honorariosPct: number,
-): Promise<number | null> {
+  modalidad: ModalidadContrato,
+  presupuesto: CcoKpisPresupuestoInput,
+): Promise<CcoKpisCajaRapido | null> {
   try {
     const [{ data: ingresos }, { data: gastos }] = await Promise.all([
       supabase
@@ -133,8 +307,20 @@ async function saldoCajaRapido(
       ingresosUsd,
       gastos: (gastos ?? []) as Parameters<typeof calcularKpisOficiales>[0]['gastos'],
       honorariosPctGlobal: honorariosPct,
+      modalidad,
+      presupuesto,
     });
-    return kpis.saldoCaja;
+    return {
+      ingresos: kpis.ingresos,
+      gastosNetos: kpis.gastosNetos,
+      adminDelegada: kpis.adminDelegada,
+      costoTotal: kpis.costoTotal,
+      saldoCaja: kpis.saldoCaja,
+      gastadoVes: kpis.gastadoVes,
+      modalidad: kpis.modalidad,
+      presupuestoUsd: kpis.presupuestoUsd,
+      pctConsumido: kpis.pctConsumido,
+    };
   } catch {
     return null;
   }
@@ -155,6 +341,12 @@ export async function auditarObraCco(
     contratos_con_anticipo: 0,
     pagos_huerfanos: 0,
     saldo_caja: null as number | null,
+    gastado_usd: null as number | null,
+    gastado_ves: null as number | null,
+    ingresos_usd: null as number | null,
+    modalidad: null as ModalidadContrato | null,
+    presupuesto_usd: null as number | null,
+    pct_consumido: null as number | null,
   };
 
   try {
@@ -336,20 +528,33 @@ export async function auditarObraCco(
       }
     }
 
-    const saldo = await saldoCajaRapido(
+    const ctxPresupuesto = await cargarPresupuestoKpiObra(supabase, proyectoId);
+    resumen.modalidad = ctxPresupuesto.modalidad;
+    const kpisCaja = await saldoCajaRapido(
       supabase,
       proyectoId,
       honorariosAdminPctODefault(config.honorarios_admin_pct),
+      ctxPresupuesto.modalidad,
+      ctxPresupuesto.presupuesto,
     );
-    resumen.saldo_caja = saldo;
-    if (saldo != null && saldo < UMBRAL_SALDO_CAJA_NEG_USD) {
-      hallazgos.push({
-        codigo: 'saldo_caja_negativo',
-        severidad: 'alta',
-        titulo: 'Saldo en caja negativo',
-        detalle: `Saldo oficial ${fmtUsd(saldo)} (ingresos − costo total). Revisar ingresos/gastos.`,
-        meta: { saldo_caja: saldo },
-      });
+    if (kpisCaja) {
+      resumen.saldo_caja = kpisCaja.saldoCaja;
+      resumen.gastado_usd = kpisCaja.costoTotal;
+      resumen.gastado_ves = kpisCaja.gastadoVes;
+      resumen.ingresos_usd = kpisCaja.ingresos;
+      resumen.presupuesto_usd = kpisCaja.presupuestoUsd;
+      resumen.pct_consumido = kpisCaja.pctConsumido;
+      if (esContratoCerrado(ctxPresupuesto.modalidad)) {
+        const hallazgoCerrado = hallazgoConsumoContratoCerrado({
+          gastadoUsd: kpisCaja.costoTotal,
+          presupuestoUsd: kpisCaja.presupuestoUsd,
+          pctConsumido: kpisCaja.pctConsumido,
+        });
+        if (hallazgoCerrado) hallazgos.push(hallazgoCerrado);
+      } else {
+        const hallazgoCaja = hallazgoGastosVsRecibido(kpisCaja);
+        if (hallazgoCaja) hallazgos.push(hallazgoCaja);
+      }
     }
 
     return {
@@ -438,6 +643,7 @@ export function construirMensajeTelegramAuditorCco(
       ? `${base}/contabilidad/cco?proyecto=${encodeURIComponent(obra.proyecto_id)}&nav=auditoria`
       : '';
     lineas.push(`🏗 <b>${escapeHtml(obra.obra_label)}</b>`);
+    lineas.push(lineaGastadoObraTelegram(obra.resumen));
     for (const h of obra.hallazgos.slice(0, 6)) {
       const icon = h.severidad === 'alta' ? '🔴' : h.severidad === 'media' ? '🟡' : '⚪';
       // Gemelos / huérfanos: más contexto en Telegram (pares y lista).
@@ -582,9 +788,23 @@ export async function ejecutarAuditorContinuoCco(
       .select('proyecto_id')
       .limit(500);
     if (error) throw error;
-    proyectoIds = (data ?? []).map((r) =>
-      String((r as { proyecto_id: string }).proyecto_id),
+    const ids = new Set(
+      (data ?? []).map((r) => String((r as { proyecto_id: string }).proyecto_id)),
     );
+    // Obras con modalidad asignada (p. ej. contrato cerrado) aunque no tengan
+    // fila en cco_proyecto_config. No se recorren todas las obras del CRM.
+    const { data: conModalidad, error: modErr } = await supabase
+      .from('ci_proyectos')
+      .select('id')
+      .not('modalidad_contrato', 'is', null)
+      .limit(500);
+    if (!modErr) {
+      for (const r of conModalidad ?? []) {
+        const id = String((r as { id: string }).id);
+        if (id) ids.add(id);
+      }
+    }
+    proyectoIds = Array.from(ids);
   }
 
   const obras: CcoAuditorContinuoObra[] = [];

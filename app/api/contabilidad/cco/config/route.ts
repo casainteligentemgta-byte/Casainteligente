@@ -8,6 +8,7 @@ import { resolverActorCco } from '@/lib/contabilidad/cco/registrarAuditoria';
 import { TIPO_CONTRATO_AD, ESTADO_CONTRATO_EXITOSO } from '@/lib/proyectos/contratoAdministracionDelegada';
 import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
 import { requireCcoAcceso } from '@/lib/auth/requireCcoRoute';
+import { esContratoCerrado, obtenerModalidadObra } from '@/lib/proyectos/modalidadContrato';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,10 +44,13 @@ export async function GET(req: Request) {
     }
 
     const ad = await honorariosAd(admin.client, proyectoId);
-    const config = await obtenerConfigCco(admin.client, proyectoId, {
-      honorariosAdFallback: ad,
-    });
-    return NextResponse.json({ ok: true, config, honorarios_ad: ad });
+    const [config, modalidad] = await Promise.all([
+      obtenerConfigCco(admin.client, proyectoId, {
+        honorariosAdFallback: ad,
+      }),
+      obtenerModalidadObra(admin.client, proyectoId),
+    ]);
+    return NextResponse.json({ ok: true, config, honorarios_ad: ad, modalidad });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Error al cargar ajustes CCO.';
     return NextResponse.json({ ok: false, error: message }, { status: 500 });
@@ -77,9 +81,10 @@ export async function PUT(req: Request) {
     }
 
     const actor = await resolverActorCco('cco_ajustes');
+    const modalidad = await obtenerModalidadObra(admin.client, proyectoId);
     const config = await guardarConfigCco(admin.client as SupabaseClient, {
       proyecto_id: proyectoId,
-      honorarios_admin_pct: Number(body.honorarios_admin_pct),
+      honorarios_admin_pct: esContratoCerrado(modalidad) ? 0 : Number(body.honorarios_admin_pct),
       devaluacion_pct: Number(body.devaluacion_pct),
       empresa_nombre: body.empresa_nombre,
       obra_alias: body.obra_alias,

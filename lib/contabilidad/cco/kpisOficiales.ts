@@ -13,6 +13,16 @@ import {
   honorariosAdminPctODefault,
 } from '@/lib/contabilidad/cco/honorarios';
 import { brechaCsvADevaluacionV4 } from '@/lib/contabilidad/cco/tasas';
+import {
+  esContratoCerrado,
+  parseModalidadContrato,
+  type ModalidadContrato,
+} from '@/lib/proyectos/modalidadContrato';
+import {
+  pctONull,
+  resolverPresupuestoUsd,
+  type PartidaPresupuesto,
+} from '@/lib/proyectos/desviacion/calcularDesviacionPresupuestaria';
 
 export type CcoGastoKpiInput = {
   monto_usd?: number | null;
@@ -41,6 +51,21 @@ export type CcoKpisOficiales = {
    * Si no hay brechas, 0.
    */
   devaluacionPromedioBrechas: number;
+  /** Σ monto_ves de gastos contados (no ANULADO, con base USD > 0). */
+  gastadoVes: number;
+  modalidad: ModalidadContrato;
+  /** Monto del contrato (cerrado) vía resolverPresupuestoUsd; null si no aplica. */
+  presupuestoUsd: number | null;
+  pctConsumido: number | null;
+};
+
+export type CcoKpisPresupuestoInput = {
+  partidas?: PartidaPresupuesto[];
+  montoAproximado?: number | null;
+  moneda?: string | null;
+  obraPrecioVentaUsd?: number | null;
+  obraPresupuestoVes?: number | null;
+  tasaBcv?: number | null;
 };
 
 function num(v: unknown): number {
@@ -89,8 +114,12 @@ export function calcularKpisOficiales(opts: {
   ingresosUsd: number[];
   gastos: CcoGastoKpiInput[];
   honorariosPctGlobal: number | null | undefined;
+  modalidad?: ModalidadContrato | string | null;
+  presupuesto?: CcoKpisPresupuestoInput | null;
 }): CcoKpisOficiales {
-  const pctGlobal = honorariosAdminPctODefault(opts.honorariosPctGlobal);
+  const modalidad = parseModalidadContrato(opts.modalidad);
+  const cerrado = esContratoCerrado(modalidad);
+  const pctGlobal = cerrado ? 0 : honorariosAdminPctODefault(opts.honorariosPctGlobal);
 
   let ingresos = 0;
   let countIngresos = 0;
@@ -103,6 +132,7 @@ export function calcularKpisOficiales(opts: {
   let gastosNetos = 0;
   let adminDelegada = 0;
   let countGastos = 0;
+  let gastadoVes = 0;
   let sumaBrecha = 0;
   let nBrecha = 0;
 
@@ -110,9 +140,10 @@ export function calcularKpisOficiales(opts: {
     if (esGastoAnulado(row.cco_estado)) continue;
     const base = resolverMontoBaseUsdKpi(row);
     if (base <= 0) continue;
-    const honorarios = honorariosDeFila(base, row, pctGlobal);
+    const honorarios = cerrado ? 0 : honorariosDeFila(base, row, pctGlobal);
     gastosNetos += base;
     adminDelegada += honorarios;
+    gastadoVes += num(row.monto_ves);
     countGastos += 1;
     if (row.porcentaje_brecha_real != null) {
       const b = num(row.porcentaje_brecha_real);
@@ -125,10 +156,29 @@ export function calcularKpisOficiales(opts: {
 
   const costoTotal = gastosNetos + adminDelegada;
   const saldoCaja = ingresos - costoTotal;
-  const honorariosPctEfectivo =
-    gastosNetos > 0 ? Math.round((adminDelegada / gastosNetos) * 100000) / 1000 : pctGlobal;
+  const honorariosPctEfectivo = cerrado
+    ? 0
+    : gastosNetos > 0
+      ? Math.round((adminDelegada / gastosNetos) * 100000) / 1000
+      : pctGlobal;
   const brechaRaw = nBrecha > 0 ? sumaBrecha / nBrecha : 0;
   const devaluacionPromedioBrechas = brechaRaw !== 0 ? brechaCsvADevaluacionV4(brechaRaw) : 0;
+
+  let presupuestoUsd: number | null = null;
+  let pctConsumido: number | null = null;
+  if (cerrado) {
+    const p = opts.presupuesto ?? {};
+    const res = resolverPresupuestoUsd({
+      partidas: p.partidas ?? [],
+      montoAproximado: p.montoAproximado,
+      moneda: p.moneda,
+      obraPrecioVentaUsd: p.obraPrecioVentaUsd,
+      obraPresupuestoVes: p.obraPresupuestoVes,
+      tasaBcv: Number(p.tasaBcv) > 0 ? Number(p.tasaBcv) : 0,
+    });
+    presupuestoUsd = res.presupuestoUsd > 0 ? res.presupuestoUsd : 0;
+    pctConsumido = pctONull(costoTotal, presupuestoUsd);
+  }
 
   return {
     ingresos,
@@ -140,5 +190,9 @@ export function calcularKpisOficiales(opts: {
     countGastos,
     honorariosPctEfectivo,
     devaluacionPromedioBrechas,
+    gastadoVes,
+    modalidad,
+    presupuestoUsd,
+    pctConsumido,
   };
 }
