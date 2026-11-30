@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { calcularKpisOficiales } from './kpisOficiales'
 import {
   construirMensajeTelegramAuditorCco,
+  hallazgoConsumoContratoCerrado,
   hallazgoGastosVsRecibido,
   lineaGastadoObraTelegram,
   type CcoAuditorContinuoObra,
@@ -25,6 +26,9 @@ function resumenObra(
     gastado_usd: null,
     gastado_ves: null,
     ingresos_usd: null,
+    modalidad: null,
+    presupuesto_usd: null,
+    pct_consumido: null,
     ...partial,
   }
 }
@@ -152,5 +156,79 @@ describe('auditor CCO: gastado vs saldo negativo', () => {
     assert.match(msg, /Gastos superan lo recibido/)
     assert.match(msg, /Recibido \$1,000\.00 · Gastado \$2,563\.21/)
     assert.doesNotMatch(msg, /Saldo en caja negativo/)
+  })
+
+  it('TH-4 cerrado sin monto: ignora honorarios, sin hallazgo, Gastado $2,512.16', () => {
+    const kpis = calcularKpisOficiales({
+      ingresosUsd: [],
+      honorariosPctGlobal: 15,
+      modalidad: 'contrato_cerrado',
+      presupuesto: { obraPrecioVentaUsd: 0, partidas: [], tasaBcv: 0 },
+      gastos: [
+        {
+          monto_usd: 2512.16,
+          honorarios_usd: 51.05,
+          monto_ves: 100000,
+          cco_estado: 'PAGADO',
+        },
+      ],
+    })
+    assert.equal(kpis.adminDelegada, 0)
+    assert.equal(Number(kpis.costoTotal.toFixed(2)), 2512.16)
+    assert.equal(kpis.presupuestoUsd, 0)
+    assert.equal(kpis.pctConsumido, null)
+
+    const hallazgo = hallazgoConsumoContratoCerrado({
+      gastadoUsd: kpis.costoTotal,
+      presupuestoUsd: kpis.presupuestoUsd,
+      pctConsumido: kpis.pctConsumido,
+    })
+    assert.equal(hallazgo, null)
+
+    const linea = lineaGastadoObraTelegram({
+      gastado_usd: kpis.costoTotal,
+      gastado_ves: kpis.gastadoVes,
+      modalidad: 'contrato_cerrado',
+      presupuesto_usd: kpis.presupuestoUsd,
+      pct_consumido: kpis.pctConsumido,
+    })
+    assert.match(linea, /Gastado \$2,512\.16/)
+    assert.doesNotMatch(linea, / de \$/)
+    assert.doesNotMatch(linea, /2,563/)
+  })
+
+  it('cerrado con monto: media sobre 100 % y baja desde 85 %', () => {
+    const sobre = hallazgoConsumoContratoCerrado({
+      gastadoUsd: 2563.21,
+      presupuestoUsd: 2000,
+      pctConsumido: 128.16,
+    })
+    assert.ok(sobre)
+    assert.equal(sobre.severidad, 'media')
+    assert.equal(sobre.titulo, 'Gasto supera el monto del contrato')
+
+    const alto = hallazgoConsumoContratoCerrado({
+      gastadoUsd: 900,
+      presupuestoUsd: 1000,
+      pctConsumido: 90,
+    })
+    assert.ok(alto)
+    assert.equal(alto.severidad, 'baja')
+
+    const ok = hallazgoConsumoContratoCerrado({
+      gastadoUsd: 500,
+      presupuestoUsd: 1000,
+      pctConsumido: 50,
+    })
+    assert.equal(ok, null)
+
+    const linea = lineaGastadoObraTelegram({
+      gastado_usd: 2512.16,
+      gastado_ves: 0,
+      modalidad: 'contrato_cerrado',
+      presupuesto_usd: 10000,
+      pct_consumido: 25.1216,
+    })
+    assert.match(linea, /Gastado en la obra: \$2,512\.16 de \$10,000\.00 \(25\.1 %\)/)
   })
 })

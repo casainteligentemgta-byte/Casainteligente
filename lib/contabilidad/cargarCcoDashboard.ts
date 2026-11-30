@@ -12,11 +12,21 @@ import {
   esGastoAnulado,
   honorariosDeFila,
   resolverMontoBaseUsdKpi,
+  type CcoKpisPresupuestoInput,
 } from '@/lib/contabilidad/cco/kpisOficiales';
 import { normalizarDevaluacionConfig } from '@/lib/contabilidad/cco/tasas';
 import { esFilaAuditoriaKpiCco } from '@/lib/contabilidad/compraEsAuditoriaCco';
 import { tieneRegistrosGastos } from '@/lib/contabilidad/cco/registrosGastos';
 import { cargarDashboardDesdeRegistrosGastos } from '@/lib/contabilidad/cco/cargarDashboardDesdeRegistrosGastos';
+import {
+  esContratoCerrado,
+  parseModalidadContrato,
+  type ModalidadContrato,
+} from '@/lib/proyectos/modalidadContrato';
+import {
+  pctONull,
+  resolverPresupuestoUsd,
+} from '@/lib/proyectos/desviacion/calcularDesviacionPresupuestaria';
 
 export type CcoSeriePunto = {
   periodo: string;
@@ -50,6 +60,8 @@ export type CcoKpiBloque = {
   countIngresos: number;
   /** Σ monto_ves de gastos contados (no ANULADO). Ausente si no hay dato. */
   gastadoVes?: number;
+  presupuestoUsd?: number | null;
+  pctConsumido?: number | null;
 };
 
 export type CcoProyectoOpcion = { id: string; nombre: string };
@@ -99,6 +111,7 @@ export type CcoDashboard = {
   totalRegistros: number;
   honorariosPct: number;
   devaluacionPromedio: number;
+  modalidad?: ModalidadContrato;
   /** Origen de la brecha/devaluación cuando el libro viene de registros_gastos. */
   brechaFuente?: 'filas_registros_gastos' | 'config' | 'manual';
   oficial: CcoKpiBloque;
@@ -140,6 +153,108 @@ function aplicarDevaluacion(oficial: CcoKpiBloque, devalPct: number): CcoKpiBloq
     saldoCaja: oficial.saldoCaja * f,
     countIngresos: oficial.countIngresos,
     gastadoVes: oficial.gastadoVes,
+    presupuestoUsd: oficial.presupuestoUsd,
+    pctConsumido: oficial.pctConsumido,
+  };
+}
+
+export async function cargarModalidadYPresupuestoObra(
+  supabase: SupabaseClient,
+  proyectoId: string | null,
+): Promise<{ modalidad: ModalidadContrato; presupuesto: CcoKpisPresupuestoInput }> {
+  if (!proyectoId) {
+    return { modalidad: 'administracion_delegada', presupuesto: {} };
+  }
+  const { data, error } = await supabase
+    .from('ci_proyectos')
+    .select('modalidad_contrato,obra_precio_venta_usd,monto_aproximado,moneda,obra_presupuesto_ves')
+    .eq('id', proyectoId)
+    .maybeSingle();
+  if (error && /modalidad_contrato|42703|PGRST204|schema cache/i.test(error.message ?? '')) {
+    return { modalidad: 'administracion_delegada', presupuesto: {} };
+  }
+  const row = data as {
+    modalidad_contrato?: string | null;
+    obra_precio_venta_usd?: number | null;
+    monto_aproximado?: number | null;
+    moneda?: string | null;
+    obra_presupuesto_ves?: number | null;
+  } | null;
+  const modalidad = parseModalidadContrato(row?.modalidad_contrato);
+  let partidas: CcoKpisPresupuestoInput['partidas'] = [];
+  if (esContratoCerrado(modalidad)) {
+    const { data: part } = await supabase
+      .from('ci_presupuesto_partidas')
+      .select('monto_total_estimado')
+      .eq('proyecto_id', proyectoId)
+      .limit(4000);
+    partidas = (part ?? []).map((p) => ({
+      monto_total_estimado: Number((p as { monto_total_estimado?: number }).monto_total_estimado) || 0,
+    }));
+  }
+  return {
+    modalidad,
+    presupuesto: {
+      partidas,
+      montoAproximado: row?.monto_aproximado ?? null,
+      moneda: row?.moneda ?? null,
+      obraPrecioVentaUsd: row?.obra_precio_venta_usd ?? null,
+      obraPresupuestoVes: row?.obra_presupuesto_ves ?? null,
+      tasaBcv: 0,
+    },
+  };
+}
+
+export function finalizarDashboardConModalidad(
+  d: CcoDashboard,
+  ctx: { modalidad: ModalidadContrato; presupuesto: CcoKpisPresupuestoInput },
+): CcoDashboard {
+  let presupuestoUsd: number | null = null;
+  let pctConsumido: number | null = null;
+  if (esContratoCerrado(ctx.modalidad)) {
+    const p = ctx.presupuesto;
+    const res = resolverPresupuestoUsd({
+      partidas: p.partidas ?? [],
+      montoAproximado: p.montoAproximado,
+      moneda: p.moneda,
+      obraPrecioVentaUsd: p.obraPrecioVentaUsd,
+      obraPresupuestoVes: p.obraPresupuestoVes,
+      tasaBcv: Number(p.tasaBcv) > 0 ? Number(p.tasaBcv) : 0,
+    });
+    presupuestoUsd = res.presupuestoUsd > 0 ? res.presupuestoUsd : 0;
+    pctConsumido = pctONull(d.oficial.costoTotal, presupuestoUsd);
+  }
+  const withMeta: CcoDashboard = {
+    ...d,
+    modalidad: ctx.modalidad,
+    honorariosPct: esContratoCerrado(ctx.modalidad) ? 0 : d.honorariosPct,
+    oficial: { ...d.oficial, presupuestoUsd, pctConsumido },
+    real: { ...d.real, presupuestoUsd, pctConsumido },
+  };
+  return esContratoCerrado(ctx.modalidad) ? ocultarAdminDelegadaEnDashboard(withMeta) : withMeta;
+}
+
+export function ocultarAdminDelegadaEnDashboard(d: CcoDashboard): CcoDashboard {
+  const filtrarHijos = (hijos: CcoHijoJerarquia[]) =>
+    hijos.filter((h) => h.nombre !== 'ADMINISTRACIÓN DELEGADA');
+  return {
+    ...d,
+    honorariosPct: 0,
+    oficial: { ...d.oficial, adminDelegada: 0 },
+    real: { ...d.real, adminDelegada: 0 },
+    capitulos: d.capitulos.map((c) => ({ ...c, admin: 0 })),
+    jerarquiaCapitulos: d.jerarquiaCapitulos.map((c) => ({
+      ...c,
+      hijos: filtrarHijos(c.hijos),
+    })),
+    tiposPie: d.tiposPie.filter((t) => t.name !== 'ADMINISTRACIÓN DELEGADA'),
+    treemapNodos: d.treemapNodos.filter((n) => n.sub !== 'ADMINISTRACIÓN DELEGADA'),
+    detalleJerarquia: d.detalleJerarquia.filter((r) => r.tipo !== 'ADMINISTRACIÓN DELEGADA'),
+    subCapitulosStack: d.subCapitulosStack.map((row) => {
+      const next = { ...row };
+      delete next['ADMINISTRACIÓN DELEGADA'];
+      return next;
+    }),
   };
 }
 
@@ -198,6 +313,8 @@ export async function cargarCcoDashboard(
     ? proyectos.find((p) => p.id === proyectoId)?.nombre ?? 'Obra seleccionada'
     : 'Todas las obras';
 
+  const ctxModalidad = await cargarModalidadYPresupuestoObra(supabase, proyectoId);
+
   // Preferir histórico sincronizado/importado en registros_gastos de la obra.
   if (proyectoId && (await tieneRegistrosGastos(supabase, proyectoId))) {
     let honorariosPct = 15;
@@ -214,14 +331,17 @@ export async function cargarCcoDashboard(
       devaluacionDesdeConfig = num((cfg as { devaluacion_pct?: number }).devaluacion_pct);
     }
     const devaluacionPromedio = devaluacionOverride ?? devaluacionDesdeConfig ?? 0;
-    return cargarDashboardDesdeRegistrosGastos(supabase, {
+    const dashReg = await cargarDashboardDesdeRegistrosGastos(supabase, {
       proyectoId,
       proyectoNombre,
       proyectos,
-      honorariosPct,
+      honorariosPct: esContratoCerrado(ctxModalidad.modalidad) ? 0 : honorariosPct,
       devaluacionPromedio,
       forzarDevaluacionManual: devaluacionOverride != null,
+      modalidad: ctxModalidad.modalidad,
+      presupuesto: ctxModalidad.presupuesto,
     });
+    return finalizarDashboardConModalidad(dashReg, ctxModalidad);
   }
 
   const selectComprasBase =
@@ -389,6 +509,8 @@ export async function cargarCcoDashboard(
         r.porcentaje_brecha_real != null ? num(r.porcentaje_brecha_real) : null,
     })),
     honorariosPctGlobal: honorariosPct,
+    modalidad: ctxModalidad.modalidad,
+    presupuesto: ctxModalidad.presupuesto,
   });
 
   // Siempre forma V4 (−): override/config con brecha + (p. ej. 34,45) → ≈ −25,62.
@@ -438,14 +560,16 @@ export async function cargarCcoDashboard(
       moneda_original: r.moneda_original != null ? String(r.moneda_original) : null,
     });
     if (usd <= 0) continue;
-    const honorarios = honorariosDeFila(
-      usd,
-      {
-        honorarios_usd: r.honorarios_usd != null ? num(r.honorarios_usd) : null,
-        admin_pct_override: r.admin_pct_override != null ? num(r.admin_pct_override) : null,
-      },
-      honorariosPct,
-    );
+    const honorarios = esContratoCerrado(ctxModalidad.modalidad)
+      ? 0
+      : honorariosDeFila(
+          usd,
+          {
+            honorarios_usd: r.honorarios_usd != null ? num(r.honorarios_usd) : null,
+            admin_pct_override: r.admin_pct_override != null ? num(r.admin_pct_override) : null,
+          },
+          honorariosPct,
+        );
     // Flujo de caja del gráfico: costo (base + admin) para cuadrar con SALDO EN CAJA.
     const costoFila = usd + honorarios;
     const periodo = ym(r.fecha != null ? String(r.fecha) : null);
@@ -526,6 +650,8 @@ export async function cargarCcoDashboard(
     saldoCaja,
     countIngresos,
     gastadoVes,
+    presupuestoUsd: kpisCalc.presupuestoUsd,
+    pctConsumido: kpisCalc.pctConsumido,
   };
 
   const { periodo: flujoPeriodo, acumulado: flujoAcumulado, gastos: gastosMensual } =
@@ -649,25 +775,28 @@ export async function cargarCcoDashboard(
     }))
     .sort((a, b) => b.costo - a.costo);
 
-  return {
-    proyectoId,
-    proyectoNombre,
-    totalRegistros: comprasKpi.length + (inyecciones?.length ?? 0),
-    honorariosPct,
-    devaluacionPromedio,
-    oficial,
-    real: aplicarDevaluacion(oficial, devaluacionPromedio),
-    flujoAcumulado,
-    flujoPeriodo,
-    gastosMensual,
-    topProveedores,
-    capitulos,
-    capitulosTotal,
-    jerarquiaCapitulos,
-    subCapitulosStack,
-    tiposPie,
-    treemapNodos,
-    detalleJerarquia,
-    proyectos,
-  };
+  return finalizarDashboardConModalidad(
+    {
+      proyectoId,
+      proyectoNombre,
+      totalRegistros: comprasKpi.length + (inyecciones?.length ?? 0),
+      honorariosPct,
+      devaluacionPromedio,
+      oficial,
+      real: aplicarDevaluacion(oficial, devaluacionPromedio),
+      flujoAcumulado,
+      flujoPeriodo,
+      gastosMensual,
+      topProveedores,
+      capitulos,
+      capitulosTotal,
+      jerarquiaCapitulos,
+      subCapitulosStack,
+      tiposPie,
+      treemapNodos,
+      detalleJerarquia,
+      proyectos,
+    },
+    ctxModalidad,
+  );
 }

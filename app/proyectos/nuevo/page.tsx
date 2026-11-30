@@ -25,6 +25,11 @@ import { calcularCompensacionDiaria, formatoVES } from '@/lib/nomina/compensacio
 import { parseClientesApiResponse } from '@/lib/proyectos/parseClientesApiResponse';
 import { moduloProyectosPageShell, moduloProyectosStickyHeader } from '@/lib/ui/moduloProyectosTheme';
 import { EntidadConNombre, SELECT_NOMBRE_ENTIDAD, conNombreEntidad, conNombreFila, nombreEntidad } from '@/lib/entidades/nombreEntidad';
+import {
+  esContratoCerrado,
+  parseModalidadContrato,
+  type ModalidadContrato,
+} from '@/lib/proyectos/modalidadContrato';
 
 type InsertResult = {
   id: string;
@@ -196,6 +201,7 @@ function ProyectoNuevoPageContent() {
   const [entidades, setEntidades] = useState<EntidadOpt[]>([]);
   const [entidadId, setEntidadId] = useState('');
   const [entidadesHint, setEntidadesHint] = useState<string | null>(null);
+  const [modalidad, setModalidad] = useState<ModalidadContrato>('administracion_delegada');
 
   useEffect(() => {
     let cancelled = false;
@@ -527,11 +533,12 @@ function ProyectoNuevoPageContent() {
       obra_fecha_inicio: fechaInicio,
       obra_fecha_entrega: fechaFin,
       obra_avance_pct: 0,
-      obra_precio_venta_usd: 0,
+      obra_precio_venta_usd: Number.isFinite(presNum) ? presNum : 0,
       obra_penalizacion_diaria_usd: 0,
       obra_estado_legacy: 'activa',
       obra_notas: notasObra,
       obra_presupuesto_ves: presNum,
+      modalidad_contrato: modalidad,
       ...(moduloOrigen ? { proyecto_modulo_origen_id: moduloOrigen } : {}),
     };
 
@@ -767,6 +774,22 @@ function ProyectoNuevoPageContent() {
             />
           </div>
           <div>
+            <label className={labelClass}>Modalidad</label>
+            <select
+              value={modalidad}
+              onChange={(e) => setModalidad(parseModalidadContrato(e.target.value))}
+              className={fieldClass}
+              style={{ colorScheme: 'dark' }}
+            >
+              <option value="administracion_delegada" className="bg-zinc-900">
+                Administración delegada
+              </option>
+              <option value="contrato_cerrado" className="bg-zinc-900">
+                Contrato cerrado
+              </option>
+            </select>
+          </div>
+          <div>
             <label className={labelClass}>Ubicación</label>
             <input
               value={ubicacion}
@@ -939,7 +962,11 @@ function ProyectoNuevoPageContent() {
                 />
               </div>
               <div>
-                <label className={labelClass}>Monto del presupuesto (USD)</label>
+                <label className={labelClass}>
+                  {esContratoCerrado(modalidad)
+                    ? 'Monto del contrato (USD)'
+                    : 'Monto del presupuesto (USD)'}
+                </label>
                 <input
                   readOnly
                   tabIndex={-1}
@@ -956,7 +983,9 @@ function ProyectoNuevoPageContent() {
             </div>
             {presupuestoSeleccionado ? (
               <p className="mt-2 text-[11px] leading-relaxed text-zinc-500">
-                Ese monto es el que se guardará en la obra al crear el proyecto.
+                {esContratoCerrado(modalidad)
+                  ? 'Ese monto se guardará como monto del contrato (USD) de la obra.'
+                  : 'Ese monto es el que se guardará en la obra al crear el proyecto.'}
               </p>
             ) : null}
           </div>

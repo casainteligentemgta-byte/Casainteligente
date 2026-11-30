@@ -3,6 +3,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import type { CcoProyectoConfig } from '@/lib/contabilidad/cco/proyectoConfig';
+import {
+  ETIQUETA_MODALIDAD,
+  esContratoCerrado,
+  parseModalidadContrato,
+  type ModalidadContrato,
+} from '@/lib/proyectos/modalidadContrato';
 
 type GemeloPar = {
   fecha: string;
@@ -41,6 +47,7 @@ export default function CcoTabAjustes({ proyectoId, onSaved }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [okMsg, setOkMsg] = useState<string | null>(null);
   const [honorariosAd, setHonorariosAd] = useState<number | null>(null);
+  const [modalidad, setModalidad] = useState<ModalidadContrato>('administracion_delegada');
   const [form, setForm] = useState({
     honorarios_admin_pct: '15',
     devaluacion_pct: '0',
@@ -63,6 +70,7 @@ export default function CcoTabAjustes({ proyectoId, onSaved }: Props) {
       if (!res.ok || json.ok === false) throw new Error(json.error ?? 'Error');
       const c = json.config as CcoProyectoConfig;
       setHonorariosAd(json.honorarios_ad != null ? Number(json.honorarios_ad) : null);
+      setModalidad(parseModalidadContrato(json.modalidad));
       const deval = Number(c.devaluacion_pct ?? 0);
       setForm({
         honorarios_admin_pct: String(c.honorarios_admin_pct ?? 15),
@@ -97,7 +105,7 @@ export default function CcoTabAjustes({ proyectoId, onSaved }: Props) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           proyecto_id: proyectoId,
-          honorarios_admin_pct: Number(form.honorarios_admin_pct),
+          honorarios_admin_pct: esContratoCerrado(modalidad) ? 0 : Number(form.honorarios_admin_pct),
           devaluacion_pct: Number(form.devaluacion_pct),
           empresa_nombre: form.empresa_nombre || null,
           obra_alias: form.obra_alias || null,
@@ -268,6 +276,7 @@ export default function CcoTabAjustes({ proyectoId, onSaved }: Props) {
   }
 
   const busy = saving || reparando || revisandoGemelos || resolviendoGemelos;
+  const cerrado = esContratoCerrado(modalidad);
 
   if (!proyectoId) {
     return (
@@ -292,6 +301,16 @@ export default function CcoTabAjustes({ proyectoId, onSaved }: Props) {
         </div>
       ) : (
         <form onSubmit={guardar} style={{ display: 'grid', gap: 12, maxWidth: 560 }}>
+          <div style={label}>
+            Modalidad
+            <p style={{ margin: '6px 0 0', fontWeight: 700, color: '#0F172A', fontSize: 14 }}>
+              {ETIQUETA_MODALIDAD[modalidad]}
+            </p>
+            <span style={{ fontWeight: 600, color: '#94A3B8', fontSize: 11 }}>
+              Se define en la ficha de la obra. Aquí es solo lectura.
+            </span>
+          </div>
+
           <label style={label}>
             % Admin global (honorarios CCO)
             <input
@@ -299,14 +318,16 @@ export default function CcoTabAjustes({ proyectoId, onSaved }: Props) {
               min={0}
               max={100}
               step="0.1"
-              required
-              value={form.honorarios_admin_pct}
+              required={!cerrado}
+              disabled={cerrado || busy}
+              value={cerrado ? '0' : form.honorarios_admin_pct}
               onChange={(e) => setForm((f) => ({ ...f, honorarios_admin_pct: e.target.value }))}
-              style={input}
+              style={{ ...input, opacity: cerrado ? 0.55 : 1 }}
             />
             <span style={{ fontWeight: 600, color: '#94A3B8', fontSize: 11 }}>
-              Fuente actual: {form.fuente}
-              {honorariosAd != null ? ` · AD oficina: ${honorariosAd}%` : ''}
+              {cerrado
+                ? 'Contrato cerrado: no aplica administración delegada.'
+                : `Fuente actual: ${form.fuente}${honorariosAd != null ? ` · AD oficina: ${honorariosAd}%` : ''}`}
             </span>
           </label>
 

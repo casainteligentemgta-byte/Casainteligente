@@ -12,6 +12,7 @@ import {
   validarMontosCompraBimonetarios,
 } from '@/lib/contabilidad/validarCompraBimonetaria';
 import { upsertCompraContableDedup } from '@/lib/contabilidad/upsertCompraContableDedup';
+import { esContratoCerrado, obtenerModalidadObra } from '@/lib/proyectos/modalidadContrato';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -134,6 +135,10 @@ export async function POST(req: Request) {
     const montoUsd = parseMontoBimonetario(body.monto_usd);
 
     const supabase = await createClient();
+    const modalidad = proyectoId
+      ? await obtenerModalidadObra(supabase, proyectoId)
+      : 'administracion_delegada';
+    const cerrado = esContratoCerrado(modalidad);
 
     let tasaBcvFecha = extraerTasaCliente(body);
     let tasaFuente: 'cliente' | 'ci_config_nomina' = 'cliente';
@@ -235,26 +240,32 @@ export async function POST(req: Request) {
       document_file_name: body.document_file_name ?? null,
       lineas,
       upsert,
-      cco: body.cco
+      cco: body.cco || cerrado
         ? {
-            tipo_gasto_cco: body.cco.tipo_gasto_cco ?? null,
-            capitulo_cco: body.cco.capitulo_cco ?? null,
-            subcapitulo_cco: body.cco.subcapitulo_cco ?? null,
-            honorarios_usd:
-              body.cco.honorarios_usd != null ? Number(body.cco.honorarios_usd) : null,
-            admin_pct_override:
-              body.cco.admin_pct_override != null ? Number(body.cco.admin_pct_override) : null,
-            cco_estado: body.cco.cco_estado ?? null,
+            tipo_gasto_cco: body.cco?.tipo_gasto_cco ?? null,
+            capitulo_cco: body.cco?.capitulo_cco ?? null,
+            subcapitulo_cco: body.cco?.subcapitulo_cco ?? null,
+            honorarios_usd: cerrado
+              ? 0
+              : body.cco?.honorarios_usd != null
+                ? Number(body.cco.honorarios_usd)
+                : null,
+            admin_pct_override: cerrado
+              ? 0
+              : body.cco?.admin_pct_override != null
+                ? Number(body.cco.admin_pct_override)
+                : null,
+            cco_estado: body.cco?.cco_estado ?? null,
             monto_pagado_usd:
-              body.cco.monto_pagado_usd != null ? Number(body.cco.monto_pagado_usd) : null,
+              body.cco?.monto_pagado_usd != null ? Number(body.cco.monto_pagado_usd) : null,
             porcentaje_brecha_real:
-              body.cco.porcentaje_brecha_real != null
+              body.cco?.porcentaje_brecha_real != null
                 ? Number(body.cco.porcentaje_brecha_real)
                 : null,
             tasa_binance:
-              body.cco.tasa_binance != null ? Number(body.cco.tasa_binance) : null,
-            tasa_usada: body.cco.tasa_usada ?? null,
-            forma_pago_cco: body.cco.forma_pago_cco ?? null,
+              body.cco?.tasa_binance != null ? Number(body.cco.tasa_binance) : null,
+            tasa_usada: body.cco?.tasa_usada ?? null,
+            forma_pago_cco: body.cco?.forma_pago_cco ?? null,
           }
         : undefined,
     });

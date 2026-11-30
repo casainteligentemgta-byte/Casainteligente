@@ -1,4 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+  esContratoCerrado,
+  type ModalidadContrato,
+} from '@/lib/proyectos/modalidadContrato';
 
 /**
  * Fondos del cliente para la obra de una procura, tal como los lleva el CCO
@@ -9,6 +13,8 @@ export type ResumenFondosObra = {
   ingresosUsd: number;
   costoTotalUsd: number;
   saldoCajaUsd: number;
+  modalidad?: ModalidadContrato;
+  presupuestoUsd?: number | null;
 };
 
 /**
@@ -23,7 +29,8 @@ export async function cargarFondosObraProcura(
   if (!pid) return null;
   try {
     const { cargarCcoDashboard } = await import('@/lib/contabilidad/cargarCcoDashboard');
-    const { oficial } = await cargarCcoDashboard(supabase, { proyectoId: pid });
+    const dash = await cargarCcoDashboard(supabase, { proyectoId: pid });
+    const { oficial } = dash;
     if (
       !(oficial.countIngresos > 0) &&
       !(oficial.ingresos > 0) &&
@@ -35,6 +42,8 @@ export async function cargarFondosObraProcura(
       ingresosUsd: oficial.ingresos,
       costoTotalUsd: oficial.costoTotal,
       saldoCajaUsd: oficial.saldoCaja,
+      modalidad: dash.modalidad,
+      presupuestoUsd: oficial.presupuestoUsd ?? null,
     };
   } catch (e) {
     console.warn('[fondosObraProcura] no se pudo leer el CCO:', e);
@@ -57,6 +66,28 @@ export function bloqueFondosProcura(
     montoEstimadoUsd != null && Number.isFinite(Number(montoEstimadoUsd)) && Number(montoEstimadoUsd) > 0
       ? Number(montoEstimadoUsd)
       : null;
+
+  if (esContratoCerrado(fondos.modalidad)) {
+    const contrato = Number(fondos.presupuestoUsd);
+    const tieneMonto = Number.isFinite(contrato) && contrato > 0;
+    const gastadoLinea = tieneMonto
+      ? `Gastado ${usd(fondos.costoTotalUsd)} de ${usd(contrato)} del contrato`
+      : `Gastado ${usd(fondos.costoTotalUsd)}`;
+    let veredictoCerrado = '';
+    if (tieneMonto && estimado != null) {
+      const restante = contrato - fondos.costoTotalUsd;
+      if (estimado > restante) {
+        veredictoCerrado = `\n⚠️ <b>La compra estimada (${usd(estimado)}) supera el presupuesto restante del contrato.</b>`;
+      } else {
+        veredictoCerrado = '\n✅ El presupuesto restante del contrato cubre el estimado de esta compra.';
+      }
+    }
+    return (
+      '\n\n💰 <b>Fondos del cliente (CCO)</b>\n' +
+      gastadoLinea +
+      veredictoCerrado
+    );
+  }
 
   if (!(fondos.ingresosUsd > 0)) {
     return (

@@ -7,6 +7,7 @@ import {
   registrarContratoAdministracionDelegada,
 } from '@/lib/proyectos/contratoAdministracionDelegada';
 import { isValidProyectoUuid } from '@/lib/proyectos/validarProyectoUuid';
+import { esContratoCerrado, obtenerModalidadObra } from '@/lib/proyectos/modalidadContrato';
 
 type RouteCtx = { params: { proyectoId: string } };
 
@@ -17,15 +18,19 @@ export async function GET(_req: Request, { params }: RouteCtx) {
   }
 
   const supabase = await createClient();
-  const [autorizado, contrato] = await Promise.all([
+  const [autorizadoAd, contrato, modalidad] = await Promise.all([
     proyectoTieneContratoAdExitoso(supabase, proyectoId),
     obtenerContratoAdProyecto(supabase, proyectoId),
+    obtenerModalidadObra(supabase, proyectoId),
   ]);
+  const cerrado = esContratoCerrado(modalidad);
+  const autorizado = cerrado || autorizadoAd;
 
   return NextResponse.json({
     autorizado,
     contrato,
-    requiereAd: !autorizado,
+    requiereAd: !cerrado && !autorizadoAd,
+    modalidad,
   });
 }
 

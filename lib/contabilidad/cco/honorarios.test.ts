@@ -110,6 +110,39 @@ describe('KPIs oficiales: honorariosPctGlobal 0 no se convierte en 15', () => {
       gastos: [{ monto_usd: 200, honorarios_usd: null, cco_estado: 'PAGADO' }],
     })
     assert.equal(k.adminDelegada, 30)
+    assert.equal(k.modalidad, 'administracion_delegada')
+    assert.equal(k.presupuestoUsd, null)
+  })
+
+  it('contrato cerrado ignora honorarios persistidos y calcula % consumido', () => {
+    const k = calcularKpisOficiales({
+      ingresosUsd: [],
+      honorariosPctGlobal: 15,
+      modalidad: 'contrato_cerrado',
+      presupuesto: { obraPrecioVentaUsd: 10000, partidas: [], tasaBcv: 0 },
+      gastos: [{ monto_usd: 2512.16, honorarios_usd: 51.05, cco_estado: 'PAGADO' }],
+    })
+    assert.equal(k.modalidad, 'contrato_cerrado')
+    assert.equal(k.adminDelegada, 0)
+    assert.equal(Number(k.costoTotal.toFixed(2)), 2512.16)
+    assert.equal(k.presupuestoUsd, 10000)
+    assert.equal(k.pctConsumido, 25.12)
+    assert.equal(k.honorariosPctEfectivo, 0)
+  })
+
+  it('administración delegada conserva honorarios y no calcula presupuesto', () => {
+    const k = calcularKpisOficiales({
+      ingresosUsd: [1000],
+      honorariosPctGlobal: 0,
+      modalidad: 'administracion_delegada',
+      presupuesto: { obraPrecioVentaUsd: 10000, partidas: [], tasaBcv: 0 },
+      gastos: [{ monto_usd: 200, honorarios_usd: 30, cco_estado: 'PAGADO' }],
+    })
+    assert.equal(k.modalidad, 'administracion_delegada')
+    assert.equal(k.adminDelegada, 30)
+    assert.equal(k.costoTotal, 230)
+    assert.equal(k.presupuestoUsd, null)
+    assert.equal(k.pctConsumido, null)
   })
 })
 

@@ -15,6 +15,7 @@ import {
 } from '@/lib/contabilidad/cco/registrarAuditoria';
 import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
 import { requireCcoAcceso } from '@/lib/auth/requireCcoRoute';
+import { esContratoCerrado, obtenerModalidadObra } from '@/lib/proyectos/modalidadContrato';
 
 export const dynamic = 'force-dynamic';
 
@@ -70,6 +71,7 @@ export async function POST(req: Request) {
       .maybeSingle();
     const pctGlobal =
       Number((cfg as { honorarios_admin_pct?: number } | null)?.honorarios_admin_pct) || 15;
+    const cerrado = esContratoCerrado(await obtenerModalidadObra(admin.client, proyectoId));
 
     if (clase === 'CONTRATO') {
       const proveedor = String(body.proveedor ?? '').trim();
@@ -158,7 +160,9 @@ export async function POST(req: Request) {
     const tipo =
       normalizarTipoGastoCco(body.tipo_gasto_cco) ??
       clasificarTipoGasto(proveedor);
-    const calc = aplicarHonorariosABase(montoUsd, body.admin_pct, pctGlobal);
+    const calc = cerrado
+      ? { honorariosUsd: 0, adminPct: 0, costoTotalUsd: montoUsd }
+      : aplicarHonorariosABase(montoUsd, body.admin_pct, pctGlobal);
     const invoice = `CCO-${fecha.replace(/-/g, '')}-${Date.now().toString(36).toUpperCase()}`;
 
     const { supplier_name: proveedorResuelto, supplier_rif } = proveedorYRifParaCompraCco(proveedor);
@@ -188,8 +192,8 @@ export async function POST(req: Request) {
       cco: {
         tipo_gasto_cco: tipo,
         contrato_obra_id: body.contrato_obra_id ?? null,
-        admin_pct_override: body.admin_pct ?? null,
-        honorarios_usd: calc.honorariosUsd,
+        admin_pct_override: cerrado ? 0 : body.admin_pct ?? null,
+        honorarios_usd: cerrado ? 0 : calc.honorariosUsd,
         capitulo_cco: body.capitulo_cco?.trim() || null,
         subcapitulo_cco: body.subcapitulo_cco?.trim() || null,
         forma_pago_cco: body.forma_pago?.trim() || null,
@@ -444,6 +448,9 @@ export async function PATCH(req: Request) {
       .maybeSingle();
     const pctGlobal =
       Number((cfg as { honorarios_admin_pct?: number } | null)?.honorarios_admin_pct) || 15;
+    const cerradoPatch = esContratoCerrado(
+      await obtenerModalidadObra(admin.client, proyectoId),
+    );
 
     for (const id of eliminarIds) {
       await db.from('contabilidad_compra_lineas').delete().eq('compra_id', id);
@@ -509,11 +516,13 @@ export async function PATCH(req: Request) {
             : prevR.admin_pct_override != null
               ? Number(prevR.admin_pct_override)
               : null;
-      const calc = aplicarHonorariosABase(
-        montoUsd,
-        adminPct != null && Number.isFinite(adminPct) ? adminPct : null,
-        pctGlobal,
-      );
+      const calc = cerradoPatch
+        ? { honorariosUsd: 0 }
+        : aplicarHonorariosABase(
+            montoUsd,
+            adminPct != null && Number.isFinite(adminPct) ? adminPct : null,
+            pctGlobal,
+          );
 
       const cambiosFila = resumirCambioEgreso(prevR, c);
 
@@ -522,9 +531,12 @@ export async function PATCH(req: Request) {
         monto_ves: Math.round(montoVes * 100) / 100,
         moneda_original: moneda,
         tasa_bcv_ves_por_usd: tasaOk > 0 ? tasaOk : 0,
-        honorarios_usd: calc.honorariosUsd,
-        admin_pct_override:
-          adminPct != null && Number.isFinite(adminPct) && adminPct > 0 ? adminPct : null,
+        honorarios_usd: cerradoPatch ? 0 : calc.honorariosUsd,
+        admin_pct_override: cerradoPatch
+          ? 0
+          : adminPct != null && Number.isFinite(adminPct) && adminPct > 0
+            ? adminPct
+            : null,
       };
       if (c.fecha != null) patch.fecha = String(c.fecha).slice(0, 10);
       if (c.proveedor != null) patch.supplier_name = String(c.proveedor).trim() || 'Sin proveedor';

@@ -16,6 +16,7 @@ import {
   YAxis,
 } from 'recharts';
 import type { CcoDashboard, CcoKpiBloque } from '@/lib/contabilidad/cargarCcoDashboard';
+import { esContratoCerrado, type ModalidadContrato } from '@/lib/proyectos/modalidadContrato';
 import { normalizarDevaluacionConfig } from '@/lib/contabilidad/cco/tasas';
 import CcoAnalisisJerarquico from '@/components/contabilidad/cco/CcoAnalisisJerarquico';
 import CcoImportarCsvPanel from '@/components/contabilidad/cco/CcoImportarCsvPanel';
@@ -168,6 +169,11 @@ const TIPOS_GASTO = [
   { key: 'proyecto', name: 'PROYECTO', color: '#A78BFA' },
 ] as const;
 
+function tiposGastoVisibles(modalidad?: ModalidadContrato) {
+  if (esContratoCerrado(modalidad)) return TIPOS_GASTO.filter((t) => t.key !== 'admin');
+  return TIPOS_GASTO;
+}
+
 const axisTick = { fill: '#64748B', fontSize: 11 };
 const gridStroke = '#E2E8F0';
 
@@ -288,7 +294,60 @@ function MetricCard({
   );
 }
 
-function KpiRow({ bloque, honorariosPct, real }: { bloque: CcoKpiBloque; honorariosPct: number; real?: boolean }) {
+function KpiRow({
+  bloque,
+  honorariosPct,
+  real,
+  modalidad,
+}: {
+  bloque: CcoKpiBloque;
+  honorariosPct: number;
+  real?: boolean;
+  modalidad?: ModalidadContrato;
+}) {
+  if (esContratoCerrado(modalidad)) {
+    const gastado = Math.max(0, Number(bloque.costoTotal) || 0);
+    const contrato = Number(bloque.presupuestoUsd);
+    const tieneMonto = Number.isFinite(contrato) && contrato > 0;
+    const pct = bloque.pctConsumido;
+    const ves = Number(bloque.gastadoVes);
+    const vesOk = Number.isFinite(ves) && ves > 0;
+    const cardsCerrado = [
+      {
+        title: 'GASTADO',
+        value: fmtUsd(gastado),
+        footnote: vesOk ? `≈ ${fmtBs(ves)} Bs` : 'Gastos de obra',
+        tone: 'red' as const,
+      },
+      {
+        title: 'MONTO CONTRATO',
+        value: tieneMonto ? fmtUsd(contrato) : 'Sin monto',
+        footnote: 'Contrato cerrado',
+        tone: 'green' as const,
+      },
+      {
+        title: '% CONSUMIDO',
+        value: pct != null && Number.isFinite(pct) ? `${pct.toFixed(1)} %` : '—',
+        footnote: tieneMonto ? 'Gastado / contrato' : 'Sin monto de contrato',
+        tone: pct != null && pct > 100 ? ('red' as const) : ('money' as const),
+      },
+    ];
+    return (
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
+          gap: 10,
+          marginBottom: 22,
+        }}
+      >
+        {cardsCerrado.map((c) => (
+          <MetricCard key={c.title} {...c} />
+        ))}
+      </div>
+    );
+  }
+
   const cards = real
     ? [
         { title: 'INGRESOS REALES', value: fmtUsd(bloque.ingresos), footnote: 'Tasa real aplicada', tone: 'green' as const },
@@ -1114,7 +1173,11 @@ export default function CcoDashboardClient() {
             <p style={{ fontSize: 15, fontWeight: 700, color: '#1E293B', margin: '0 0 10px' }}>
               Contabilidad Oficial (BCV)
             </p>
-            <KpiRow bloque={data.oficial} honorariosPct={data.honorariosPct} />
+            <KpiRow
+              bloque={data.oficial}
+              honorariosPct={data.honorariosPct}
+              modalidad={data.modalidad}
+            />
 
             <p style={{ fontSize: 15, fontWeight: 700, color: '#1E293B', margin: '0 0 10px' }}>
               Contabilidad Real{' '}
@@ -1125,7 +1188,12 @@ export default function CcoDashboardClient() {
                 %)
               </span>
             </p>
-            <KpiRow bloque={data.real} honorariosPct={data.honorariosPct} real />
+            <KpiRow
+              bloque={data.real}
+              honorariosPct={data.honorariosPct}
+              modalidad={data.modalidad}
+              real
+            />
 
             <div
               style={{
@@ -1355,7 +1423,7 @@ export default function CcoDashboardClient() {
                             gap: '6px 10px',
                           }}
                         >
-                          {[...TIPOS_GASTO]
+                          {[...tiposGastoVisibles(data.modalidad)]
                             .sort((a, b) => a.name.localeCompare(b.name, 'es'))
                             .map((t) => (
                             <li
@@ -1418,7 +1486,7 @@ export default function CcoDashboardClient() {
                               }}
                               formatter={(v) => fmtUsd(Number(v))}
                             />
-                            {TIPOS_GASTO.map((t) => (
+                            {tiposGastoVisibles(data.modalidad).map((t) => (
                               <Bar key={t.key} dataKey={t.key} name={t.name} stackId="a" fill={t.color} />
                             ))}
                           </BarChart>
@@ -1438,7 +1506,7 @@ export default function CcoDashboardClient() {
                             />
                             <YAxis tickFormatter={fmtUsdTick} tick={axisTick} width={48} />
                             <Tooltip formatter={(v) => fmtUsd(Number(v))} />
-                            {TIPOS_GASTO.map((t) => (
+                            {tiposGastoVisibles(data.modalidad).map((t) => (
                               <Bar key={t.key} dataKey={t.key} name={t.name} stackId="a" fill={t.color} />
                             ))}
                           </BarChart>

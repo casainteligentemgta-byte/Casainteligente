@@ -25,6 +25,12 @@ import type {
   CcoTipoPie,
   CcoTreemapNodo,
 } from '@/lib/contabilidad/cargarCcoDashboard';
+import { esContratoCerrado, type ModalidadContrato } from '@/lib/proyectos/modalidadContrato';
+import type { CcoKpisPresupuestoInput } from '@/lib/contabilidad/cco/kpisOficiales';
+import {
+  pctONull,
+  resolverPresupuestoUsd,
+} from '@/lib/proyectos/desviacion/calcularDesviacionPresupuestaria';
 
 function num(v: unknown): number {
   const n = Number(v);
@@ -61,6 +67,8 @@ function aplicarDevaluacion(oficial: CcoKpiBloque, devalPct: number): CcoKpiBloq
     saldoCaja: aplicarFactorDevaluacion(oficial.saldoCaja, devalPct),
     countIngresos: oficial.countIngresos,
     gastadoVes: oficial.gastadoVes,
+    presupuestoUsd: oficial.presupuestoUsd,
+    pctConsumido: oficial.pctConsumido,
   };
 }
 
@@ -100,6 +108,8 @@ export async function cargarDashboardDesdeRegistrosGastos(
     devaluacionPromedio: number;
     /** Si true, no reemplazar devaluacion con promedio de filas. */
     forzarDevaluacionManual?: boolean;
+    modalidad?: ModalidadContrato;
+    presupuesto?: CcoKpisPresupuestoInput;
   },
 ): Promise<CcoDashboard> {
   const { rows, total } = await getGastosCCO(supabase, {
@@ -199,9 +209,29 @@ export async function cargarDashboardDesdeRegistrosGastos(
     brechaFuente = 'filas_registros_gastos';
   }
 
+  const cerrado = esContratoCerrado(params.modalidad);
+  if (cerrado) {
+    honorariosSum = 0;
+    costoTotalSum = gastosNetos;
+  }
   const adminDelegada = honorariosSum;
   const costoTotal = costoTotalSum;
   const saldoCaja = round2HalfUp(ingresos - costoTotal);
+  let presupuestoUsd: number | null = null;
+  let pctConsumido: number | null = null;
+  if (cerrado) {
+    const p = params.presupuesto ?? {};
+    const res = resolverPresupuestoUsd({
+      partidas: p.partidas ?? [],
+      montoAproximado: p.montoAproximado,
+      moneda: p.moneda,
+      obraPrecioVentaUsd: p.obraPrecioVentaUsd,
+      obraPresupuestoVes: p.obraPresupuestoVes,
+      tasaBcv: Number(p.tasaBcv) > 0 ? Number(p.tasaBcv) : 0,
+    });
+    presupuestoUsd = res.presupuestoUsd > 0 ? res.presupuestoUsd : 0;
+    pctConsumido = pctONull(costoTotal, presupuestoUsd);
+  }
 
   const totalGastos = gastosNetos || 1;
   for (const [, tipos] of Array.from(porCapTipo.entries())) {
@@ -233,6 +263,8 @@ export async function cargarDashboardDesdeRegistrosGastos(
     saldoCaja: Math.round(saldoCaja * 100) / 100,
     countIngresos,
     gastadoVes: Math.round(gastadoVes * 100) / 100,
+    presupuestoUsd,
+    pctConsumido,
   };
 
   const { periodo: flujoPeriodo, acumulado: flujoAcumulado, gastos: gastosMensual } =
