@@ -12,10 +12,12 @@ import {
   Package,
   Pencil,
   Plus,
+  RefreshCw,
   Trash2,
   Truck,
   Zap,
 } from 'lucide-react';
+import ReprocesarRecepcionesSinCompra from '@/components/almacen/ReprocesarRecepcionesSinCompra';
 import { toast } from 'sonner';
 import BuscadorMaterialCampo, { type MaterialCampoOpcion } from '@/components/almacen/BuscadorMaterialCampo';
 import SelectorMaterialObraRecepcion from '@/components/almacen/SelectorMaterialObraRecepcion';
@@ -42,7 +44,13 @@ import {
 import { createClient } from '@/lib/supabase/client';
 import { uploadRecepcionCampoDocument } from '@/lib/almacen/uploadRecepcionCampoDocument';
 
-type VistaRecepcion = 'ingreso_manual' | 'transito' | 'nota_entrega' | 'emergencia' | 'prestamo';
+type VistaRecepcion =
+  | 'ingreso_manual'
+  | 'transito'
+  | 'nota_entrega'
+  | 'emergencia'
+  | 'prestamo'
+  | 'reprocesar';
 type TipoIngresoManual = 'nota_entrega' | 'emergencia' | 'prestamo';
 
 type ProyectoOpt = { id: string; nombre: string };
@@ -95,6 +103,7 @@ function parseVistaInicial(tab: string | null): VistaRecepcion {
   if (tab === 'emergencia') return 'emergencia';
   if (tab === 'nota') return 'nota_entrega';
   if (tab === 'prestamo') return 'prestamo';
+  if (tab === 'reprocesar') return 'reprocesar';
   return 'ingreso_manual';
 }
 
@@ -634,6 +643,7 @@ export default function RecepcionCampoClient() {
     { id: 'nota_entrega', label: 'Nota de entrega', icon: Truck },
     { id: 'emergencia', label: 'Emergencia (sin papeles)', icon: Zap },
     { id: 'prestamo', label: 'Préstamo / transferencia', icon: ArrowLeftRight },
+    { id: 'reprocesar', label: 'Reprocesar sin compra', icon: RefreshCw },
   ];
 
   if (!montado || cargandoBorrador) return <RecepcionCargando />;
@@ -652,12 +662,19 @@ export default function RecepcionCampoClient() {
           <div className="min-w-0 flex-1">
             <h1 className="text-lg font-black text-white">Recepción de materiales</h1>
           </div>
+          <Link
+            href="/almacen/recepcion/reprocesar"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[10px] font-black uppercase tracking-wide text-amber-200 hover:bg-amber-500/20"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Reprocesar recepciones sin compra
+          </Link>
           <Package className="h-8 w-8 text-[#FF9500]/80" aria-hidden />
         </div>
       </header>
 
       <main className="mx-auto max-w-4xl space-y-5 px-4 py-6 pb-24">
-        <div className="flex gap-1.5 sm:gap-2">
+        <div className="flex flex-wrap gap-1.5 sm:gap-2">
           {modos.map((m) => {
             const active = vista === m.id;
             const Icon = m.icon;
@@ -687,7 +704,9 @@ export default function RecepcionCampoClient() {
               : 'Borrador sincronizado desde Telegram. Complete aquí o confirme en el bot; al registrar se guarda en recepciones de campo y actualiza stock.'}
           </p>
         ) : null}
-        {vista === 'transito' ? (
+        {vista === 'reprocesar' ? (
+          <ReprocesarRecepcionesSinCompra proyectos={proyectos} proyectoIdInicial={proyectoId} />
+        ) : vista === 'transito' ? (
           <section className={panelClass}>
             <div className="mb-4 flex items-center justify-between gap-2">
               <h2 className="text-sm font-black text-white">Facturas precargadas (Telegram)</h2>
