@@ -125,6 +125,12 @@ import {
 } from '@/lib/contabilidad/comprasCuadroShare';
 import { abrirComprasCuadroVentana } from '@/lib/contabilidad/comprasCuadroPrintHtml';
 import {
+    calcularTotalesCuadroCompras,
+    compraSinMonedaDefinida,
+    esCompraAnuladaOPrestamo,
+    totalesLineasCuadro,
+} from '@/lib/contabilidad/cuadroComprasMontos';
+import {
   esCompraSoloAuditoriaCco,
   esDescripcionAuditoriaCco,
   esProveedorActorBitacoraCco,
@@ -148,8 +154,6 @@ import {
     monedaOriginalCompra,
     montosBimonetariosLista,
     recalcularMontosCompraCambioMoneda,
-    subtotalBsLineaCompra,
-    subtotalUsdLineaCompra,
 } from '@/lib/contabilidad/monedaCompra';
 import type { MonedaOrigen } from '@/lib/finanzas/currency-converter';
 
@@ -636,7 +640,7 @@ export default function ComprasPage() {
             const selectCompraBase =
                 'id,purchase_invoice_id,proyecto_id,entidad_id,imputacion,ubicacion_destino_id,invoice_number,supplier_rif,supplier_name,fecha,total_amount,total_amount_usd,tasa_bcv_ves_por_usd,moneda,moneda_original,monto_ves,monto_usd,origen,estado,notas,document_file_name,document_storage_path,created_at';
             const selectAuditoriaFecha = ',alerta_fecha,fecha_confirmada_manual';
-            const selectClasificacionEntidad = ',clasificacion_gasto_entidad';
+            const selectClasificacionEntidad = ',clasificacion_gasto_entidad,cco_estado';
 
             const buildComprasQuery = (
                 conPuenteInventario = true,
@@ -711,7 +715,7 @@ export default function ComprasPage() {
                 }
                 if (
                     qErr &&
-                    /clasificacion_gasto_entidad/i.test(qErr.message ?? '')
+                    /clasificacion_gasto_entidad|cco_estado/i.test(qErr.message ?? '')
                 ) {
                     const retry = await buildComprasQuery(true, true, false).limit(limiteCompras);
                     data = retry.data;
@@ -924,6 +928,9 @@ export default function ComprasPage() {
                         lineas: lineasDetalle(c),
                     }),
             );
+            // Anuladas y préstamos (p. ej. origen FRM_PRESTAMO, cco_estado ANULADO) no son gasto:
+            // no aparecen ni suman en el cuadro, el PDF ni el Excel.
+            filas = filas.filter((c) => !esCompraAnuladaOPrestamo(c));
             setComprasCuadroBase(filas);
 
             filas = filas.filter((c) => {
@@ -1087,7 +1094,8 @@ export default function ComprasPage() {
     };
 
     const cambiarMonedaCompra = async (c: CompraRow, moneda: MonedaOrigen) => {
-        if (monedaOriginalCompra(c) === moneda) return;
+        // Si el documento no trae moneda, elegir Bs también debe guardarse.
+        if (!compraSinMonedaDefinida(c) && monedaOriginalCompra(c) === moneda) return;
         setCambiandoMonedaId(c.id);
         setError(null);
         try {
@@ -1408,17 +1416,12 @@ export default function ComprasPage() {
     };
 
     const totalFiltrado = useMemo(() => {
-        let totalUsd = 0;
-        let totalBs = 0;
         const tasas = new Set<number>();
         const fechas = new Set<string>();
         let comprasSinTasaEnFactura = 0;
 
         for (const c of compras) {
             const tasaFactura = tasaParaCompra(c);
-            const { bs, usd } = montosBimonetariosLista(c, tasaFactura);
-            totalBs += bs;
-            if (usd != null) totalUsd += usd;
             if (tasaBcvCompra(c)) {
                 tasas.add(tasaBcvCompra(c)!);
             } else if (tasaFactura) {
@@ -1431,10 +1434,17 @@ export default function ComprasPage() {
             if (f) fechas.add(f);
         }
 
+        // Mismas reglas que líneas / PDF / Excel: sin anuladas, moneda sin definir aparte,
+        // documentos sin confirmar totalizados aparte.
+        const totales = calcularTotalesCuadroCompras(compras, tasaParaCompra, (c, tasa) =>
+            montosBimonetariosLista(c, tasa),
+        );
+
         const tasasArr = Array.from(tasas);
         return {
-            totalUsd: Math.round(totalUsd * 100) / 100,
-            totalBs: Math.round(totalBs * 100) / 100,
+            totalUsd: totales.confirmadas.usd,
+            totalBs: totales.confirmadas.bs,
+            totales,
             fechasDistintas: fechas.size,
             tasasDistintas: tasas.size,
             tasaUnica: tasasArr.length === 1 ? tasasArr[0] : null,
@@ -1513,24 +1523,10 @@ export default function ComprasPage() {
         [sortColumn],
     );
 
-    const totalLineasBs = useMemo(
-        () =>
-            Math.round(
-                lineasOrdenadas.reduce((acc, row) => acc + subtotalBsLineaCompra(row), 0) * 100,
-            ) / 100,
-        [lineasOrdenadas],
-    );
-
-    const totalUsdLineasVista = useMemo(
-        () =>
-            Math.round(
-                lineasOrdenadas.reduce((acc, row) => {
-                    const usd = subtotalUsdLineaCompra(row);
-                    return usd != null ? acc + usd : acc;
-                }, 0) * 100,
-            ) / 100,
-        [lineasOrdenadas],
-    );
+    /** Totales de líneas: confirmadas aparte de las sin confirmar; moneda sin definir no suma. */
+    const totalesLineasVista = useMemo(() => totalesLineasCuadro(lineasOrdenadas), [lineasOrdenadas]);
+    const totalLineasBs = totalesLineasVista.confirmadas.bs;
+    const totalUsdLineasVista = totalesLineasVista.confirmadas.usd;
 
     /** Totales solo de líneas del artículo filtrado (no del total de factura). */
     const resumenArticuloFiltrado = useMemo(() => {
@@ -2103,12 +2099,18 @@ export default function ComprasPage() {
                 filas: lineasOrdenadas,
                 totalUsd: totalUsdLineasVista,
                 totalBs: totalLineasBs,
+                sinConfirmar: totalesLineasVista.sinConfirmar,
+                filasMonedaSinDefinir: totalesLineasVista.sinDefinir,
                 sortColumn,
                 sortDir,
                 share: shareUrl
                     ? {
                           titulo: 'Cuadro de compras — Casa Inteligente',
-                          resumen: `${etiquetaScopeExport('filtrado')} · USD ${formatearUsd(totalUsdLineasVista)} · Bs ${formatearBs(totalLineasBs)}`,
+                          resumen: `${etiquetaScopeExport('filtrado')} · Confirmadas USD ${formatearUsd(totalUsdLineasVista)} · Bs ${formatearBs(totalLineasBs)}${
+                              totalesLineasVista.sinConfirmar.usd > 0
+                                  ? ` · Sin confirmar USD ${formatearUsd(totalesLineasVista.sinConfirmar.usd)}`
+                                  : ''
+                          }`,
                           url: shareUrl,
                       }
                     : null,
@@ -2172,7 +2174,10 @@ export default function ComprasPage() {
         const filas = construirLineasExport(scope);
         if (filas.length === 0 && compras.length === 0 && comprasCuadroBase.length === 0) return;
         const url = buildComprasCuadroShareUrl(window.location.origin, estadoCompartir);
-        const resumen = `${etiquetaScopeExport(scope)} · USD ${formatearUsd(totalFiltrado.totalUsd)} · Bs ${formatearBs(totalFiltrado.totalBs)}`;
+        const sc = totalFiltrado.totales.sinConfirmar;
+        const resumen = `${etiquetaScopeExport(scope)} · Confirmadas USD ${formatearUsd(totalFiltrado.totalUsd)} · Bs ${formatearBs(totalFiltrado.totalBs)}${
+            sc.documentos > 0 ? ` · Sin confirmar (${sc.documentos}) USD ${formatearUsd(sc.usd)}` : ''
+        }`;
         const titulo = 'Cuadro de compras — Casa Inteligente';
         if (typeof navigator.share === 'function') {
             try {
@@ -2605,7 +2610,7 @@ export default function ComprasPage() {
                                     marginBottom: '6px',
                                 }}
                             >
-                                TOTAL USD
+                                TOTAL USD (CONFIRMADAS)
                             </p>
                             <p className="compras-cuadro-total-monto" style={{ color: '#FF3B30', margin: 0 }}>
                                 {formatearUsd(totalFiltrado.totalUsd)}
@@ -2618,7 +2623,7 @@ export default function ComprasPage() {
                                     lineHeight: 1.4,
                                 }}
                             >
-                                Suma del equivalente en dólares de cada factura (tasa BCV de su fecha).
+                                Suma en dólares de cada compra confirmada (las facturas en Bs se dividen por la tasa BCV de su fecha; las de USD no).
                             </p>
                         </div>
                         <div>
@@ -2631,7 +2636,7 @@ export default function ComprasPage() {
                                     marginBottom: '6px',
                                 }}
                             >
-                                TOTAL BOLÍVARES
+                                TOTAL BOLÍVARES (CONFIRMADAS)
                             </p>
                             <p className="compras-cuadro-total-monto" style={{ color: '#FFD60A', margin: 0 }}>
                                 {formatearBs(totalFiltrado.totalBs)}
@@ -2644,10 +2649,55 @@ export default function ComprasPage() {
                                     lineHeight: 1.4,
                                 }}
                             >
-                                Suma directa de los montos en Bs de cada factura (sin unificar tasa).
+                                Bs de cada compra confirmada (las facturas en USD se multiplican por la tasa BCV de su fecha).
                             </p>
                         </div>
                     </div>
+                    {totalFiltrado.totales.sinConfirmar.documentos > 0 ? (
+                        <p
+                            style={{
+                                marginTop: '14px',
+                                padding: '10px 12px',
+                                borderRadius: '10px',
+                                background: 'rgba(255,159,10,0.1)',
+                                border: '1px solid rgba(255,159,10,0.4)',
+                                color: '#FF9F0A',
+                                fontSize: '12px',
+                                fontWeight: 700,
+                                lineHeight: 1.45,
+                            }}
+                        >
+                            Sin confirmar ({totalFiltrado.totales.sinConfirmar.documentos} documento(s) aún en
+                            «extraído», no incluidos arriba): {formatearUsd(totalFiltrado.totales.sinConfirmar.usd)} ·{' '}
+                            {formatearBs(totalFiltrado.totales.sinConfirmar.bs)}. Total con sin confirmar:{' '}
+                            {formatearUsd(totalFiltrado.totales.general.usd)} ·{' '}
+                            {formatearBs(totalFiltrado.totales.general.bs)}.
+                        </p>
+                    ) : null}
+                    {totalFiltrado.totales.monedaSinDefinir.documentos > 0 ? (
+                        <p
+                            style={{
+                                marginTop: '10px',
+                                padding: '10px 12px',
+                                borderRadius: '10px',
+                                background: 'rgba(255,59,48,0.1)',
+                                border: '1px solid rgba(255,59,48,0.4)',
+                                color: '#FF8A85',
+                                fontSize: '12px',
+                                fontWeight: 700,
+                                lineHeight: 1.45,
+                            }}
+                        >
+                            {totalFiltrado.totales.monedaSinDefinir.documentos} documento(s) con moneda sin definir: no
+                            se convierten ni se suman. Indique Bs o USD en la factura.
+                        </p>
+                    ) : null}
+                    {totalFiltrado.totales.monedaSupuesta > 0 ? (
+                        <p style={{ color: '#FF9F0A', fontSize: '11px', marginTop: '8px', fontWeight: 700 }}>
+                            ⚠ {totalFiltrado.totales.monedaSupuesta} documento(s) sin moneda: se supuso USD o Bs por
+                            el monto (columna «Moneda»). Confírmela al revisar la factura.
+                        </p>
+                    ) : null}
                     {totalFiltrado.tasaVariable ? (
                         <p
                             style={{

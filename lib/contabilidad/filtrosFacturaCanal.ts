@@ -15,6 +15,10 @@ import {
 } from '@/lib/contabilidad/monedaCompra';
 import type { MonedaOrigen } from '@/lib/finanzas/currency-converter';
 import type { EstadoLogisticaCompra } from '@/lib/contabilidad/estadoLogisticaCompra';
+import {
+  esCompraAnuladaOPrestamo,
+  type EstadoMonedaCompra,
+} from '@/lib/contabilidad/cuadroComprasMontos';
 
 export type ExtractedInvoiceItem = {
   description?: string;
@@ -70,6 +74,10 @@ export type FilaFacturaCanal = {
   alertaFecha?: 'advertencia' | 'critico' | null;
   fechaConfirmadaManual?: boolean | null;
   fechaRegistro?: string | null;
+  /** definida / supuesta (por magnitud) / sin_definir (no se convierte ni suma). */
+  estadoMoneda?: EstadoMonedaCompra | null;
+  /** Documento aún no confirmado (Telegram en «extraído», etc.). */
+  sinConfirmar?: boolean;
 };
 
 export type FiltrosFacturaCanal = {
@@ -239,6 +247,9 @@ export type CompraConfirmadaParaLineas = {
   alerta_fecha?: 'advertencia' | 'critico' | null;
   fecha_confirmada_manual?: boolean | null;
   created_at?: string | null;
+  cco_estado?: string | null;
+  estadoMoneda?: EstadoMonedaCompra | null;
+  sinConfirmar?: boolean;
   lineas: Array<{
     id?: string;
     descripcion: string;
@@ -357,6 +368,8 @@ export function aplanarComprasConfirmadas(compras: CompraConfirmadaParaLineas[])
   const filas: FilaFacturaCanal[] = [];
 
   for (const c of compras) {
+    // Anuladas y préstamos (no son gasto) nunca entran al cuadro.
+    if (esCompraAnuladaOPrestamo(c)) continue;
     // Oculta filas de auditoría CCO mal importadas (artículo = log, proveedor = usuario).
     if (compraEsAuditoriaImportada(c)) continue;
     if (
@@ -396,6 +409,8 @@ export function aplanarComprasConfirmadas(compras: CompraConfirmadaParaLineas[])
       alertaFecha: c.alerta_fecha ?? null,
       fechaConfirmadaManual: c.fecha_confirmada_manual ?? null,
       fechaRegistro: c.created_at ? String(c.created_at).slice(0, 10) : null,
+      estadoMoneda: c.estadoMoneda ?? 'definida',
+      sinConfirmar: Boolean(c.sinConfirmar),
     };
 
     if (!c.lineas.length) {

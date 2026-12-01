@@ -5,18 +5,20 @@ import {
   formatearUsd,
 } from '@/lib/contabilidad/comprasMontos';
 import {
-  esLineaCompraUsd,
-  formatearPrecioUnitarioLineaCompra,
-  subtotalBsLineaCompra,
-  subtotalUsdLineaCompra,
-} from '@/lib/contabilidad/monedaCompra';
+  etiquetaEstadoCuadro,
+  etiquetaMonedaCuadro,
+  montosFilaCuadro,
+} from '@/lib/contabilidad/cuadroComprasMontos';
 import { etiquetaColumnaOrden, type ColumnaOrdenCompras, type DireccionOrden } from '@/lib/contabilidad/ordenarLineasCompras';
 import {
   buildDocumentoPrintToolbarHtml,
   documentoPrintToolbarStyles,
   type DocumentoPrintShare,
 } from '@/lib/contabilidad/documentoPrintShare';
-import { COMPRAS_CUADRO_HEADERS } from '@/lib/contabilidad/comprasCuadroColumnas';
+import {
+  COMPRAS_CUADRO_COLUMNAS_NUMERICAS,
+  COMPRAS_CUADRO_HEADERS,
+} from '@/lib/contabilidad/comprasCuadroColumnas';
 import { etiquetaAlmacenIngresoCompra } from '@/lib/contabilidad/etiquetaAlmacenCompra';
 import { etiquetaRifCompra } from '@/lib/contabilidad/rifVenezolano';
 
@@ -28,21 +30,25 @@ function escapeHtml(s: string): string {
     .replace(/"/g, '&quot;');
 }
 
-function subtotalBs(row: FilaFacturaCanal): number {
-  return subtotalBsLineaCompra(row);
+function usdTxt(v: number | null): string {
+  return v == null ? '—' : formatearUsd(v);
 }
 
-function usdRow(row: FilaFacturaCanal, bs: number): number | null {
-  void bs;
-  return subtotalUsdLineaCompra(row);
+function bsTxt(v: number | null): string {
+  return v == null ? '—' : formatearBs(v);
 }
 
 export type ComprasCuadroPrintInput = {
   titulo?: string;
   subtitulo: string;
   filas: FilaFacturaCanal[];
+  /** Total de compras confirmadas. */
   totalUsd: number;
   totalBs: number;
+  /** Documentos aún sin confirmar (no incluidos en totalUsd/totalBs). */
+  sinConfirmar?: { usd: number; bs: number } | null;
+  /** Filas con moneda sin definir (no suman). */
+  filasMonedaSinDefinir?: number;
   sortColumn?: ColumnaOrdenCompras | null;
   sortDir?: DireccionOrden;
   autoPrint?: boolean;
@@ -54,8 +60,7 @@ export function buildComprasCuadroPrintHtml(input: ComprasCuadroPrintInput): str
   const titulo = input.titulo ?? 'Cuadro de compras';
   const filasHtml = input.filas
     .map((row) => {
-      const bs = subtotalBs(row);
-      const usd = usdRow(row, bs);
+      const m = montosFilaCuadro(row);
       const rif = etiquetaRifCompra(row.rif);
       const { texto: almacen } = etiquetaAlmacenIngresoCompra({
         ubicacionNombre: row.almacen,
@@ -63,7 +68,14 @@ export function buildComprasCuadroPrintHtml(input: ComprasCuadroPrintInput): str
         yaIngresadoAlmacen: row.almacenIngresado,
         estadoLogistica: row.estadoLogistica,
       });
-      return `<tr>
+      const monedaTxt =
+        m.estadoMoneda === 'sin_definir' && row.esLinea
+          ? `Sin definir (P.U. ${(m.puNominal ?? 0).toLocaleString('es-VE', { minimumFractionDigits: 2 })})`
+          : etiquetaMonedaCuadro(m);
+      const claseFila = [row.sinConfirmar ? 'sin-confirmar' : '', m.estadoMoneda === 'sin_definir' ? 'sin-moneda' : '']
+        .filter(Boolean)
+        .join(' ');
+      return `<tr${claseFila ? ` class="${claseFila}"` : ''}>
         <td>${escapeHtml(row.fecha || '—')}</td>
         <td class="mono">${escapeHtml(row.factura || '—')}</td>
         <td>${escapeHtml(row.proveedor)}</td>
@@ -72,10 +84,13 @@ export function buildComprasCuadroPrintHtml(input: ComprasCuadroPrintInput): str
         <td>${row.esLinea ? escapeHtml(row.articulo) : '<span class="muted">(cabecera)</span>'}</td>
         <td class="mono">${row.esLinea ? escapeHtml(row.codigo || '—') : '—'}</td>
         <td class="num">${row.esLinea ? row.cantidad : '—'}</td>
-        <td class="num${row.esLinea && esLineaCompraUsd(row) ? ' usd' : ''}">${row.esLinea ? escapeHtml(formatearPrecioUnitarioLineaCompra(row) ?? '—') : '—'}</td>
-        <td class="num">${escapeHtml(formatearBs(bs))}</td>
-        <td class="num usd">${usd != null ? escapeHtml(formatearUsd(usd)) : '—'}</td>
+        <td${m.estadoMoneda !== 'definida' ? ' class="alerta"' : ''}>${escapeHtml(monedaTxt)}</td>
+        <td class="num usd">${row.esLinea ? escapeHtml(usdTxt(m.puUsd)) : '—'}</td>
+        <td class="num">${row.esLinea ? escapeHtml(bsTxt(m.puBs)) : '—'}</td>
+        <td class="num usd">${escapeHtml(usdTxt(m.subtotalUsd))}</td>
+        <td class="num">${escapeHtml(bsTxt(m.subtotalBs))}</td>
         <td class="num">${row.tasaBcv != null && row.tasaBcv > 0 ? escapeHtml(formatearTasaBcv(row.tasaBcv)) : '—'}</td>
+        <td${row.sinConfirmar ? ' class="alerta"' : ''}>${escapeHtml(etiquetaEstadoCuadro(row.sinConfirmar))}</td>
         <td>${escapeHtml(row.entidad || '—')}</td>
         <td>${escapeHtml(row.proyecto || '—')}</td>
       </tr>`;
@@ -92,6 +107,22 @@ export function buildComprasCuadroPrintHtml(input: ComprasCuadroPrintInput): str
     : '';
 
   const toolbarHtml = buildDocumentoPrintToolbarHtml(input.share);
+
+  const avisos: string[] = [];
+  const sc = input.sinConfirmar;
+  if (sc && (sc.usd > 0 || sc.bs > 0)) {
+    avisos.push(
+      `Sin confirmar (no incluido arriba): ${formatearUsd(sc.usd)} · ${formatearBs(sc.bs)}. Total con sin confirmar: ${formatearUsd(Math.round((input.totalUsd + sc.usd) * 100) / 100)} · ${formatearBs(Math.round((input.totalBs + sc.bs) * 100) / 100)}.`,
+    );
+  }
+  if (input.filasMonedaSinDefinir && input.filasMonedaSinDefinir > 0) {
+    avisos.push(
+      `${input.filasMonedaSinDefinir} línea(s) con moneda sin definir: no se convierten ni se suman. Indique Bs o USD en el documento.`,
+    );
+  }
+  const avisoHtml = avisos.length
+    ? `<p class="aviso">${avisos.map(escapeHtml).join('<br/>')}</p>`
+    : '';
 
   return `<!DOCTYPE html>
 <html lang="es">
@@ -117,6 +148,10 @@ export function buildComprasCuadroPrintHtml(input: ComprasCuadroPrintInput): str
     td.mono { font-family: ui-monospace, monospace; font-size: 10px; }
     td.usd { color: #dc2626; font-weight: 600; }
     .muted { color: #94a3b8; font-style: italic; }
+    tr.sin-confirmar td { background: #fff7ed; }
+    tr.sin-moneda td { background: #fef2f2; }
+    td.alerta { color: #c2410c; font-weight: 700; }
+    .aviso { margin: -8px 0 16px; padding: 8px 10px; border: 1px solid #fdba74; background: #fff7ed; color: #9a3412; border-radius: 6px; font-size: 12px; }
     .brand { font-size: 11px; color: #94a3b8; margin-top: 20px; text-align: center; }
     @media print {
       body { background: #fff; }
@@ -131,14 +166,15 @@ export function buildComprasCuadroPrintHtml(input: ComprasCuadroPrintInput): str
     <h1>${escapeHtml(titulo)}</h1>
     <p class="sub">${escapeHtml(input.subtitulo)}${escapeHtml(sortNote)}</p>
     <div class="totals">
-      <div><strong>Total USD</strong><span class="usd">${escapeHtml(formatearUsd(input.totalUsd))}</span></div>
-      <div><strong>Total Bs</strong><span class="bs">${escapeHtml(formatearBs(input.totalBs))}</span></div>
+      <div><strong>Total USD (confirmadas)</strong><span class="usd">${escapeHtml(formatearUsd(input.totalUsd))}</span></div>
+      <div><strong>Total Bs (confirmadas)</strong><span class="bs">${escapeHtml(formatearBs(input.totalBs))}</span></div>
     </div>
+    ${avisoHtml}
     <table>
       <thead>
         <tr>
           ${COMPRAS_CUADRO_HEADERS.map((h) =>
-            ['Cant.', 'P.U.', 'Subtotal (Bs)', 'USD', 'Tasa BCV'].includes(h)
+            (COMPRAS_CUADRO_COLUMNAS_NUMERICAS as readonly string[]).includes(h)
               ? `<th class="num">${escapeHtml(h)}</th>`
               : `<th>${escapeHtml(h)}</th>`,
           ).join('')}

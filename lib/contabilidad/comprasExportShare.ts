@@ -5,10 +5,12 @@ import type {
 } from '@/lib/contabilidad/filtrosFacturaCanal';
 import { filtrarLineasComprasConfirmadas } from '@/lib/contabilidad/filtrosFacturaCanal';
 import {
-  formatearPrecioUnitarioLineaCompra,
-  subtotalBsLineaCompra,
-  subtotalUsdLineaCompra,
-} from '@/lib/contabilidad/monedaCompra';
+  esCompraSinConfirmar,
+  etiquetaEstadoCuadro,
+  etiquetaMonedaCuadro,
+  montosFilaCuadro,
+  resolverMonedaCompraCuadro,
+} from '@/lib/contabilidad/cuadroComprasMontos';
 import { COMPRAS_CUADRO_HEADERS } from '@/lib/contabilidad/comprasCuadroColumnas';
 import { etiquetaRifCompra } from '@/lib/contabilidad/rifVenezolano';
 import { descargarTextoComoArchivo } from '@/lib/almacen/inventarioExportShare';
@@ -54,6 +56,9 @@ export type CompraCuadroInput = {
   alerta_fecha?: 'advertencia' | 'critico' | null;
   fecha_confirmada_manual?: boolean | null;
   created_at?: string | null;
+  cco_estado?: string | null;
+  moneda_sin_definir?: boolean | null;
+  canal_estado?: string | null;
 };
 
 const CSV_HEADERS = COMPRAS_CUADRO_HEADERS;
@@ -84,7 +89,11 @@ export function buildLineasCuadroDesdeCompras<T extends CompraCuadroInput>(
   tasaResolver: (c: T) => number | null,
   filtrosLineas: FiltrosFacturaCanal = {},
 ): FilaFacturaCanal[] {
-  const payload: CompraConfirmadaParaLineas[] = compras.map((c) => ({
+  const payload: CompraConfirmadaParaLineas[] = compras.map((original) => {
+    const tasa = tasaResolver(original);
+    // Moneda efectiva: la guardada, o supuesta por magnitud si el documento no la trae.
+    const { compra: c, estadoMoneda } = resolverMonedaCompraCuadro(original, tasa);
+    return {
     id: c.id,
     fecha: String(c.fecha ?? '').slice(0, 10),
     invoice_number: String(c.invoice_number ?? 'S/N').trim(),
@@ -92,7 +101,7 @@ export function buildLineasCuadroDesdeCompras<T extends CompraCuadroInput>(
     supplier_rif: String(c.supplier_rif ?? '').trim(),
     total_amount: Number(c.total_amount) || 0,
     total_amount_usd: c.total_amount_usd,
-    tasa_bcv_ves_por_usd: tasaResolver(c),
+    tasa_bcv_ves_por_usd: tasa,
     moneda: c.moneda,
     moneda_original: c.moneda_original,
     monto_ves: c.monto_ves,
@@ -110,6 +119,9 @@ export function buildLineasCuadroDesdeCompras<T extends CompraCuadroInput>(
     alerta_fecha: c.alerta_fecha ?? null,
     fecha_confirmada_manual: c.fecha_confirmada_manual ?? null,
     created_at: c.created_at ?? null,
+    cco_estado: c.cco_estado ?? null,
+    estadoMoneda,
+    sinConfirmar: esCompraSinConfirmar(c),
     lineas: lineasDetalleCompra(c).map((l) => {
       const cantidad = Number(l.cantidad) || 0;
       const precio =
@@ -127,7 +139,8 @@ export function buildLineasCuadroDesdeCompras<T extends CompraCuadroInput>(
         subtotal: Number(l.subtotal) || 0,
       };
     }),
-  }));
+    };
+  });
   return filtrarLineasComprasConfirmadas(payload, filtrosLineas);
 }
 
@@ -140,9 +153,17 @@ export function lineasComprasAoa(filas: FilaFacturaCanal[]): (string | number)[]
   return [[...CSV_HEADERS], ...filas.map(filaComprasAValores)];
 }
 
-function filaComprasAValores(row: FilaFacturaCanal): (string | number)[] {
-  const bs = subtotalBsLineaCompra(row);
-  const usd = subtotalUsdLineaCompra(row);
+/**
+ * Valores de una fila en el orden de COMPRAS_CUADRO_HEADERS. Cada monto va en su
+ * propia moneda (P.U. USD, P.U. Bs, Subtotal USD, Subtotal Bs) para copiarlo sin ambigüedad.
+ */
+export function filaComprasAValores(row: FilaFacturaCanal): (string | number)[] {
+  const m = montosFilaCuadro(row);
+  const num = (v: number | null) => (v == null ? '' : v);
+  const moneda =
+    m.estadoMoneda === 'sin_definir' && row.esLinea
+      ? `Sin definir (P.U. ${m.puNominal ?? 0})`
+      : etiquetaMonedaCuadro(m);
   return [
     row.fecha,
     row.factura,
@@ -152,10 +173,13 @@ function filaComprasAValores(row: FilaFacturaCanal): (string | number)[] {
     row.esLinea ? row.articulo : '(cabecera)',
     row.esLinea ? row.codigo : '',
     row.esLinea ? row.cantidad : '',
-    row.esLinea ? formatearPrecioUnitarioLineaCompra(row) ?? '' : '',
-    bs,
-    usd ?? '',
+    moneda,
+    row.esLinea ? num(m.puUsd) : '',
+    row.esLinea ? num(m.puBs) : '',
+    num(m.subtotalUsd),
+    num(m.subtotalBs),
     row.tasaBcv ?? '',
+    etiquetaEstadoCuadro(row.sinConfirmar),
     row.entidad ?? '',
     row.proyecto ?? '',
   ];

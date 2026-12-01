@@ -19,11 +19,10 @@ import {
   formatearUsd,
 } from '@/lib/contabilidad/comprasMontos';
 import {
-  esLineaCompraUsd,
-  formatearPrecioUnitarioLineaCompra,
-  subtotalBsLineaCompra,
-  subtotalUsdLineaCompra,
-} from '@/lib/contabilidad/monedaCompra';
+  etiquetaEstadoCuadro,
+  etiquetaMonedaCuadro,
+  montosFilaCuadro,
+} from '@/lib/contabilidad/cuadroComprasMontos';
 import { etiquetaRifCompra } from '@/lib/contabilidad/rifVenezolano';
 
 export type AccionesCompraLinea = {
@@ -234,16 +233,19 @@ export default function ComprasLineasTable({
             <SortTh col="articulo" label="Artículo" />
             <th style={th}>Código</th>
             <SortTh col="cantidad" label="Cant." align="right" />
-            <SortTh col="precioUnitario" label="P.U." align="right" className="whitespace-nowrap" minWidth={104} />
+            <th style={th}>Moneda</th>
+            <SortTh col="precioUnitario" label="P.U. USD" align="right" className="whitespace-nowrap" minWidth={96} />
+            <th style={{ ...th, textAlign: 'right' }} className="whitespace-nowrap">P.U. Bs</th>
+            <SortTh col="usd" label="Subtotal USD" align="right" className="whitespace-nowrap" minWidth={104} />
             <SortTh
               col="subtotalBs"
-              label="Subtotal (Bs)"
+              label="Subtotal Bs"
               align="right"
               className="whitespace-nowrap"
               minWidth={120}
             />
-            <SortTh col="usd" label="USD" align="right" className="whitespace-nowrap" minWidth={88} />
             <SortTh col="tasaBcv" label="Tasa BCV" align="right" className="whitespace-nowrap" minWidth={112} />
+            <th style={th}>Estado</th>
             <th style={th}>Entidad</th>
             <th style={th}>Proyecto</th>
             <th style={th}>Factura</th>
@@ -252,8 +254,8 @@ export default function ComprasLineasTable({
         </thead>
         <tbody>
           {filas.map((row, i) => {
-            const subtotalBs = subtotalBsLineaCompra(row);
-            const usd = subtotalUsdLineaCompra(row);
+            const montos = montosFilaCuadro(row);
+            const sinMoneda = montos.estadoMoneda === 'sin_definir';
             const mostrarAccionesFactura =
               muestraAcciones && !eliminarPorLinea && esFilaAcciones(filas, row, i);
             const mostrarAccionesEnFila =
@@ -387,25 +389,48 @@ export default function ComprasLineasTable({
                 <td
                   className="whitespace-nowrap"
                   style={{
-                    ...tdMonto,
-                    minWidth: 104,
-                    color: row.esLinea && esLineaCompraUsd(row) ? '#FF3B30' : '#FFD60A',
+                    ...td,
+                    fontSize: 11,
                     fontWeight: 700,
+                    color: montos.estadoMoneda === 'definida' ? 'rgba(255,255,255,0.7)' : '#FF9F0A',
                   }}
+                  title={
+                    sinMoneda
+                      ? 'El documento no indica Bs ni USD: no se convierte ni se suma. Corrija la moneda.'
+                      : montos.estadoMoneda === 'supuesta'
+                        ? 'El documento no indica moneda; se supone por el monto. Confírmela al revisar la factura.'
+                        : undefined
+                  }
                 >
-                  {row.esLinea ? formatearPrecioUnitarioLineaCompra(row) ?? '—' : '—'}
+                  {sinMoneda && row.esLinea
+                    ? `⚠ Sin definir (${(montos.puNominal ?? 0).toLocaleString('es-VE', { minimumFractionDigits: 2 })})`
+                    : montos.estadoMoneda === 'definida'
+                      ? etiquetaMonedaCuadro(montos)
+                      : `⚠ ${etiquetaMonedaCuadro(montos)}`}
+                </td>
+                <td
+                  className="whitespace-nowrap"
+                  style={{ ...tdMonto, minWidth: 96, color: '#FF3B30', fontWeight: 700 }}
+                >
+                  {row.esLinea && montos.puUsd != null ? formatearUsd(montos.puUsd) : '—'}
+                </td>
+                <td
+                  className="whitespace-nowrap"
+                  style={{ ...tdMonto, minWidth: 104, color: '#FFD60A', fontWeight: 700 }}
+                >
+                  {row.esLinea && montos.puBs != null ? formatearBs(montos.puBs) : '—'}
+                </td>
+                <td
+                  className="whitespace-nowrap"
+                  style={{ ...tdMonto, minWidth: 104, color: '#FF3B30', fontWeight: 800 }}
+                >
+                  {montos.subtotalUsd != null ? formatearUsd(montos.subtotalUsd) : '—'}
                 </td>
                 <td
                   className="whitespace-nowrap"
                   style={{ ...tdMonto, minWidth: 120, fontWeight: 800 }}
                 >
-                  {formatearBs(subtotalBs)}
-                </td>
-                <td
-                  className="whitespace-nowrap"
-                  style={{ ...tdMonto, minWidth: 88, color: '#FF3B30', fontWeight: 700 }}
-                >
-                  {usd != null ? formatearUsd(usd) : '—'}
+                  {montos.subtotalBs != null ? formatearBs(montos.subtotalBs) : '—'}
                 </td>
                 <td
                   className="whitespace-nowrap"
@@ -419,6 +444,22 @@ export default function ComprasLineasTable({
                   {row.tasaBcv != null && row.tasaBcv > 0
                     ? formatearTasaBcv(row.tasaBcv)
                     : '—'}
+                </td>
+                <td
+                  className="whitespace-nowrap"
+                  style={{
+                    ...td,
+                    fontSize: 11,
+                    fontWeight: 700,
+                    color: row.sinConfirmar ? '#FF9F0A' : '#86efac',
+                  }}
+                  title={
+                    row.sinConfirmar
+                      ? 'Documento aún no confirmado: se totaliza aparte de las compras confirmadas.'
+                      : undefined
+                  }
+                >
+                  {etiquetaEstadoCuadro(row.sinConfirmar)}
                 </td>
                 <td style={{ ...td, maxWidth: 120, color: 'rgba(255,255,255,0.55)' }}>
                   {row.entidad || '—'}
