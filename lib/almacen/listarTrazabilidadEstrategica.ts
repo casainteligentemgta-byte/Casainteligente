@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { TipoMovimientoTrazabilidadFiltro } from '@/lib/almacen/trazabilidadCuadroShare';
+import { filtroOrIlike } from '@/lib/supabase/postgrestOrFilter';
 import {
   clasificarTipoMovimientoTrazabilidad,
   etiquetaTipoMovimientoTrazabilidad,
@@ -176,10 +177,12 @@ async function resolverMaterialIds(
   const q = material?.trim();
   if (!q) return null;
   const needle = norm(q);
+  const filtro = filtroOrIlike(['name', 'sap_code'], needle, 'contiene');
+  if (!filtro) return [];
   const { data, error } = await supabase
     .from('global_inventory')
     .select('id, name, sap_code')
-    .or(`name.ilike.%${needle}%,sap_code.ilike.%${needle}%`)
+    .or(filtro)
     .limit(400);
   if (error?.code === '42P01') return [];
   if (error) throw new Error(error.message);

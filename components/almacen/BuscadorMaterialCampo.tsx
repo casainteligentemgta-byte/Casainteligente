@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Loader2, Search } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { filtroOrIlike, MENSAJE_ERROR_BUSQUEDA_MATERIAL } from '@/lib/supabase/postgrestOrFilter';
 
 export type MaterialCampoOpcion = {
   id: string;
@@ -38,22 +39,28 @@ export default function BuscadorMaterialCampo({
   const [q, setQ] = useState('');
   const [loading, setLoading] = useState(false);
   const [resultados, setResultados] = useState<MaterialCampoOpcion[]>([]);
+  const [errorBusqueda, setErrorBusqueda] = useState<string | null>(null);
 
   const buscar = useCallback(
     async (term: string) => {
       const t = term.trim();
       if (t.length < minChars) {
         setResultados([]);
+        setErrorBusqueda(null);
         return;
       }
       setLoading(true);
+      setErrorBusqueda(null);
       try {
-        const q = t.replace(/%/g, '');
-        const patron = modoPrefijo ? `${q}%` : `%${q}%`;
+        const filtro = filtroOrIlike(['name', 'sap_code'], t, modoPrefijo ? 'prefijo' : 'contiene');
+        if (!filtro) {
+          setResultados([]);
+          return;
+        }
         let query = supabase
           .from('global_inventory')
           .select('id,name,sap_code,unit')
-          .or(`name.ilike.${patron},sap_code.ilike.${patron}`)
+          .or(filtro)
           .order('name')
           .limit(24);
         const eid = entidadId?.trim();
@@ -70,6 +77,7 @@ export default function BuscadorMaterialCampo({
         );
       } catch {
         setResultados([]);
+        setErrorBusqueda(MENSAJE_ERROR_BUSQUEDA_MATERIAL);
       } finally {
         setLoading(false);
       }
@@ -123,7 +131,9 @@ export default function BuscadorMaterialCampo({
         </ul>
       ) : null}
 
-      {q.trim().length >= minChars && !loading && resultados.length === 0 ? (
+      {errorBusqueda ? (
+        <p className="text-xs text-[#FF9500]">{errorBusqueda}</p>
+      ) : q.trim().length >= minChars && !loading && resultados.length === 0 ? (
         <p className="text-xs text-zinc-500">Sin coincidencias en catálogo.</p>
       ) : null}
     </div>

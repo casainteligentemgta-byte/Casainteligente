@@ -46,6 +46,7 @@ import {
   buscarMaterialesInteligenteCatalogo,
   etiquetaMaterialCatalogo,
 } from '@/lib/almacen/buscarMaterialesCatalogo';
+import { MENSAJE_ERROR_BUSQUEDA_MATERIAL } from '@/lib/supabase/postgrestOrFilter';
 import { aprenderAliasMaterial } from '@/lib/almacen/materialAliases';
 import {
   buscarCorreccionMaterialCatalogo,
@@ -321,11 +322,10 @@ async function mostrarCoincidenciasMaterial(
       proyectoId,
     });
   } catch (e) {
-    await sendTelegramMessage(
-      chatId,
-      `❌ Error al buscar materiales: ${escHtml(e instanceof Error ? e.message : 'Error')}`,
-      { parse_mode: 'HTML' },
-    );
+    console.warn('[procuraDepartamento] buscar materiales:', e);
+    await sendTelegramMessage(chatId, MENSAJE_ERROR_BUSQUEDA_MATERIAL, {
+      parse_mode: 'HTML',
+    });
     return;
   }
 

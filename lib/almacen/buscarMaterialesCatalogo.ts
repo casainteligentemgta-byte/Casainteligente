@@ -4,7 +4,7 @@ import { filtrarQueryCatalogoEntidad } from '@/lib/almacen/catalogoEntidad';
 import { buscarMaterialPorAlias, buscarMaterialPorAliasAproximado } from '@/lib/almacen/materialAliases';
 import { normalizarTextoMaterial, variantesObraMaterial } from '@/lib/almacen/normalizarTextoMaterial';
 import { scoreMaterialInteligente } from '@/lib/almacen/scoreMaterialInteligente';
-import { escapeIlike, patronIlike } from '@/lib/contabilidad/comprasQueryFiltros';
+import { filtroOrIlike } from '@/lib/supabase/postgrestOrFilter';
 import { listarMaterialesObraRecepcion } from '@/lib/almacen/listarMaterialesObraRecepcion';
 
 function mapRow(row: {
@@ -96,19 +96,20 @@ async function listarPoolCatalogo(
 
 async function buscarIlikeCatalogo(
   supabase: SupabaseClient,
-  pattern: string,
+  term: string,
   termNorm: string,
   map: Map<string, MaterialBusquedaInteligente>,
   opts?: BuscarMaterialesCatalogoOpts,
 ): Promise<void> {
-  if (!pattern) return;
+  const filtro = filtroOrIlike(['name', 'sap_code'], term, 'contiene');
+  if (!filtro) return;
 
   let query = supabase
     .from('global_inventory')
     .select('id,name,sap_code,unit')
     // Los desactivados (pruebas, no son de obra) no se ofrecen.
     .neq('is_active', false)
-    .or(`name.ilike.${pattern},sap_code.ilike.${pattern}`)
+    .or(filtro)
     .order('name')
     .limit(60);
 
@@ -130,7 +131,7 @@ export async function buscarMaterialesInteligenteCatalogo(
   term: string,
   opts?: BuscarMaterialesCatalogoOpts,
 ): Promise<MaterialBusquedaInteligente[]> {
-  const t = term.trim().replace(/%/g, '');
+  const t = term.trim();
   if (t.length < 3) return [];
 
   const limit = Math.min(Math.max(opts?.limit ?? 5, 1), 10);
@@ -147,20 +148,27 @@ export async function buscarMaterialesInteligenteCatalogo(
     console.warn('[buscarMaterialesInteligenteCatalogo] alias:', e);
   }
 
-  const pattern = patronIlike(t);
-  if (pattern) {
-    await buscarIlikeCatalogo(supabase, pattern, termNorm, map, opts);
-
-    const variantes = Array.from(
-      new Set(
-        variantesObraMaterial(termNorm).filter((v) => v.length >= 3 && v !== termNorm),
-      ),
-    ).slice(0, 6);
-    for (const variant of variantes) {
-      const varPattern = patronIlike(variant);
-      if (!varPattern || varPattern === pattern) continue;
-      await buscarIlikeCatalogo(supabase, varPattern, termNorm, map, opts);
+  const vistos = new Set<string>();
+  const intentarIlike = async (texto: string) => {
+    const clave = texto.trim().toLowerCase();
+    if (!clave || vistos.has(clave)) return;
+    vistos.add(clave);
+    try {
+      await buscarIlikeCatalogo(supabase, texto, termNorm, map, opts);
+    } catch (e) {
+      console.warn('[buscarMaterialesInteligenteCatalogo] ilike:', e);
     }
+  };
+
+  await intentarIlike(t);
+
+  const variantes = Array.from(
+    new Set(
+      variantesObraMaterial(termNorm).filter((v) => v.length >= 3 && v !== termNorm),
+    ),
+  ).slice(0, 6);
+  for (const variant of variantes) {
+    await intentarIlike(variant);
   }
 
   const fuertes = Array.from(map.values()).filter((x) => x.score >= 70);
@@ -188,8 +196,9 @@ export async function buscarMaterialesCatalogo(
   term: string,
   opts?: BuscarMaterialesCatalogoOpts,
 ): Promise<MaterialCampoOpcion[]> {
-  const t = term.trim().replace(/%/g, '');
-  if (t.length < 2) return [];
+  const t = term.trim();
+  const filtro = filtroOrIlike(['name', 'sap_code'], t, 'contiene');
+  if (t.length < 2 || !filtro) return [];
 
   const limit = Math.min(Math.max(opts?.limit ?? 12, 1), 24);
   let query = supabase
@@ -197,7 +206,7 @@ export async function buscarMaterialesCatalogo(
     .select('id,name,sap_code,unit')
     // Los desactivados (pruebas, no son de obra) no se ofrecen.
     .neq('is_active', false)
-    .or(`name.ilike.%${t}%,sap_code.ilike.%${t}%`)
+    .or(filtro)
     .order('name')
     .limit(limit);
 
@@ -234,7 +243,7 @@ export async function buscarMaterialesPorPrefijo(
   term: string,
   opts?: BuscarMaterialesCatalogoOpts,
 ): Promise<MaterialCampoOpcion[]> {
-  const t = term.trim().replace(/%/g, '');
+  const t = term.trim();
   if (!t) return [];
 
   const limit = Math.min(Math.max(opts?.limit ?? 36, 1), 60);
@@ -248,23 +257,25 @@ export async function buscarMaterialesPorPrefijo(
     }
   }
 
-  const prefix = `${escapeIlike(t)}%`;
-  let query = supabase
-    .from('global_inventory')
-    .select('id,name,sap_code,unit')
-    // Los desactivados (pruebas, no son de obra) no se ofrecen.
-    .neq('is_active', false)
-    .or(`name.ilike.${prefix},sap_code.ilike.${prefix}`)
-    .order('name')
-    .limit(limit);
+  const filtro = filtroOrIlike(['name', 'sap_code'], t, 'prefijo');
+  if (filtro) {
+    let query = supabase
+      .from('global_inventory')
+      .select('id,name,sap_code,unit')
+      // Los desactivados (pruebas, no son de obra) no se ofrecen.
+      .neq('is_active', false)
+      .or(filtro)
+      .order('name')
+      .limit(limit);
 
-  query = filtrarQueryCatalogoEntidad(query, opts?.entidadId);
+    query = filtrarQueryCatalogoEntidad(query, opts?.entidadId);
 
-  const { data, error } = await query;
-  if (error) throw new Error(error.message);
-  for (const row of data ?? []) {
-    const m = mapRow(row as { id: string; name?: string; sap_code?: string; unit?: string });
-    byId.set(m.id, m);
+    const { data, error } = await query;
+    if (error) throw new Error(error.message);
+    for (const row of data ?? []) {
+      const m = mapRow(row as { id: string; name?: string; sap_code?: string; unit?: string });
+      byId.set(m.id, m);
+    }
   }
 
   return Array.from(byId.values())
