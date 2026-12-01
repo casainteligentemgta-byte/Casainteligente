@@ -1,11 +1,11 @@
 import type { FilaFacturaCanal } from '@/lib/contabilidad/filtrosFacturaCanal';
 import {
-  formatearPrecioUnitarioLineaCompra,
   subtotalBsLineaCompra,
   subtotalUsdLineaCompra,
 } from '@/lib/contabilidad/monedaCompra';
+import { montosFilaCuadro } from '@/lib/contabilidad/cuadroComprasMontos';
 import { COMPRAS_CUADRO_HEADERS } from '@/lib/contabilidad/comprasCuadroColumnas';
-import { etiquetaRifCompra } from '@/lib/contabilidad/rifVenezolano';
+import { filaComprasAValores } from '@/lib/contabilidad/comprasExportShare';
 
 export type ColumnaOrdenCompras =
   | 'fecha'
@@ -28,9 +28,9 @@ export const COLUMNAS_ORDEN_COMPRAS: { key: ColumnaOrdenCompras; label: string }
   { key: 'rif', label: 'RIF' },
   { key: 'articulo', label: 'Artículo' },
   { key: 'cantidad', label: 'Cant.' },
-  { key: 'precioUnitario', label: 'P.U.' },
-  { key: 'subtotalBs', label: 'Subtotal (Bs)' },
-  { key: 'usd', label: 'USD' },
+  { key: 'precioUnitario', label: 'P.U. USD' },
+  { key: 'subtotalBs', label: 'Subtotal Bs' },
+  { key: 'usd', label: 'Subtotal USD' },
   { key: 'tasaBcv', label: 'Tasa BCV' },
 ];
 
@@ -70,7 +70,8 @@ function valorOrden(row: FilaFacturaCanal, col: ColumnaOrdenCompras): string | n
     case 'cantidad':
       return row.esLinea ? row.cantidad : null;
     case 'precioUnitario':
-      return row.esLinea ? row.precioUnitario : null;
+      // P.U. comparable entre facturas Bs y USD: siempre en USD.
+      return row.esLinea ? montosFilaCuadro(row).puUsd : null;
     case 'subtotalBs':
       return subtotalBsFila(row);
     case 'usd':
@@ -108,24 +109,9 @@ export function ordenarLineasCompras(
 const TSV_HEADERS = COMPRAS_CUADRO_HEADERS;
 
 function filaComprasATsv(row: FilaFacturaCanal): string {
-  const bs = subtotalBsFila(row);
-  const usd = usdFila(row);
-  return [
-    row.fecha,
-    row.factura,
-    row.proveedor,
-    etiquetaRifCompra(row.rif) === '—' ? '' : etiquetaRifCompra(row.rif),
-    row.almacen ?? '',
-    row.esLinea ? row.articulo : '(cabecera)',
-    row.esLinea ? row.codigo : '',
-    row.esLinea ? String(row.cantidad) : '',
-    row.esLinea ? formatearPrecioUnitarioLineaCompra(row) ?? '' : '',
-    String(bs),
-    usd != null ? String(usd) : '',
-    row.tasaBcv != null ? String(row.tasaBcv) : '',
-    row.entidad ?? '',
-    row.proyecto ?? '',
-  ].join('\t');
+  return filaComprasAValores(row)
+    .map((v) => String(v ?? ''))
+    .join('\t');
 }
 
 /** TSV para copiar / compartir texto tabular. */

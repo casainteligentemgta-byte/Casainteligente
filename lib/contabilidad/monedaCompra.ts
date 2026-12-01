@@ -14,8 +14,8 @@ import {
   montoUsdCompra,
   montoVesCompra,
   tasaBcvCompra,
-  vesAUsdConTasa,
 } from '@/lib/contabilidad/comprasMontos';
+import { montosFilaCuadro, type EstadoMonedaCompra } from '@/lib/contabilidad/cuadroComprasMontos';
 
 export type FilaMonedaCompra = {
   total_amount: number;
@@ -37,6 +37,8 @@ export type FilaMontoLineaCompra = {
   tasaBcv?: number | null;
   subtotalBsLinea?: number;
   subtotalUsdLinea?: number | null;
+  /** definida / supuesta (por magnitud) / sin_definir (no se convierte ni suma). */
+  estadoMoneda?: EstadoMonedaCompra | null;
 };
 
 export function monedaOriginalCompra(row: FilaMonedaCompra): MonedaOrigen {
@@ -71,7 +73,13 @@ export function montosBimonetariosLista(
     return { bs: montoVes, usd: montoUsd, moneda };
   }
 
-  const bs = montoVesCompra(row);
+  // Sin tasa: en una compra USD el total nominal es USD, nunca se rotula como Bs.
+  const bs =
+    moneda === 'USD'
+      ? row.monto_ves != null && Number.isFinite(Number(row.monto_ves))
+        ? Number(row.monto_ves)
+        : 0
+      : montoVesCompra(row);
   const usdDirect = row.monto_usd ?? row.total_amount_usd;
   let usd: number | null = null;
   if (usdDirect != null && Number.isFinite(Number(usdDirect)) && Number(usdDirect) > 0) {
@@ -94,48 +102,24 @@ export function esLineaCompraUsd(row: Pick<FilaMontoLineaCompra, 'monedaOriginal
 /** P.U. formateado en la moneda original de la factura (USD o Bs). */
 export function formatearPrecioUnitarioLineaCompra(row: FilaMontoLineaCompra): string | null {
   if (!row.esLinea) return null;
-  return esLineaCompraUsd(row)
-    ? formatearUsd(row.precioUnitario)
-    : formatearBs(row.precioUnitario);
+  const m = montosFilaCuadro(row);
+  if (m.estadoMoneda === 'sin_definir') {
+    return `${(m.puNominal ?? 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (¿Bs o USD?)`;
+  }
+  return m.moneda === 'USD' ? formatearUsd(row.precioUnitario) : formatearBs(row.precioUnitario);
 }
 
-/** Bolívares de la fila: total bimonetario prorrateado o cabecera de factura. */
+/**
+ * Bolívares de la fila (línea o cabecera). Una línea en USD se convierte con la tasa;
+ * nunca se pone el nominal USD bajo «Subtotal Bs». Moneda sin definir → 0.
+ */
 export function subtotalBsLineaCompra(row: FilaMontoLineaCompra): number {
-  if (row.esLinea && row.subtotalBsLinea != null && Number.isFinite(row.subtotalBsLinea)) {
-    return row.subtotalBsLinea;
-  }
-  if (!row.esLinea) return row.montoBs;
-  const nominal = subtotalNominalLineaCompra(row);
-  // Si el P.U. está en USD, no poner ese nominal bajo «Subtotal (Bs)».
-  if (esLineaCompraUsd(row)) {
-    const t = Number(row.tasaBcv);
-    if (Number.isFinite(t) && t > 0) {
-      return Math.round(nominal * t * 100) / 100;
-    }
-    if (row.montoBs > 0 && row.montoUsd != null && row.montoUsd > 0) {
-      return Math.round((nominal / row.montoUsd) * row.montoBs * 100) / 100;
-    }
-  }
-  return nominal;
+  return montosFilaCuadro(row).subtotalBs ?? 0;
 }
 
-/** USD de la fila: total bimonetario prorrateado o cabecera de factura. */
+/** USD de la fila: el nominal si la factura es USD (sin volver a dividir), Bs ÷ tasa si es Bs. */
 export function subtotalUsdLineaCompra(row: FilaMontoLineaCompra): number | null {
-  if (row.esLinea && row.subtotalUsdLinea !== undefined) {
-    return row.subtotalUsdLinea;
-  }
-  if (!row.esLinea) return row.montoUsd ?? null;
-  const bs = subtotalBsLineaCompra(row);
-  const moneda = normalizarMonedaExtracted(row.monedaOriginal);
-  if (moneda === 'USD') {
-    return Math.round(subtotalNominalLineaCompra(row) * 100) / 100;
-  }
-  const directo = vesAUsdConTasa(bs, row.tasaBcv);
-  if (directo != null) return directo;
-  if (row.montoUsd != null && row.montoBs > 0) {
-    return Math.round(((bs / row.montoBs) * row.montoUsd) * 100) / 100;
-  }
-  return null;
+  return montosFilaCuadro(row).subtotalUsd;
 }
 
 /** P.U. coherente con el reparto bimonetario de cabecera (tras cambio VES ↔ USD). */

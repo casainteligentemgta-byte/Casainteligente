@@ -6,6 +6,7 @@ import {
   mismaFacturaProveedorCompra,
 } from '@/lib/contabilidad/buscarCompraContablePorFactura';
 import {
+  monedaExtractedConfirmada,
   normalizarMonedaExtracted,
   payloadCondicionPagoCompra,
 } from '@/lib/contabilidad/extractedCanal';
@@ -99,6 +100,10 @@ export type CompraListaUnificada = {
   moneda_original?: string | null;
   monto_ves?: number | null;
   monto_usd?: number | null;
+  /** true si el documento no indica Bs ni USD (lectura Telegram sin moneda). */
+  moneda_sin_definir?: boolean | null;
+  /** Estado CCO (PAGADO / PENDIENTE / ANULADO…). ANULADO no entra al cuadro. */
+  cco_estado?: string | null;
   /** obra = valuación AD; entidad = gasto del patrono */
   imputacion?: 'obra' | 'entidad' | null;
   clasificacion_gasto_entidad?: 'operacional' | 'administrativo' | 'servicio' | null;
@@ -138,6 +143,10 @@ export function mapCanalPendienteACompraLista(p: CanalPendienteParaLista): Compr
       ? Number(ex.total_amount)
       : lineas.reduce((s, l) => s + l.subtotal, 0);
   const fecha = (ex?.date ?? p.created_at).slice(0, 10);
+  // Sin moneda en la lectura: no asumir bolívares (el cuadro la marca «sin definir»).
+  const monedaDoc = monedaExtractedConfirmada(ex?.moneda)
+    ? normalizarMonedaExtracted(ex?.moneda)
+    : null;
   const pago = payloadCondicionPagoCompra(
     {
       condicion_pago: ex?.condicion_pago,
@@ -157,10 +166,14 @@ export function mapCanalPendienteACompraLista(p: CanalPendienteParaLista): Compr
     supplier_name: String(ex?.supplier_name ?? 'Proveedor').trim() || 'Proveedor',
     fecha,
     total_amount: total,
-    total_amount_usd: null,
+    // El total leído está en la moneda del documento: si es USD no es un monto en Bs.
+    total_amount_usd: monedaDoc === 'USD' ? total : null,
+    monto_usd: monedaDoc === 'USD' ? total : null,
+    monto_ves: monedaDoc === 'VES' ? total : null,
     tasa_bcv_ves_por_usd: null,
-    moneda: normalizarMonedaExtracted(ex?.moneda),
-    moneda_original: normalizarMonedaExtracted(ex?.moneda),
+    moneda: monedaDoc,
+    moneda_original: monedaDoc,
+    moneda_sin_definir: monedaDoc == null,
     origen: 'TELEGRAM',
     estado:
       p.estado === 'extraido'
