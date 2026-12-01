@@ -46,6 +46,7 @@ export async function POST(
         ok: false,
         error: result.error,
         ya_sincronizada: result.yaSincronizada ?? false,
+        ...(result.compraId ? { compra_id: result.compraId } : {}),
       },
       { status },
     );

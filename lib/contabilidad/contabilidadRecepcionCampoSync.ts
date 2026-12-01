@@ -116,7 +116,7 @@ async function cargarLineasRecepcion(
 
 export type ResultadoReintentoContabilidadRecepcion =
   | { ok: true; compraId: string; yaExistia: boolean; provisional?: boolean }
-  | { ok: false; error: string; yaSincronizada?: boolean };
+  | { ok: false; error: string; yaSincronizada?: boolean; compraId?: string };
 
 /** Reintenta sync contable desde datos persistidos de la recepción (D-08). */
 export async function reintentarContabilidadRecepcionCampo(
@@ -134,12 +134,8 @@ export async function reintentarContabilidadRecepcionCampo(
       ok: false,
       error: 'La recepción ya tiene compra contable vinculada.',
       yaSincronizada: true,
+      compraId: recepcion.contabilidad_compra_id.trim(),
     };
-  }
-
-  const lineas = await cargarLineasRecepcion(supabase, recepcionId);
-  if (!lineas.length) {
-    return { ok: false, error: 'La recepción no tiene líneas válidas.' };
   }
 
   const tipo = String(recepcion.tipo ?? 'factura_canal').trim() as TipoRecepcionCampoContabilidad;
@@ -148,8 +144,12 @@ export async function reintentarContabilidadRecepcionCampo(
     return {
       ok: false,
       error: 'Un préstamo o transferencia no genera compra contable.',
-      yaSincronizada: true,
     };
+  }
+
+  const lineas = await cargarLineasRecepcion(supabase, recepcionId);
+  if (!lineas.length) {
+    return { ok: false, error: 'La recepción no tiene líneas válidas.' };
   }
   const tiposValidos = new Set(['factura_canal', 'nota_entrega', 'emergencia']);
   const tipoRecepcion = tiposValidos.has(tipo) ? tipo : 'factura_canal';
