@@ -3,6 +3,8 @@ import {
   numeroDocumentoContabilidad,
   puedeReutilizarCompraContable,
 } from '@/lib/almacen/documentoRecepcionCampo';
+import { resolverNumeroDocumentoRecepcionUnico } from '@/lib/almacen/numeroDocumentoInterno';
+import { esTipoRecepcionPrestamo } from '@/lib/almacen/prestamoRecepcionCampo';
 import { buscarPrecioHistoricoUnitarioUsd } from '@/lib/compras/precioHistoricoMaterialProcura';
 import {
   buscarCompraContablePorFactura,
@@ -27,10 +29,17 @@ export type LineaIngresoManualFacturaContabilidad = {
 };
 
 export type ResultadoRegistroCompraIngresoManualFactura =
-  | { ok: true; compraId: string; purchaseInvoiceId: string; yaExistia: boolean; provisional?: boolean }
+  | {
+      ok: true;
+      compraId: string;
+      purchaseInvoiceId: string;
+      yaExistia: boolean;
+      provisional?: boolean;
+      sinContabilidad?: boolean;
+    }
   | { ok: false; error: string };
 
-export type TipoRecepcionCampoContabilidad = 'factura_canal' | 'nota_entrega' | 'emergencia';
+export type TipoRecepcionCampoContabilidad = 'factura_canal' | 'nota_entrega' | 'emergencia' | 'prestamo';
 
 function origenContabilidadDesdeRecepcion(tipo: TipoRecepcionCampoContabilidad): string {
   if (tipo === 'nota_entrega') return 'FRM_NOTA';
@@ -285,13 +294,48 @@ export async function registrarCompraDesdeIngresoManualFactura(
 ): Promise<ResultadoRegistroCompraIngresoManualFactura> {
   try {
     const tipo = params.tipoRecepcion ?? 'factura_canal';
+    if (esTipoRecepcionPrestamo(tipo)) {
+      return {
+        ok: true,
+        compraId: '',
+        purchaseInvoiceId: '',
+        yaExistia: false,
+        sinContabilidad: true,
+      };
+    }
     /** Stock ya ingresado en almacén: contabilidad provisional hasta conciliación fiscal. */
     const esProvisional = true;
     const fecha =
       /^\d{4}-\d{2}-\d{2}$/.test(String(params.fechaEmision ?? '').trim())
         ? String(params.fechaEmision).trim()
         : new Date().toISOString().slice(0, 10);
-    const invoiceNumber = numeroDocumentoContabilidad(tipo, params.numDoc);
+    const docResuelto = await resolverNumeroDocumentoRecepcionUnico(supabase, {
+      tipo,
+      numDoc: params.numDoc,
+      proyectoId: params.proyectoId,
+      fecha,
+    });
+    const invoiceNumber = numeroDocumentoContabilidad(tipo, docResuelto.numDoc);
+    if (docResuelto.generado || docResuelto.numDoc !== String(params.numDoc ?? '').trim()) {
+      const { error: docUpdErr } = await supabase
+        .from('ci_recepciones_campo')
+        .update({
+          num_doc: docResuelto.numDoc,
+          num_doc_usuario: docResuelto.numDocUsuario,
+          documento_interno: docResuelto.generado,
+          updated_at: new Date().toISOString(),
+        } as never)
+        .eq('id', params.recepcionCampoId);
+      if (
+        docUpdErr &&
+        /num_doc_usuario|documento_interno|42703|schema cache/i.test(docUpdErr.message ?? '')
+      ) {
+        await supabase
+          .from('ci_recepciones_campo')
+          .update({ num_doc: docResuelto.numDoc, updated_at: new Date().toISOString() } as never)
+          .eq('id', params.recepcionCampoId);
+      }
+    }
     const proveedorNombre = params.proveedorNombre.trim() || 'Proveedor';
     const origen = origenContabilidadDesdeRecepcion(tipo);
 

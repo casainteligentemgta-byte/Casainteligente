@@ -37,6 +37,31 @@ function mov(parcial: Partial<{
 }
 
 describe('clasificarTipoMovimientoTrazabilidad', () => {
+  it('marca recepción de campo tipo préstamo como préstamo', () => {
+    const ctx = ctxVacio()
+    ctx.recepcion.set('r1', {
+      id: 'r1',
+      num_doc: 'PREST-RF-20261130-001',
+      tipo: 'prestamo',
+      observaciones: 'Préstamo / transferencia desde Juan Griego',
+      proyecto_nombre: 'Rancho Flamboyant',
+      forma_ingreso: 'sin_nota',
+    })
+    assert.equal(
+      clasificarTipoMovimientoTrazabilidad(
+        mov({
+          tipo_movimiento: 'recepcion_campo',
+          delta_disponible: 48,
+          referencia_tipo: 'ci_recepciones_campo',
+          referencia_id: 'r1',
+          notas: 'Ingreso campo prestamo',
+        }),
+        ctx,
+      ),
+      'prestamo',
+    )
+  })
+
   it('marca kardex «baja» como pérdida / deterioro aunque no haya transferencia en contexto', () => {
     assert.equal(
       clasificarTipoMovimientoTrazabilidad(

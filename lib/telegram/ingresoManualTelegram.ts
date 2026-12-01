@@ -3,8 +3,10 @@ import {
   asegurarAlmacenObra,
   asegurarUbicacionObra,
   etiquetaUbicacionSelector,
+  listarUbicacionesInventario,
   listarUbicacionesParaSelector,
   MENSAJE_OBRA_SIN_ALMACEN_TELEGRAM,
+  propagarObraIdFlat,
 } from '@/lib/almacen/ubicacionesInventario';
 import { listarMaterialesObraRecepcion } from '@/lib/almacen/listarMaterialesObraRecepcion';
 import { listarProveedoresSugeridosIngreso } from '@/lib/almacen/listarProveedoresSugeridosIngreso';
@@ -13,6 +15,13 @@ import {
   claveIdempotenciaRecepcionCampo,
   sanitizarNumeroDocumentoMovimiento,
 } from '@/lib/almacen/documentoRecepcionCampo';
+import { resolverNumeroDocumentoRecepcionUnico } from '@/lib/almacen/numeroDocumentoInterno';
+import {
+  aplicarSalidaOrigenPrestamo,
+  etiquetaOrigenPrestamo,
+  observacionesPrestamoRecepcion,
+  persistirMetadatosPrestamoRecepcion,
+} from '@/lib/almacen/prestamoRecepcionCampo';
 import {
   listarNotasPrecargadasPendientes,
   marcarNotaPrecargadaIngresada,
@@ -81,6 +90,7 @@ import {
 import { enviarPickerProyectosTelegram, nombreProyectoTelegram } from '@/lib/telegram/proyectoPicker';
 import { exigirObraPermitidaDepositario } from '@/lib/telegram/obrasDepositarioTelegram';
 import { EntidadConNombre, SELECT_NOMBRE_ENTIDAD, conNombreEntidad, conNombreFila, nombreEntidad } from '@/lib/entidades/nombreEntidad';
+import type { UbicacionInventario } from '@/types/inventario-obra';
 
 export const FLUJO_INGRESO_MANUAL = 'ingreso_manual';
 /** Ingreso con datos de factura tecleados (obra → almacén → proveedor → Nº → líneas). */
@@ -110,6 +120,8 @@ export type PasoIngresoManual =
   | 'foto_inicial'
   | 'ocr_factura'
   | 'ocr_resumen'
+  | 'naturaleza'
+  | 'origen_prestamo'
   | 'proveedor'
   | 'num_doc'
   | 'material'
@@ -147,6 +159,13 @@ export type MetadataIngresoManual = {
   proveedor_nombre?: string;
   proveedor_id?: string;
   num_doc?: string;
+  num_doc_usuario?: string;
+  documento_interno?: boolean;
+  /** Compra/emergencia vs préstamo-transferencia al recibir material. */
+  naturaleza?: 'compra' | 'prestamo';
+  origen_prestamo_ubicacion_id?: string;
+  origen_prestamo_nombre?: string;
+  origen_prestamo_texto?: string;
   lineas?: LineaIngresoManualDraft[];
   draft_material_id?: string;
   draft_material_nombre?: string;
@@ -303,13 +322,22 @@ function esIngresoGuiadoObra(estado: TelegramEstado): boolean {
   return f === FLUJO_NOTA_ENTREGA || f === FLUJO_EMERGENCIA;
 }
 
-function tipoRpcRecepcion(flujo: string | undefined): 'nota_entrega' | 'emergencia' | 'factura_canal' {
+function tipoRpcRecepcion(
+  flujo: string | undefined,
+  naturaleza?: 'compra' | 'prestamo',
+): 'nota_entrega' | 'emergencia' | 'factura_canal' | 'prestamo' {
+  if (naturaleza === 'prestamo') return 'prestamo';
   if (flujo === FLUJO_EMERGENCIA) return 'emergencia';
   if (flujo === FLUJO_INGRESO_FACTURA_MANUAL) return 'factura_canal';
   return 'nota_entrega';
 }
 
-function etiquetaOrigen(flujo: string | undefined): string {
+function pideNaturalezaIngreso(flujo: string | undefined): boolean {
+  return flujo === FLUJO_EMERGENCIA;
+}
+
+function etiquetaOrigen(flujo: string | undefined, naturaleza?: 'compra' | 'prestamo'): string {
+  if (naturaleza === 'prestamo') return 'préstamo / transferencia (Telegram)';
   if (flujo === FLUJO_EMERGENCIA) return 'ingreso emergencia (Telegram)';
   if (flujo === FLUJO_NOTA_ENTREGA) return 'nota de entrega (Telegram)';
   if (flujo === FLUJO_INGRESO_FACTURA_MANUAL) return 'ingreso manual de factura (Telegram)';
@@ -616,8 +644,8 @@ const FLUJO_PASOS_NOTA_ENTREGA =
 const FLUJO_PASOS_SIN_NOTA =
   '1️⃣ Elige la <b>obra</b>.\n' +
   '2️⃣ Elige el <b>almacén</b> de ingreso.\n' +
-  '3️⃣ <b>Elige o escribe</b> el <b>proveedor</b> (lista o nombre nuevo).\n' +
-  '4️⃣ Escribe una <b>referencia</b> del ingreso (<code>S/N</code> si no hay documento).\n' +
+  '3️⃣ ¿Es <b>compra/emergencia</b> o <b>préstamo/transferencia</b>?\n' +
+  '4️⃣ Si es compra: proveedor y referencia (<code>S/N</code> si no hay). Si es préstamo: elige el <b>origen</b> (obra/almacén o escribe p. ej. Juan Griego).\n' +
   FLUJO_PASOS_ARTICULOS_REGISTRO;
 
 const FLUJO_PASOS_EMERGENCIA = FLUJO_PASOS_SIN_NOTA;
@@ -633,6 +661,15 @@ const MENSAJE_INICIO_NOTA =
 
 const MENSAJE_INICIO_EMERGENCIA =
   '📝 <b>Ingreso sin nota de entrega</b> (<code>/ingreso</code>)\n\n' + FLUJO_PASOS_EMERGENCIA;
+
+const MENSAJE_INICIO_PRESTAMO =
+  '🔄 <b>Préstamo / transferencia</b> (<code>/ingreso</code>)\n\n' +
+  '1️⃣ Elige la <b>obra destino</b>.\n' +
+  '2️⃣ Elige el <b>almacén</b> que recibe.\n' +
+  '3️⃣ Elige el <b>origen</b> (otra obra/almacén de la lista, o escribe p. ej. <code>Juan Griego</code>).\n' +
+  '4️⃣ Artículos, cantidades, fotos y confirmar.\n\n' +
+  '<i>No crea compra ni gasto de la obra.</i>\n\n' +
+  '<code>/cancelar</code> para abortar.';
 
 function mensajeInicioFlujo(flujo: FlujoRecepcionCampoTelegram): string {
   if (flujo === FLUJO_INGRESO_FACTURA_MANUAL) return MENSAJE_INICIO_FACTURA_MANUAL;
@@ -780,6 +817,24 @@ export async function manejarComandoEmergenciaTelegram(
     return;
   }
   await iniciarFlujoRecepcionCampo(supabase, chatId, FLUJO_EMERGENCIA, 'emergencia');
+}
+
+/** /ingreso → préstamo o transferencia recibida en almacén (sin compra). */
+export async function manejarComandoPrestamoIngresoTelegram(
+  supabase: SupabaseClient,
+  chatId: string,
+): Promise<void> {
+  if (await esChatComprador(supabase, chatId)) {
+    await sendTelegramMessage(chatId, MENSAJE_NO_DISPONIBLE_COMPRADOR, { parse_mode: 'HTML' });
+    return;
+  }
+  await aplicarMetadataFlujoRecepcionCampo(supabase, chatId, {
+    flujo: FLUJO_EMERGENCIA,
+    proyectoId: null,
+    extra: { naturaleza: 'prestamo' },
+  });
+  await sendTelegramMessage(chatId, MENSAJE_INICIO_PRESTAMO, { parse_mode: 'HTML' });
+  await enviarPickerProyectosTelegram(supabase, chatId, 'emergencia');
 }
 
 /** Ingreso manual de factura: primero se recibe la foto; la lectura IA ocurre tras elegir obra y almacén. */
@@ -1819,8 +1874,10 @@ async function enviarConfirmacion(
   await patchMeta(supabase, chatId, estado, { paso: 'confirmar' });
 
   const f = m.flujo;
-  const tituloConfirm =
-    f === FLUJO_EMERGENCIA ? '📋 <b>Registrar ingreso sin nota</b>\n'
+  const esPrestamo = m.naturaleza === 'prestamo';
+  const tituloConfirm = esPrestamo
+    ? '📋 <b>Registrar préstamo / transferencia</b>\n'
+    : f === FLUJO_EMERGENCIA ? '📋 <b>Registrar ingreso sin nota</b>\n'
     : f === FLUJO_NOTA_ENTREGA ? '📋 <b>Registrar nota de entrega</b>\n'
     : f === FLUJO_INGRESO_FACTURA_MANUAL ? '📋 <b>Registrar ingreso de factura</b>\n'
     : f === FLUJO_INGRESO_MANUAL ? '📋 <b>Confirmar ingreso sin nota</b>\n'
@@ -1832,16 +1889,25 @@ async function enviarConfirmacion(
     : f === FLUJO_INGRESO_MANUAL ? 'Referencia'
     : 'Factura/nota';
   const nFotosLinea = lineas.filter((l) => l.soporte_storage_path).length;
-  const stockHint = flujoTelegramCompletoEnBot(f)
-    ? '\n\n<i>Al confirmar se registra en <b>almacén</b> (stock) y en <b>contabilidad provisional</b> (conciliación fiscal posterior).</i>'
-    : '\n\n<i>Al confirmar se suma el stock en el almacén elegido.</i>';
+  const stockHint = esPrestamo
+    ? '\n\n<i>Al confirmar entra el stock en este almacén. <b>No</b> se crea compra ni gasto de la obra.</i>'
+    : flujoTelegramCompletoEnBot(f)
+      ? '\n\n<i>Al confirmar se registra en <b>almacén</b> (stock) y en <b>contabilidad provisional</b> (conciliación fiscal posterior).</i>'
+      : '\n\n<i>Al confirmar se suma el stock en el almacén elegido.</i>';
+  const origenPrestamo = etiquetaOrigenPrestamo({
+    origenUbicacionNombre: m.origen_prestamo_nombre,
+    origenTexto: m.origen_prestamo_texto,
+  });
   const texto =
     tituloConfirm +
     '\n' +
     (m.entidad_nombre ? `🏢 Entidad: ${m.entidad_nombre}\n` : '') +
     `🏭 Almacén: ${m.ubicacion_nombre ?? '—'}\n` +
-    `🏢 Proveedor: ${m.proveedor_nombre ?? '—'}\n` +
-    `📄 ${etiquetaDoc}: ${m.num_doc ?? 'S/N'}\n\n` +
+    (esPrestamo
+      ? `🔄 Origen: ${origenPrestamo}\n`
+      : `🏢 Proveedor: ${m.proveedor_nombre ?? '—'}\n`) +
+    (esPrestamo ? '' : `📄 ${etiquetaDoc}: ${m.num_doc ?? 'S/N'}\n`) +
+    '\n' +
     resumenLineas(lineas) +
     (m.observaciones?.trim() ? `\n\n📝 ${m.observaciones.trim()}` : '') +
     (nFotosLinea > 0 ? `\n\n📷 ${nFotosLinea} línea(s) con foto de soporte` : '') +
@@ -1934,7 +2000,7 @@ async function registrarIngresoManual(
     numDoc: string;
     lineas: LineaIngresoManualDraft[];
     origenLabel: string;
-    tipoRecepcion: 'nota_entrega' | 'emergencia' | 'factura_canal';
+    tipoRecepcion: 'nota_entrega' | 'emergencia' | 'factura_canal' | 'prestamo';
     observaciones?: string;
     soporteStoragePath?: string;
     soporteFileName?: string;
@@ -1974,7 +2040,7 @@ async function registrarIngresoManual(
     usuarioId = await resolverUsuarioAuthDesdeTelegram(supabase, params.chatId);
   }
 
-  const { data: recepcionId, error: rpcErr } = await supabase.rpc('ci_registrar_ingreso_manual_campo', {
+  const rpcArgs = {
     p_proyecto_id: params.proyectoId,
     p_ubicacion_id: params.ubicacionId,
     p_proveedor_id: params.proveedorId?.trim() || null,
@@ -1989,7 +2055,25 @@ async function registrarIngresoManual(
     p_soporte_storage_path: params.soporteStoragePath?.trim() || null,
     p_soporte_file_name: params.soporteFileName?.trim() || null,
     p_soporte_mime_type: params.soporteMimeType?.trim() || null,
-  } as never);
+  };
+
+  let { data: recepcionId, error: rpcErr } = await supabase.rpc(
+    'ci_registrar_ingreso_manual_campo',
+    rpcArgs as never,
+  );
+
+  if (
+    rpcErr &&
+    params.tipoRecepcion === 'prestamo' &&
+    /tipo inválido|prestamo/i.test(rpcErr.message ?? '')
+  ) {
+    const retry = await supabase.rpc('ci_registrar_ingreso_manual_campo', {
+      ...rpcArgs,
+      p_tipo: 'emergencia',
+    } as never);
+    recepcionId = retry.data;
+    rpcErr = retry.error;
+  }
 
   if (rpcErr) {
     return { ok: false, error: rpcErr.message ?? 'Error al registrar ingreso' };
@@ -2069,6 +2153,23 @@ async function continuarTrasAlmacenIngreso(
       ubicacionId,
       ubicacionNombre,
     );
+  } else if (m.naturaleza === 'prestamo') {
+    await patchMeta(supabase, chatId, estado, {
+      paso: 'origen_prestamo',
+      ubicacion_id: ubicacionId,
+      ubicacion_nombre: ubicacionNombre,
+      naturaleza: 'prestamo',
+      ...(flujoNorm ? { flujo: flujoNorm } : {}),
+    });
+    await enviarPickerOrigenPrestamo(supabase, chatId, ubicacionId, 0);
+  } else if (pideNaturalezaIngreso(flujoNorm ?? m.flujo)) {
+    await patchMeta(supabase, chatId, estado, {
+      paso: 'naturaleza',
+      ubicacion_id: ubicacionId,
+      ubicacion_nombre: ubicacionNombre,
+      ...(flujoNorm ? { flujo: flujoNorm } : {}),
+    });
+    await preguntarNaturalezaIngreso(chatId, ubicacionNombre);
   } else {
     await patchMeta(supabase, chatId, estado, {
       paso: 'proveedor',
@@ -2093,6 +2194,110 @@ async function continuarTrasAlmacenIngreso(
     }
   }
   return;
+}
+
+async function preguntarNaturalezaIngreso(chatId: string, ubicacionNombre: string): Promise<void> {
+  await sendTelegramMessage(
+    chatId,
+    `✅ Almacén: <b>${escHtml(ubicacionNombre)}</b>\n\n` +
+      '3️⃣ ¿Qué está recibiendo?\n\n' +
+      '• <b>Compra / emergencia</b>: hay proveedor (aunque no haya factura). Suma al gasto de la obra cuando se registre la compra.\n' +
+      '• <b>Préstamo / transferencia</b>: el material viene de otra obra o almacén. <b>No</b> crea compra ni gasto.',
+    {
+      parse_mode: 'HTML',
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: '🛒 Compra / emergencia', callback_data: `${PREFIX}nat:compra` }],
+          [{ text: '🔄 Préstamo / transferencia', callback_data: `${PREFIX}nat:prestamo` }],
+        ],
+      },
+    },
+  );
+}
+
+async function listarOrigenesPrestamo(
+  supabase: SupabaseClient,
+  excluirId?: string,
+): Promise<UbicacionInventario[]> {
+  const todas = await listarUbicacionesInventario(supabase, { soloActivas: true });
+  propagarObraIdFlat(todas);
+  return todas
+    .filter((u) => u.tipo !== 'cuarentena' && u.tipo !== 'garantias' && u.id !== excluirId)
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+}
+
+async function enviarPickerOrigenPrestamo(
+  supabase: SupabaseClient,
+  chatId: string,
+  excluirId: string | undefined,
+  page: number,
+): Promise<void> {
+  const ubicaciones = await listarOrigenesPrestamo(supabase, excluirId);
+  const totalPages = Math.max(1, Math.ceil(ubicaciones.length / PAGE_SIZE));
+  const safePage = Math.min(Math.max(0, page), totalPages - 1);
+  const slice = ubicaciones.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
+  const byId = new Map(ubicaciones.map((u) => [u.id, u]));
+
+  const buttons: Array<Array<{ text: string; callback_data: string }>> = slice.map((u) => {
+    let nivel = 0;
+    let pid = u.ubicacion_padre_id;
+    while (pid && nivel < 5) {
+      nivel += 1;
+      pid = byId.get(pid)?.ubicacion_padre_id;
+    }
+    return [
+      {
+        text: truncar(etiquetaUbicacionSelector(u, nivel)),
+        callback_data: `${PREFIX}ori:${u.id}`,
+      },
+    ];
+  });
+  buttons.unshift([{ text: '✏️ Otro origen (escribir)', callback_data: `${PREFIX}ori:txt` }]);
+  if (totalPages > 1) {
+    const nav: Array<{ text: string; callback_data: string }> = [];
+    if (safePage > 0) nav.push({ text: '◀', callback_data: `${PREFIX}orip:${safePage - 1}` });
+    nav.push({ text: `${safePage + 1}/${totalPages}`, callback_data: `${PREFIX}orip:${safePage}` });
+    if (safePage < totalPages - 1) nav.push({ text: '▶', callback_data: `${PREFIX}orip:${safePage + 1}` });
+    buttons.push(nav);
+  }
+
+  await sendTelegramMessage(
+    chatId,
+    '🔄 <b>Origen del préstamo / transferencia</b>\n\n' +
+      'Elija una obra o almacén del sistema, o escriba un origen libre (p. ej. <code>Juan Griego</code>).',
+    { parse_mode: 'HTML', reply_markup: { inline_keyboard: buttons } },
+  );
+}
+
+async function continuarTrasOrigenPrestamo(
+  supabase: SupabaseClient,
+  chatId: string,
+  estado: TelegramEstado,
+  origen: { ubicacionId?: string; nombre: string; textoLibre?: boolean },
+): Promise<void> {
+  const etiqueta = origen.nombre.trim();
+  await patchMeta(supabase, chatId, estado, {
+    paso: 'material',
+    naturaleza: 'prestamo',
+    origen_prestamo_ubicacion_id: origen.ubicacionId,
+    origen_prestamo_nombre: etiqueta,
+    origen_prestamo_texto: origen.textoLibre ? etiqueta : undefined,
+    proveedor_nombre: `Préstamo · ${etiqueta}`,
+    num_doc: 'S/N',
+    num_doc_usuario: 'S/N',
+  });
+  await sendTelegramMessage(
+    chatId,
+    `🔄 Origen: <b>${escHtml(etiqueta)}</b>` +
+      (origen.textoLibre
+        ? '\n<i>La salida en origen queda pendiente (no es un almacén del sistema).</i>'
+        : '') +
+      '\n\n5️⃣ Elige artículo del catálogo de la obra o agrega material nuevo:',
+    { parse_mode: 'HTML' },
+  );
+  if (estado.proyecto_id) {
+    await enviarPickerMaterialIngresoManual(supabase, chatId, estado.proyecto_id);
+  }
 }
 
 async function confirmarLineaOcrActual(
@@ -2193,6 +2398,63 @@ export async function manejarCallbackIngresoManual(
     }
     await answerCallbackQuery(params.callbackId, String(ubi.nombre));
     await continuarTrasAlmacenIngreso(supabase, params.chatId, estado, proyectoId, ubicacionId, String(ubi.nombre));
+    return true;
+  }
+
+  if (data === 'nat:compra' || data === 'nat:prestamo') {
+    await answerCallbackQuery(params.callbackId);
+    if (data === 'nat:prestamo') {
+      await patchMeta(supabase, params.chatId, estado, {
+        paso: 'origen_prestamo',
+        naturaleza: 'prestamo',
+      });
+      await enviarPickerOrigenPrestamo(supabase, params.chatId, m.ubicacion_id, 0);
+      return true;
+    }
+    await patchMeta(supabase, params.chatId, estado, { paso: 'proveedor', naturaleza: 'compra' });
+    await enviarPickerProveedorIngresoManual(
+      supabase,
+      params.chatId,
+      proyectoId,
+      m.ubicacion_nombre ?? 'Almacén',
+    );
+    return true;
+  }
+
+  if (data.startsWith('orip:')) {
+    const page = Number(data.slice(5));
+    await answerCallbackQuery(params.callbackId);
+    await enviarPickerOrigenPrestamo(supabase, params.chatId, m.ubicacion_id, page);
+    return true;
+  }
+
+  if (data === 'ori:txt') {
+    await answerCallbackQuery(params.callbackId);
+    await patchMeta(supabase, params.chatId, estado, { paso: 'origen_prestamo' });
+    await sendTelegramMessage(
+      params.chatId,
+      '✏️ Escribe el <b>origen</b> del préstamo (obra o almacén que no está en la lista, p. ej. <code>Juan Griego</code>):',
+      { parse_mode: 'HTML' },
+    );
+    return true;
+  }
+
+  if (data.startsWith('ori:')) {
+    const origenId = data.slice(4);
+    const { data: ubi } = await supabase
+      .from('inv_ubicaciones')
+      .select('id, nombre')
+      .eq('id', origenId)
+      .maybeSingle();
+    if (!ubi) {
+      await answerCallbackQuery(params.callbackId, 'Origen no encontrado', true);
+      return true;
+    }
+    await answerCallbackQuery(params.callbackId, truncar(String(ubi.nombre), 40));
+    await continuarTrasOrigenPrestamo(supabase, params.chatId, estado, {
+      ubicacionId: String(ubi.id),
+      nombre: String(ubi.nombre),
+    });
     return true;
   }
 
@@ -2563,8 +2825,13 @@ export async function manejarCallbackIngresoManual(
     }
 
     const lineas = fm.lineas ?? [];
-    if (!lineas.length || !fm.ubicacion_id || !fm.proveedor_nombre) {
+    const esPrestamo = fm.naturaleza === 'prestamo';
+    if (!lineas.length || !fm.ubicacion_id || (!fm.proveedor_nombre && !esPrestamo)) {
       await sendTelegramMessage(params.chatId, '❌ Ingreso incompleto.', { parse_mode: 'HTML' });
+      return true;
+    }
+    if (esPrestamo && !fm.origen_prestamo_ubicacion_id && !fm.origen_prestamo_texto?.trim() && !fm.origen_prestamo_nombre?.trim()) {
+      await sendTelegramMessage(params.chatId, '❌ Indique el origen del préstamo.', { parse_mode: 'HTML' });
       return true;
     }
     if (!fotosSuficientes(contarFotosIngresoManual(fm))) {
@@ -2594,15 +2861,29 @@ export async function manejarCallbackIngresoManual(
     });
 
     const fotos = fm.fotos_storage_paths ?? [];
+    const tipoRecepcion = tipoRpcRecepcion(fm.flujo, fm.naturaleza);
+    const origenPrestamoLabel = etiquetaOrigenPrestamo({
+      origenUbicacionNombre: fm.origen_prestamo_nombre,
+      origenTexto: fm.origen_prestamo_texto,
+    });
+    const docResuelto = await resolverNumeroDocumentoRecepcionUnico(supabase, {
+      tipo: tipoRecepcion,
+      numDoc: fm.num_doc ?? 'S/N',
+      proyectoId,
+    });
+    const proveedorNombre =
+      fm.proveedor_nombre?.trim() ||
+      (esPrestamo ? `Préstamo · ${origenPrestamoLabel}` : 'Proveedor');
+
     const resultado = await registrarIngresoManual(supabase, {
       proyectoId,
       ubicacionId: fm.ubicacion_id,
-      proveedorNombre: fm.proveedor_nombre,
+      proveedorNombre,
       proveedorId: fm.proveedor_id,
-      numDoc: fm.num_doc ?? 'S/N',
+      numDoc: docResuelto.numDoc,
       lineas,
-      origenLabel: etiquetaOrigen(fm.flujo),
-      tipoRecepcion: tipoRpcRecepcion(fm.flujo),
+      origenLabel: etiquetaOrigen(fm.flujo, fm.naturaleza),
+      tipoRecepcion,
       observaciones: fm.observaciones,
       soporteStoragePath: fm.soporte_storage_path ?? fotos[0],
       soporteFileName: fm.soporte_file_name,
@@ -2618,7 +2899,11 @@ export async function manejarCallbackIngresoManual(
       await patchMeta(supabase, params.chatId, await getTelegramEstado(supabase, params.chatId), {
         recepcion_campo_confirmando_at: undefined,
       });
-      await sendTelegramMessage(params.chatId, `❌ ${resultado.error}`, { parse_mode: 'HTML' });
+      const rpcMsg = resultado.error;
+      const avisoMigracion = /tipo inválido|prestamo/i.test(rpcMsg)
+        ? '\n<i>Si aparece «tipo inválido», aplique la migración 410 (préstamo en recepción de campo).</i>'
+        : '';
+      await sendTelegramMessage(params.chatId, `❌ ${rpcMsg}${avisoMigracion}`, { parse_mode: 'HTML' });
       return true;
     }
 
@@ -2626,38 +2911,69 @@ export async function manejarCallbackIngresoManual(
       recepcion_campo_registrada_id: resultado.recepcionId,
       recepcion_campo_idempotency_key: clave.key,
       recepcion_campo_confirmando_at: undefined,
+      num_doc: docResuelto.numDoc,
+      num_doc_usuario: docResuelto.numDocUsuario ?? undefined,
+      documento_interno: docResuelto.generado,
     });
 
     let avisoContabilidad = '';
     let contaOk = false;
-    const lineasConta = lineas.map((l) => ({
-      material_id: l.material_id,
-      material_nombre: l.material_nombre,
-      unidad: l.unidad,
-      cantidad: Number(l.cantidad),
-    }));
-    const conta = await sincronizarContabilidadDesdeRecepcionCampo(supabase, {
-      recepcionCampoId: resultado.recepcionId,
-      proyectoId,
-      ubicacionId: fm.ubicacion_id,
-      entidadId: fm.entidad_id,
-      proveedorNombre: fm.proveedor_nombre,
-      numDoc: fm.num_doc ?? 'S/N',
-      tipoRecepcion: tipoRpcRecepcion(fm.flujo),
-      lineas: lineasConta,
-      soporteStoragePath: fm.soporte_storage_path ?? fotos[0],
-    });
-    contaOk = conta.ok;
-    if (!conta.ok) {
-      avisoContabilidad =
-        `\n\n⚠️ Stock registrado, pero no se reflejó en compras: ${conta.error}` +
-        '\n<i>Quedó marcado para reintento. Un administrador puede ejecutar el sync contable.</i>';
-    } else if (conta.provisional) {
-      avisoContabilidad =
-        '\n\n📋 Contabilidad provisional registrada. Concilie con la factura fiscal cuando llegue.';
+    if (esPrestamo) {
+      const salida = await aplicarSalidaOrigenPrestamo(supabase, {
+        origenUbicacionId: fm.origen_prestamo_ubicacion_id,
+        origenTexto: fm.origen_prestamo_texto || fm.origen_prestamo_nombre,
+        destinoNombre: fm.ubicacion_nombre,
+        recepcionId: resultado.recepcionId,
+        lineas,
+      });
+      const obsPrestamo = observacionesPrestamoRecepcion({
+        origen: origenPrestamoLabel,
+        salidaPendiente: salida.pendiente,
+        extra: fm.observaciones,
+      });
+      await persistirMetadatosPrestamoRecepcion(supabase, {
+        recepcionId: resultado.recepcionId,
+        origenUbicacionId: fm.origen_prestamo_ubicacion_id,
+        origenTexto: fm.origen_prestamo_texto || (fm.origen_prestamo_ubicacion_id ? null : origenPrestamoLabel),
+        salidaPendiente: salida.pendiente,
+        observaciones: obsPrestamo,
+        numDoc: docResuelto.numDoc,
+        numDocUsuario: docResuelto.numDocUsuario,
+        documentoInterno: docResuelto.generado,
+      });
+      avisoContabilidad = salida.pendiente
+        ? `\n\n🔄 Préstamo registrado. <b>No</b> se creó compra ni gasto.\n⚠️ ${salida.motivo}`
+        : '\n\n🔄 Préstamo registrado. Entrada en este almacén y salida en el origen. <b>No</b> se creó compra ni gasto.';
     } else {
-      avisoContabilidad =
-        '\n\n📋 Contabilidad provisional registrada (conciliación fiscal posterior).';
+      const lineasConta = lineas.map((l) => ({
+        material_id: l.material_id,
+        material_nombre: l.material_nombre,
+        unidad: l.unidad,
+        cantidad: Number(l.cantidad),
+      }));
+      const conta = await sincronizarContabilidadDesdeRecepcionCampo(supabase, {
+        recepcionCampoId: resultado.recepcionId,
+        proyectoId,
+        ubicacionId: fm.ubicacion_id,
+        entidadId: fm.entidad_id,
+        proveedorNombre,
+        numDoc: docResuelto.numDoc,
+        tipoRecepcion,
+        lineas: lineasConta,
+        soporteStoragePath: fm.soporte_storage_path ?? fotos[0],
+      });
+      contaOk = conta.ok && !conta.sinContabilidad;
+      if (!conta.ok) {
+        avisoContabilidad =
+          `\n\n⚠️ Stock registrado, pero no se reflejó en compras: ${conta.error}` +
+          '\n<i>Quedó marcado para reintento. Un administrador puede ejecutar el sync contable.</i>';
+      } else if (conta.provisional) {
+        avisoContabilidad =
+          '\n\n📋 Contabilidad provisional registrada. Concilie con la factura fiscal cuando llegue.';
+      } else {
+        avisoContabilidad =
+          '\n\n📋 Contabilidad provisional registrada (conciliación fiscal posterior).';
+      }
     }
 
     if (fm.precarga_id) {
@@ -2683,20 +2999,26 @@ export async function manejarCallbackIngresoManual(
       metadata: {},
     });
 
-    const suffixAlmacenConta = contaOk ? ' (almacén + contabilidad)' : ' (solo almacén)';
-    const tituloExito =
-      fm.flujo === FLUJO_EMERGENCIA
+    const suffixAlmacenConta = esPrestamo
+      ? ''
+      : contaOk
+        ? ' (almacén + contabilidad)'
+        : ' (solo almacén)';
+    const tituloExito = esPrestamo
+      ? '✅ <b>Préstamo / transferencia registrado</b>\n\n'
+      : fm.flujo === FLUJO_EMERGENCIA
         ? `✅ <b>Ingreso sin nota registrado</b>${suffixAlmacenConta}\n\n`
         : fm.flujo === FLUJO_NOTA_ENTREGA
           ? `✅ <b>Nota de entrega registrada</b>${suffixAlmacenConta}\n\n`
           : fm.flujo === FLUJO_INGRESO_FACTURA_MANUAL
             ? `✅ <b>Factura ingresada</b>${suffixAlmacenConta}\n\n`
             : `✅ <b>Ingreso a almacén registrado</b>${suffixAlmacenConta}\n\n`;
+    const detalleExito = esPrestamo
+      ? `Origen: ${origenPrestamoLabel} · #${docResuelto.numDoc}`
+      : `${proveedorNombre} · #${docResuelto.numDoc}`;
     await sendTelegramMessage(
       params.chatId,
-      tituloExito +
-        `${fm.proveedor_nombre ?? 'Proveedor'} · #${fm.num_doc ?? 'S/N'}` +
-        avisoContabilidad,
+      tituloExito + detalleExito + avisoContabilidad,
       { parse_mode: 'HTML' },
     );
     return true;
@@ -2737,6 +3059,31 @@ export async function manejarTextoIngresoManual(
           : {}),
       },
     );
+    return true;
+  }
+
+  if (paso === 'naturaleza') {
+    await sendTelegramMessage(
+      chatId,
+      'Use los botones: <b>compra/emergencia</b> o <b>préstamo/transferencia</b>.',
+      { parse_mode: 'HTML' },
+    );
+    return true;
+  }
+
+  if (paso === 'origen_prestamo') {
+    if (trimmed.length < 2) {
+      await sendTelegramMessage(
+        chatId,
+        'Escribe el origen (mín. 2 caracteres), p. ej. <code>Juan Griego</code>, o elija de la lista.',
+        { parse_mode: 'HTML' },
+      );
+      return true;
+    }
+    await continuarTrasOrigenPrestamo(supabase, chatId, estado, {
+      nombre: trimmed,
+      textoLibre: true,
+    });
     return true;
   }
 

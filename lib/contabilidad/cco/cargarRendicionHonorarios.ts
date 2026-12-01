@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { clasificarTipoGasto } from '@/lib/contabilidad/ccoClasificarGasto';
 import {
+  esCompraSinImpactoGastoObra,
   esDescripcionAuditoriaCco,
   esFilaAuditoriaKpiCco,
   esNotaImportacionGenericaCco,
@@ -86,6 +87,7 @@ function conceptoDebil(concepto: string, factura: string | null): boolean {
  */
 export function gastoDesdeCompra(r: Fila, pctPactado: number): MovimientoRendicion | null {
   if (esFilaAuditoriaKpiCco(r)) return null;
+  if (esCompraSinImpactoGastoObra(r)) return null;
   if (esGastoAnulado(r.cco_estado != null ? String(r.cco_estado) : null)) return null;
 
   const base = resolverMontoBaseUsdKpi({

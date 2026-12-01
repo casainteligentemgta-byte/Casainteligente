@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { aplicarDeltaStockInventario } from '@/lib/almacen/aplicarDeltaStockInventario';
+import { resolverNumeroDocumentoRecepcionUnico } from '@/lib/almacen/numeroDocumentoInterno';
 import { fijarStockMaterialUbicacion } from '@/lib/almacen/fijarStockMaterialUbicacion';
 import { listarMaterialesObraRecepcion } from '@/lib/almacen/listarMaterialesObraRecepcion';
 import { assertUbicacionPerteneceAProyecto } from '@/lib/almacen/validarUbicacionProyecto';
@@ -23,7 +24,6 @@ import {
   fechaMovimientoDesdeMensajeTelegram,
   formatearFechaMensajeCaracas,
   parsearFormatoFijoMovimiento,
-  resolverDocIngresoFormatoFijo,
   resumenLineasFormatoFijo,
   type MensajeTelegramFecha,
   type MovimientoFormatoFijo,
@@ -581,17 +581,17 @@ export async function manejarTextoFormatoFijo(
 
   try {
     if (mov.tipo === 'ingreso') {
-      const doc = resolverDocIngresoFormatoFijo({
-        doc: mov.doc,
+      const doc = await resolverNumeroDocumentoRecepcionUnico(supabase, {
+        tipo: 'emergencia',
+        numDoc: mov.doc,
+        proyectoId: ctx.proyectoId,
         fecha,
-        chatId: params.chatId,
-        messageId: params.messageId,
       });
       const resultado = await registrarIngresoEmergenciaFormato(supabase, {
         proyectoId: ctx.proyectoId,
         ubicacionId: ctx.ubicacionId,
         proveedorNombre: mov.proveedor?.trim() || 'Proveedor',
-        numDoc: doc.doc,
+        numDoc: doc.numDoc,
         fecha,
         chatId: params.chatId,
         observaciones:
@@ -610,7 +610,7 @@ export async function manejarTextoFormatoFijo(
         matchesOk.map((m) => ({ cantidad: m.cantidad, nombre: m.material.name })),
       );
       const respuesta =
-        `✅ Registré INGRESO doc ${escHtmlFormatoFijo(doc.doc)}: ${escHtmlFormatoFijo(resumen)}` +
+        `✅ Registré INGRESO doc ${escHtmlFormatoFijo(doc.numDoc)}: ${escHtmlFormatoFijo(resumen)}` +
         ` (fecha del mensaje ${fechaTxt})`;
       await guardarRespuestaFormato(supabase, {
         chatId: params.chatId,
@@ -621,7 +621,7 @@ export async function manejarTextoFormatoFijo(
         patch: {
           proyecto_id: ctx.proyectoId,
           ubicacion_id: ctx.ubicacionId,
-          num_doc: doc.doc,
+          num_doc: doc.numDoc,
           proveedor_nombre: mov.proveedor,
           recepcion_campo_id: resultado.recepcionId,
           lineas: mov.lineas,

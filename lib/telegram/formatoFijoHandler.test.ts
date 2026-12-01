@@ -154,7 +154,7 @@ describe('handler formato fijo Telegram', () => {
     assert.equal(db.tablas.ci_recepciones_campo.length, 1);
   });
 
-  it('no guarda Si como documento: genera ING-… y llama el RPC de emergencia', async () => {
+  it('no guarda Si como documento: genera EMG-<obra>-<fecha>-<seq> y llama el RPC de emergencia', async () => {
     const db = dbDepositario();
     const r = await manejarTextoFormatoFijo(db as unknown as SupabaseClient, {
       chatId: CHAT,
@@ -165,10 +165,10 @@ describe('handler formato fijo Telegram', () => {
     assert.equal(r.registrado, true);
     const rec = db.tablas.ci_recepciones_campo[0];
     assert.ok(rec);
-    assert.match(String(rec.num_doc), /^ING-/);
+    assert.match(String(rec.num_doc), /^EMG-RF-\d{8}-\d{3}$/);
     assert.doesNotMatch(String(rec.num_doc), /Si|Sí|SI$/i);
     const enviado = telegram.enviados.find((m) => m.metodo === 'sendMessage');
-    assert.match(String(enviado?.text ?? ''), /ING-/);
+    assert.match(String(enviado?.text ?? ''), /EMG-RF-/);
     assert.doesNotMatch(String(enviado?.text ?? ''), /doc Si/);
   });
 

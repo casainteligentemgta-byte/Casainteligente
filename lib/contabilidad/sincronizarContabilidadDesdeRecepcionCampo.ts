@@ -3,6 +3,7 @@ import {
   limpiarContabilidadRecepcionPendiente,
   marcarContabilidadRecepcionPendiente,
 } from '@/lib/contabilidad/contabilidadRecepcionCampoSync';
+import { esTipoRecepcionPrestamo } from '@/lib/almacen/prestamoRecepcionCampo';
 import {
   registrarCompraDesdeIngresoManualFactura,
   type LineaIngresoManualFacturaContabilidad,
@@ -28,6 +29,17 @@ export async function sincronizarContabilidadDesdeRecepcionCampo(
   supabase: SupabaseClient,
   params: SincronizarContabilidadRecepcionParams,
 ) {
+  if (esTipoRecepcionPrestamo(params.tipoRecepcion)) {
+    await limpiarContabilidadRecepcionPendiente(supabase, params.recepcionCampoId);
+    return {
+      ok: true as const,
+      compraId: '',
+      purchaseInvoiceId: '',
+      yaExistia: false,
+      sinContabilidad: true,
+    };
+  }
+
   const result = await registrarCompraDesdeIngresoManualFactura(supabase, {
     recepcionCampoId: params.recepcionCampoId,
     proyectoId: params.proyectoId,

@@ -1,6 +1,6 @@
 import type { FormaIngresoRecepcion } from '@/lib/almacen/formaIngresoRecepcion';
 
-export type TipoRecepcionCampo = 'nota_entrega' | 'emergencia' | 'factura_canal';
+export type TipoRecepcionCampo = 'nota_entrega' | 'emergencia' | 'factura_canal' | 'prestamo';
 
 export type LineaRecepcionCampoInput = {
   material_id: string;
@@ -21,6 +21,10 @@ export type PayloadRecepcionManualApi = {
   proveedor_nombre?: string;
   tipo: TipoRecepcionCampo;
   num_doc?: string;
+  /** Texto original del depositario (S/N, Si…) antes de generar el número interno. */
+  num_doc_usuario?: string | null;
+  origen_prestamo_ubicacion_id?: string | null;
+  origen_prestamo_texto?: string | null;
   lineas: LineaRecepcionCampoInput[];
   soporte_storage_path?: string | null;
   soporte_file_name?: string | null;

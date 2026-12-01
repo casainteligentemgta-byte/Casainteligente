@@ -28,6 +28,15 @@ const PLACEHOLDERS = new Set([
   'NE-NO',
   'ING-SI',
   'ING-NO',
+  '0',
+  '-',
+  '--',
+  '---',
+  '/',
+  '.',
+  'N/A',
+  'NA',
+  'S/R',
 ]);
 
 /** «Sí», «no hay», etc. que el bot tomaba como Nº de documento (EMG-Si / NE-Si). */
@@ -75,12 +84,14 @@ export function esRespuestaSiNoComoDocumento(numDoc: string | null | undefined):
   return false;
 }
 
-/** S/N, NE-S/N, NOTA-ENTREGA, Si/No, vacío y equivalentes. */
+/** S/N, NE-S/N, NOTA-ENTREGA, Si/No, 0, «-», vacío y equivalentes. */
 export function esNumeroDocumentoPlaceholder(numDoc: string | null | undefined): boolean {
   const n = normalizarNumeroDocumentoRecepcion(numDoc);
   if (!n) return true;
   if (PLACEHOLDERS.has(n)) return true;
-  if (/^(NE|EMG|ING)[-_]?S\/?N$/.test(n)) return true;
+  if (/^0+$/.test(n)) return true;
+  if (/^[-_./]+$/.test(n)) return true;
+  if (/^(NE|EMG|ING|PREST)[-_]?S\/?N$/.test(n)) return true;
   if (/^(NE[-_]?)?NOTA[-_]?ENTREGA$/.test(n)) return true;
   if (esRespuestaSiNoComoDocumento(numDoc)) return true;
   return false;
@@ -100,12 +111,15 @@ export function sanitizarNumeroDocumentoMovimiento(
 }
 
 export function numeroDocumentoContabilidad(
-  tipo: 'factura_canal' | 'nota_entrega' | 'emergencia',
+  tipo: 'factura_canal' | 'nota_entrega' | 'emergencia' | 'prestamo',
   numDoc: string,
 ): string {
   const doc = sanitizarNumeroDocumentoMovimiento(numDoc) ?? 'S/N';
-  if (tipo === 'nota_entrega') return doc.toUpperCase().startsWith('NE-') ? doc : `NE-${doc}`;
-  if (tipo === 'emergencia') return doc.toUpperCase().startsWith('EMG-') ? doc : `EMG-${doc}`;
+  const upper = doc.toUpperCase();
+  if (/^(EMG|NE|ING|PREST)-/.test(upper)) return doc;
+  if (tipo === 'nota_entrega') return `NE-${doc}`;
+  if (tipo === 'emergencia') return `EMG-${doc}`;
+  if (tipo === 'prestamo') return `PREST-${doc}`;
   return doc;
 }
 
@@ -114,7 +128,7 @@ export function numeroDocumentoContabilidad(
  * Notas de entrega: nunca ignorar proyecto. Placeholders: nunca reutilizar.
  */
 export function puedeReutilizarCompraContable(params: {
-  tipoRecepcion: 'factura_canal' | 'nota_entrega' | 'emergencia';
+  tipoRecepcion: 'factura_canal' | 'nota_entrega' | 'emergencia' | 'prestamo';
   invoiceNumber: string;
 }): { buscar: boolean; ignorarProyecto: boolean } {
   if (esNumeroDocumentoPlaceholder(params.invoiceNumber)) {

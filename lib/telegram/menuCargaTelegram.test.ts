@@ -33,6 +33,7 @@ describe('menú /ingreso unificado (cg:)', () => {
       '📄 Nota de entrega',
       '🧾 Factura en mano',
       '📝 Sin nota',
+      '🔄 Préstamo / transferencia',
     ])
     const callbacks = (ultimo?.reply_markup?.inline_keyboard ?? [])
       .flat()
@@ -42,6 +43,7 @@ describe('menú /ingreso unificado (cg:)', () => {
       'cg:nota_ingreso_ia',
       'cg:ingreso_ia',
       'cg:ingreso_sin_nota',
+      'cg:ingreso_prestamo',
     ])
     assert.equal(
       callbacks.some((c) => c?.startsWith('ig:')),
