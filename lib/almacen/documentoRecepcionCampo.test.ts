@@ -11,7 +11,22 @@ import {
 
 describe('documento de recepción / nota de entrega', () => {
   it('detecta placeholders que no deben fusionar compras', () => {
-    for (const n of ['', '  ', 'S/N', 's/n', 'SN', 'NE-S/N', 'NE-SN', 'NOTA-ENTREGA', 'NE-NOTA-ENTREGA']) {
+    for (const n of [
+      '',
+      '  ',
+      'S/N',
+      's/n',
+      'SN',
+      'S N',
+      'NE-S/N',
+      'NE-SN',
+      'NOTA-ENTREGA',
+      'NE-NOTA-ENTREGA',
+      '0',
+      '-',
+      '--',
+      'sin número',
+    ]) {
       assert.equal(esNumeroDocumentoPlaceholder(n), true, n);
     }
     assert.equal(esNumeroDocumentoPlaceholder('NE-00421'), false);
@@ -26,6 +41,7 @@ describe('documento de recepción / nota de entrega', () => {
     assert.equal(numeroDocumentoContabilidad('nota_entrega', '00421'), 'NE-00421');
     assert.equal(numeroDocumentoContabilidad('nota_entrega', 'NE-00421'), 'NE-00421');
     assert.equal(numeroDocumentoContabilidad('emergencia', 'x'), 'EMG-x');
+    assert.equal(numeroDocumentoContabilidad('emergencia', 'EMG-RF-20261130-001'), 'EMG-RF-20261130-001');
     assert.equal(numeroDocumentoContabilidad('factura_canal', 'F-1'), 'F-1');
   });
 

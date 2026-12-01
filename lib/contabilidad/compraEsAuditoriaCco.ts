@@ -292,6 +292,21 @@ export function esCompraSoloAuditoriaCco(input: {
  * bitácora del programa (no un gasto)? La usan el tablero y la rendición de
  * honorarios, para que ambos cuenten exactamente los mismos gastos.
  */
+/** Préstamo/transferencia de inventario: no es gasto de obra (CCO / KPIs). */
+export function esCompraSinImpactoGastoObra(r: {
+  origen?: unknown;
+  invoice_number?: unknown;
+  notas?: unknown;
+}): boolean {
+  const origen = String(r.origen ?? '');
+  const inv = String(r.invoice_number ?? '').trim();
+  const notas = String(r.notas ?? '');
+  if (/FRM_PRESTAMO|PRESTAMO|TRANSFERENCIA_INV/i.test(origen)) return true;
+  if (/^PREST-/i.test(inv)) return true;
+  if (/pr[eé]stamo\s*\/\s*transferencia/i.test(notas)) return true;
+  return false;
+}
+
 export function esFilaAuditoriaKpiCco(r: {
   supplier_name?: unknown;
   notas?: unknown;

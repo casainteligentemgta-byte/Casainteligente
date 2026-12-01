@@ -152,6 +152,7 @@ export function clasificarTipoMovimientoTrazabilidad(
   const rec = refId ? ctx.recepcion.get(refId) : undefined;
   if (ledger === 'recepcion_campo' || refTipo.includes('recepcion') || rec) {
     const obsRec = textoLower(rec?.observaciones, rec?.tipo);
+    if (rec?.tipo === 'prestamo' || esPrestamo(textoLower(texto, obsRec))) return 'prestamo';
     if (esNotaEntrega(textoLower(texto, obsRec), rec?.forma_ingreso)) return 'nota_entrega';
     if (esEntradaOcr(textoLower(texto, obsRec), rec?.tipo)) return 'entrada_ocr';
     return 'entrada_manual';

@@ -8,6 +8,7 @@ import {
   manejarComandoIngresoSinNotaTelegram,
   manejarComandoNotaEntregaIaTelegram,
   manejarComandoNotaEntregaTelegram,
+  manejarComandoPrestamoIngresoTelegram,
 } from '@/lib/telegram/ingresoManualTelegram';
 import { iniciarModoCargaFacturasTelegram } from '@/lib/telegram/mensajesFactura';
 import { esChatDepositarioNomina } from '@/lib/telegram/menuDepositarioTelegram';
@@ -73,6 +74,7 @@ export async function enviarMenuIngreso(_supabase: SupabaseClient, chatId: strin
           [{ text: '📄 Nota de entrega', callback_data: `${PREFIX_CARGA}nota_ingreso_ia` }],
           [{ text: '🧾 Factura en mano', callback_data: `${PREFIX_CARGA}ingreso_ia` }],
           [{ text: '📝 Sin nota', callback_data: `${PREFIX_CARGA}ingreso_sin_nota` }],
+          [{ text: '🔄 Préstamo / transferencia', callback_data: `${PREFIX_CARGA}ingreso_prestamo` }],
         ],
       },
     },
@@ -133,6 +135,9 @@ export async function manejarCallbackCarga(
       return true;
     case 'ingreso_sin_nota':
       await manejarComandoIngresoSinNotaTelegram(supabase, params.chatId);
+      return true;
+    case 'ingreso_prestamo':
+      await manejarComandoPrestamoIngresoTelegram(supabase, params.chatId);
       return true;
     default:
       return false;

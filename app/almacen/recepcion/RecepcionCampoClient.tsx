@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowLeft,
+  ArrowLeftRight,
   Camera,
   FileText,
   Loader2,
@@ -41,8 +42,8 @@ import {
 import { createClient } from '@/lib/supabase/client';
 import { uploadRecepcionCampoDocument } from '@/lib/almacen/uploadRecepcionCampoDocument';
 
-type VistaRecepcion = 'ingreso_manual' | 'transito' | 'nota_entrega' | 'emergencia';
-type TipoIngresoManual = 'nota_entrega' | 'emergencia';
+type VistaRecepcion = 'ingreso_manual' | 'transito' | 'nota_entrega' | 'emergencia' | 'prestamo';
+type TipoIngresoManual = 'nota_entrega' | 'emergencia' | 'prestamo';
 
 type ProyectoOpt = { id: string; nombre: string };
 
@@ -93,6 +94,7 @@ function parseVistaInicial(tab: string | null): VistaRecepcion {
   if (tab === 'transito') return 'transito';
   if (tab === 'emergencia') return 'emergencia';
   if (tab === 'nota') return 'nota_entrega';
+  if (tab === 'prestamo') return 'prestamo';
   return 'ingreso_manual';
 }
 
@@ -114,6 +116,7 @@ function extraerNumero(extracted: Record<string, unknown> | null): string {
 function tituloFormularioIngreso(vista: VistaRecepcion): string {
   if (vista === 'emergencia') return 'Ingreso de emergencia (sin documentos)';
   if (vista === 'nota_entrega') return 'Nota de entrega sin factura fiscal';
+  if (vista === 'prestamo') return 'Préstamo / transferencia (sin compra)';
   return 'Ingreso manual de materiales';
 }
 
@@ -121,6 +124,7 @@ function etiquetaOrigenRecepcion(vista: VistaRecepcion): string {
   if (vista === 'emergencia') return 'Origen: emergencia';
   if (vista === 'nota_entrega') return 'Origen: nota de entrega';
   if (vista === 'ingreso_manual') return 'Origen: ingreso manual';
+  if (vista === 'prestamo') return 'Origen: préstamo / transferencia';
   return '';
 }
 
@@ -152,7 +156,10 @@ export default function RecepcionCampoClient() {
   const [recepcionYaRegistrada, setRecepcionYaRegistrada] = useState<string | null>(null);
   const [soporteTelegramPath, setSoporteTelegramPath] = useState<string | null>(null);
   const [soporteTelegramNombre, setSoporteTelegramNombre] = useState<string | null>(null);
-  const tipoIngreso: TipoIngresoManual = vista === 'emergencia' ? 'emergencia' : 'nota_entrega';
+  const tipoIngreso: TipoIngresoManual =
+    vista === 'emergencia' ? 'emergencia' : vista === 'prestamo' ? 'prestamo' : 'nota_entrega';
+  const [origenPrestamoUbicacionId, setOrigenPrestamoUbicacionId] = useState('');
+  const [origenPrestamoTexto, setOrigenPrestamoTexto] = useState('');
   const [cantidadNueva, setCantidadNueva] = useState('1');
   const [materialObraId, setMaterialObraId] = useState('');
   const [materialObraSel, setMaterialObraSel] = useState<MaterialCampoOpcion | null>(null);
@@ -180,7 +187,7 @@ export default function RecepcionCampoClient() {
   const [loadingPendientes, setLoadingPendientes] = useState(false);
 
   const tipoManual: TipoRecepcionCampo =
-    tipoIngreso === 'emergencia' ? 'emergencia' : 'nota_entrega';
+    tipoIngreso === 'emergencia' ? 'emergencia' : tipoIngreso === 'prestamo' ? 'prestamo' : 'nota_entrega';
 
   const formaIngresoDefault = useMemo(
     () => formaIngresoDefaultDesdeVista(vista === 'emergencia' ? 'emergencia' : vista === 'nota_entrega' ? 'nota_entrega' : 'ingreso_manual'),
@@ -230,7 +237,13 @@ export default function RecepcionCampoClient() {
         setBorradorTipo(b.tipo);
         const vistaBorrador =
           b.vista ??
-          (b.tipo === 'emergencia' ? 'emergencia' : b.tipo === 'nota_entrega' ? 'nota_entrega' : 'ingreso_manual');
+          (b.tipo === 'emergencia'
+            ? 'emergencia'
+            : b.tipo === 'prestamo'
+              ? 'prestamo'
+              : b.tipo === 'nota_entrega'
+                ? 'nota_entrega'
+                : 'ingreso_manual');
         setVista(vistaBorrador);
         if (b.proyecto_id) setProyectoId(b.proyecto_id);
         if (b.ubicacion_id) setUbicacionId(b.ubicacion_id);
@@ -470,6 +483,10 @@ export default function RecepcionCampoClient() {
     }
 
     const tipoPayloadPreview = borradorTipo ?? tipoManual;
+    if (tipoPayloadPreview === 'prestamo' && !origenPrestamoUbicacionId.trim() && !origenPrestamoTexto.trim()) {
+      toast.error('Indique el origen del préstamo (almacén/obra o un texto, p. ej. Juan Griego).');
+      return;
+    }
     if (tipoPayloadPreview === 'nota_entrega' && !proveedorNombre.trim()) {
       toast.error('Indique el proveedor de la nota de entrega.');
       return;
@@ -552,9 +569,17 @@ export default function RecepcionCampoClient() {
           proyecto_id: proyectoId,
           ubicacion_id: ubicacionId,
           proveedor_id: null,
-          proveedor_nombre: proveedorNombre.trim() || (tipoIngreso === 'emergencia' ? 'Proveedor no identificado' : ''),
+          proveedor_nombre:
+            proveedorNombre.trim() ||
+            (tipoPayload === 'prestamo'
+              ? `Préstamo · ${origenPrestamoTexto.trim() || 'origen'}`
+              : tipoIngreso === 'emergencia'
+                ? 'Proveedor no identificado'
+                : ''),
           tipo: tipoPayload,
-          num_doc: numDoc.trim() || (tipoIngreso === 'emergencia' ? 'EMERGENCIA' : 'S/N'),
+          num_doc: numDoc.trim() || (tipoIngreso === 'emergencia' || tipoIngreso === 'prestamo' ? 'S/N' : 'S/N'),
+          origen_prestamo_ubicacion_id: tipoPayload === 'prestamo' ? origenPrestamoUbicacionId.trim() || null : null,
+          origen_prestamo_texto: tipoPayload === 'prestamo' ? origenPrestamoTexto.trim() || null : null,
           lineas: lineasPayload,
           observaciones: observacionesPayload,
           soporte_storage_path: soporte?.path ?? soporteTelegramPath ?? null,
@@ -570,6 +595,7 @@ export default function RecepcionCampoClient() {
         ok?: boolean;
         ya_existia?: boolean;
         contabilidad?: { ok: boolean; provisional?: boolean; error?: string };
+        prestamo?: { origen?: string; salida_pendiente?: boolean; motivo?: string };
       };
 
       if (!res.ok) {
@@ -581,13 +607,17 @@ export default function RecepcionCampoClient() {
       }
 
       const msgConta =
-        json.contabilidad?.ok && json.contabilidad.provisional
-          ? ' Compra provisional en contabilidad (concilie cuando llegue la factura fiscal).'
-          : json.contabilidad?.ok
-            ? ' Registrado también en contabilidad.'
-            : json.contabilidad?.error
-              ? ` Contabilidad pendiente: ${json.contabilidad.error}`
-              : '';
+        tipoPayload === 'prestamo'
+          ? json.prestamo?.salida_pendiente
+            ? ` Préstamo: no se creó compra. ${json.prestamo.motivo ?? 'Salida en origen pendiente.'}`
+            : ' Préstamo: stock de entrada (y salida en origen si aplica). No se creó compra ni gasto.'
+          : json.contabilidad?.ok && json.contabilidad.provisional
+            ? ' Compra provisional en contabilidad (concilie cuando llegue la factura fiscal).'
+            : json.contabilidad?.ok
+              ? ' Registrado también en contabilidad.'
+              : json.contabilidad?.error
+                ? ` Contabilidad pendiente: ${json.contabilidad.error}`
+                : '';
 
       toast.success(
         `Recepción registrada (${json.recepcion_id?.slice(0, 8) ?? 'OK'}). Stock actualizado en almacén.${msgConta}`,
@@ -603,6 +633,7 @@ export default function RecepcionCampoClient() {
     { id: 'transito', label: 'Facturas en tránsito', icon: FileText },
     { id: 'nota_entrega', label: 'Nota de entrega', icon: Truck },
     { id: 'emergencia', label: 'Emergencia (sin papeles)', icon: Zap },
+    { id: 'prestamo', label: 'Préstamo / transferencia', icon: ArrowLeftRight },
   ];
 
   if (!montado || cargandoBorrador) return <RecepcionCargando />;
@@ -790,32 +821,77 @@ export default function RecepcionCampoClient() {
                   />
                 </label>
 
-                <label className="block">
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">
-                    Proveedor / transportista
-                  </span>
-                  <input
-                    value={proveedorNombre}
-                    onChange={(e) => setProveedorNombre(e.target.value)}
-                    disabled={isSubmitting}
-                    placeholder={tipoIngreso === 'emergencia' ? 'Opcional' : 'Obligatorio'}
-                    required={tipoIngreso !== 'emergencia'}
-                    className={inputClass}
-                  />
-                </label>
+                {vista === 'prestamo' ? (
+                  <>
+                    <label className="block sm:col-span-2">
+                      <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">
+                        Origen (obra o almacén del sistema)
+                      </span>
+                      <div className="mt-1.5">
+                        <UbicacionInventarioSelect
+                          proyectoId=""
+                          value={origenPrestamoUbicacionId}
+                          onChange={(id) => {
+                            setOrigenPrestamoUbicacionId(id);
+                            if (id) setOrigenPrestamoTexto('');
+                          }}
+                          permitirSinProyecto
+                          soloAlmacenes={false}
+                          disabled={isSubmitting}
+                          placeholder="Elija origen del sistema…"
+                        />
+                      </div>
+                    </label>
+                    <label className="block sm:col-span-2">
+                      <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">
+                        O escriba un origen libre
+                      </span>
+                      <input
+                        value={origenPrestamoTexto}
+                        onChange={(e) => {
+                          setOrigenPrestamoTexto(e.target.value);
+                          if (e.target.value.trim()) setOrigenPrestamoUbicacionId('');
+                        }}
+                        disabled={isSubmitting}
+                        placeholder="p. ej. Juan Griego"
+                        className={inputClass}
+                      />
+                      <p className="mt-1 text-[11px] text-zinc-500">
+                        El material entra a este almacén. No se crea compra ni gasto. Si el origen no
+                        está en el sistema, la salida queda pendiente.
+                      </p>
+                    </label>
+                  </>
+                ) : (
+                  <>
+                    <label className="block">
+                      <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">
+                        Proveedor / transportista
+                      </span>
+                      <input
+                        value={proveedorNombre}
+                        onChange={(e) => setProveedorNombre(e.target.value)}
+                        disabled={isSubmitting}
+                        placeholder={tipoIngreso === 'emergencia' ? 'Opcional' : 'Obligatorio'}
+                        required={tipoIngreso !== 'emergencia'}
+                        className={inputClass}
+                      />
+                    </label>
 
-                <label className="block">
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">
-                    Nº factura o nota / referencia
-                  </span>
-                  <input
-                    value={numDoc}
-                    onChange={(e) => setNumDoc(e.target.value)}
-                    disabled={isSubmitting}
-                    placeholder="NE-000123"
-                    className={inputClass}
-                  />
-                </label>
+                    <label className="block">
+                      <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">
+                        Nº factura o nota / referencia
+                      </span>
+                      <input
+                        value={numDoc}
+                        onChange={(e) => setNumDoc(e.target.value)}
+                        disabled={isSubmitting}
+                        placeholder="NE-000123"
+                        className={inputClass}
+                      />
+                    </label>
+                  </>
+                )}
               </div>
             </div>
 

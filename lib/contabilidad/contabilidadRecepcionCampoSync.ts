@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { esTipoRecepcionPrestamo } from '@/lib/almacen/prestamoRecepcionCampo';
 import {
   registrarCompraDesdeIngresoManualFactura,
   type LineaIngresoManualFacturaContabilidad,
@@ -142,6 +143,14 @@ export async function reintentarContabilidadRecepcionCampo(
   }
 
   const tipo = String(recepcion.tipo ?? 'factura_canal').trim() as TipoRecepcionCampoContabilidad;
+  if (esTipoRecepcionPrestamo(tipo)) {
+    await limpiarContabilidadRecepcionPendiente(supabase, recepcionId);
+    return {
+      ok: false,
+      error: 'Un préstamo o transferencia no genera compra contable.',
+      yaSincronizada: true,
+    };
+  }
   const tiposValidos = new Set(['factura_canal', 'nota_entrega', 'emergencia']);
   const tipoRecepcion = tiposValidos.has(tipo) ? tipo : 'factura_canal';
 

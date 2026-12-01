@@ -15,7 +15,7 @@ import {
   type CcoKpisPresupuestoInput,
 } from '@/lib/contabilidad/cco/kpisOficiales';
 import { normalizarDevaluacionConfig } from '@/lib/contabilidad/cco/tasas';
-import { esFilaAuditoriaKpiCco } from '@/lib/contabilidad/compraEsAuditoriaCco';
+import { esCompraSinImpactoGastoObra, esFilaAuditoriaKpiCco } from '@/lib/contabilidad/compraEsAuditoriaCco';
 import { tieneRegistrosGastos } from '@/lib/contabilidad/cco/registrosGastos';
 import { cargarDashboardDesdeRegistrosGastos } from '@/lib/contabilidad/cco/cargarDashboardDesdeRegistrosGastos';
 import {
@@ -345,7 +345,7 @@ export async function cargarCcoDashboard(
   }
 
   const selectComprasBase =
-    'id,fecha,proyecto_id,monto_usd,monto_ves,total_amount,imputacion,supplier_name,notas,invoice_number,tasa_bcv_ves_por_usd,moneda_original';
+    'id,fecha,proyecto_id,monto_usd,monto_ves,total_amount,imputacion,supplier_name,notas,invoice_number,origen,tasa_bcv_ves_por_usd,moneda_original';
   const selectComprasCco = `${selectComprasBase},tipo_gasto_cco,capitulo_cco,subcapitulo_cco,honorarios_usd,admin_pct_override,cco_estado,tasa_binance,porcentaje_brecha_real`;
 
   type CompraRow = Record<string, unknown>;
@@ -491,7 +491,9 @@ export async function cargarCcoDashboard(
 
   const nombrePorId = new Map(proyectos.map((p) => [p.id, p.nombre]));
 
-  const comprasKpi = (compras ?? []).filter((row) => !esFilaAuditoriaKpiCco(row as CompraRow));
+  const comprasKpi = (compras ?? []).filter(
+    (row) => !esFilaAuditoriaKpiCco(row as CompraRow) && !esCompraSinImpactoGastoObra(row as CompraRow),
+  );
   const gastosKpiInput = comprasKpi.map((row) => row as CompraRow);
 
   const kpisCalc = calcularKpisOficiales({

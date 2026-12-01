@@ -301,6 +301,14 @@ describe('qué filas del CCO entran en la rendición', () => {
     assert.equal(gastoDesdeCompra({ ...base, monto_usd: 0 }, 15), null)
   })
 
+  it('préstamos / transferencias de inventario no suman gasto de obra', () => {
+    assert.equal(
+      gastoDesdeCompra({ ...base, origen: 'FRM_PRESTAMO', invoice_number: 'PREST-RF-20261130-001' }, 15),
+      null,
+    )
+    assert.equal(gastoDesdeCompra({ ...base, invoice_number: 'PREST-RF-20261130-001' }, 15), null)
+  })
+
   it('un gasto solo en bolívares se convierte con su tasa', () => {
     const g = gastoDesdeCompra(
       { ...base, monto_usd: 0, monto_ves: 4000, tasa_bcv_ves_por_usd: 40, honorarios_usd: null },

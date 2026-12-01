@@ -1,8 +1,16 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { claveIdempotenciaRecepcionCampo, esUuid } from '@/lib/almacen/documentoRecepcionCampo';
+import { resolverNumeroDocumentoRecepcionUnico } from '@/lib/almacen/numeroDocumentoInterno';
+import {
+  aplicarSalidaOrigenPrestamo,
+  esTipoRecepcionPrestamo,
+  etiquetaOrigenPrestamo,
+  observacionesPrestamoRecepcion,
+  persistirMetadatosPrestamoRecepcion,
+} from '@/lib/almacen/prestamoRecepcionCampo';
 import { limpiarBorradorRecepcionPorToken, obtenerBorradorRecepcionPorToken } from '@/lib/almacen/recepcionBorradorTelegram';
-import type { PayloadRecepcionManualApi } from '@/lib/almacen/recepcionCampoTypes';
+import type { PayloadRecepcionManualApi, TipoRecepcionCampo } from '@/lib/almacen/recepcionCampoTypes';
 import { esFormaIngresoRecepcion } from '@/lib/almacen/formaIngresoRecepcion';
 import { validarRequisitosNotaEntrega } from '@/lib/almacen/validarRecepcionCampoPayload';
 import { assertUbicacionPerteneceAProyecto } from '@/lib/almacen/validarUbicacionProyecto';
@@ -13,7 +21,7 @@ import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
 import { requireAlgunPermisoWeb } from '@/lib/auth/requirePermisoRoute';
 export const dynamic = 'force-dynamic';
 
-const TIPOS_VALIDOS = new Set(['nota_entrega', 'emergencia', 'factura_canal']);
+const TIPOS_VALIDOS = new Set(['nota_entrega', 'emergencia', 'factura_canal', 'prestamo']);
 const PERMISOS_RECEPCION = ['almacen.ingreso', 'compra.registrar'] as const;
 
 export async function POST(req: Request) {
@@ -74,11 +82,21 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'procura_id inválido.' }, { status: 400 });
   }
 
-  const proveedorNombre = String(body.proveedor_nombre ?? '').trim();
+  const origenPrestamoUbicacionId = String(body.origen_prestamo_ubicacion_id ?? '').trim();
+  const origenPrestamoTexto = String(body.origen_prestamo_texto ?? '').trim();
+  if (esTipoRecepcionPrestamo(tipo) && !origenPrestamoUbicacionId && !origenPrestamoTexto) {
+    return NextResponse.json(
+      { error: 'Indique el origen del préstamo (obra/almacén del sistema o un texto, p. ej. Juan Griego).' },
+      { status: 400 },
+    );
+  }
+  if (origenPrestamoUbicacionId && !esUuid(origenPrestamoUbicacionId)) {
+    return NextResponse.json({ error: 'origen_prestamo_ubicacion_id inválido.' }, { status: 400 });
+  }
   const soportePath = String(body.soporte_storage_path ?? '').trim();
   const requisitoNota = validarRequisitosNotaEntrega({
     tipo,
-    proveedorNombre,
+    proveedorNombre: String(body.proveedor_nombre ?? '').trim(),
     soportePath,
   });
   if (requisitoNota) {
@@ -123,13 +141,37 @@ export async function POST(req: Request) {
     recepcion_campo_token: borradorToken,
   });
   const precargaId = String(body.precarga_id ?? '').trim();
+  const tipoRecepcion = tipo as TipoRecepcionCampo;
+  const docResuelto = await resolverNumeroDocumentoRecepcionUnico(supabase, {
+    tipo: tipoRecepcion,
+    numDoc: String(body.num_doc ?? '').trim() || (esTipoRecepcionPrestamo(tipo) ? 'S/N' : 'S/N'),
+    proyectoId,
+  });
 
-  const { data: recepcionId, error: rpcErr } = await supabase.rpc('ci_registrar_ingreso_manual_campo', {
+  let origenNombreUbicacion: string | null = null;
+  if (origenPrestamoUbicacionId) {
+    const { data: origenUbi } = await supabase
+      .from('inv_ubicaciones')
+      .select('nombre')
+      .eq('id', origenPrestamoUbicacionId)
+      .maybeSingle();
+    origenNombreUbicacion =
+      String((origenUbi as { nombre?: string } | null)?.nombre ?? '').trim() || null;
+  }
+  const origenLabel = etiquetaOrigenPrestamo({
+    origenUbicacionNombre: origenNombreUbicacion,
+    origenTexto: origenPrestamoTexto,
+  });
+  const proveedorNombre =
+    String(body.proveedor_nombre ?? '').trim() ||
+    (esTipoRecepcionPrestamo(tipo) ? `Préstamo · ${origenLabel}` : '');
+
+  const rpcArgs = {
     p_proyecto_id: proyectoId,
     p_ubicacion_id: ubicacionId,
     p_proveedor_id: proveedorId || null,
-    p_tipo: tipo,
-    p_num_doc: String(body.num_doc ?? '').trim() || 'S/N',
+    p_tipo: tipoRecepcion,
+    p_num_doc: docResuelto.numDoc,
     p_lineas: lineas,
     p_usuario_id: user?.id ?? null,
     p_procura_id: procuraId || null,
@@ -139,7 +181,20 @@ export async function POST(req: Request) {
     p_soporte_storage_path: soportePath || null,
     p_soporte_file_name: body.soporte_file_name?.trim() || null,
     p_soporte_mime_type: body.soporte_mime_type?.trim() || null,
-  } as never);
+  };
+
+  let { data: recepcionId, error: rpcErr } = await supabase.rpc(
+    'ci_registrar_ingreso_manual_campo',
+    rpcArgs as never,
+  );
+  if (rpcErr && esTipoRecepcionPrestamo(tipo) && /tipo inválido|prestamo/i.test(rpcErr.message ?? '')) {
+    const retry = await supabase.rpc('ci_registrar_ingreso_manual_campo', {
+      ...rpcArgs,
+      p_tipo: 'emergencia',
+    } as never);
+    recepcionId = retry.data;
+    rpcErr = retry.error;
+  }
 
   if (rpcErr) {
     const msg = rpcErr.message ?? 'Error al registrar ingreso';
@@ -194,25 +249,60 @@ export async function POST(req: Request) {
     cantidad: l.cantidad,
   }));
 
-  const conta = await sincronizarContabilidadDesdeRecepcionCampo(supabase, {
-    recepcionCampoId: id,
-    proyectoId,
-    ubicacionId,
-    proveedorNombre: proveedorNombre || 'Proveedor',
-    numDoc: String(body.num_doc ?? '').trim() || 'S/N',
-    tipoRecepcion: tipo as 'factura_canal' | 'nota_entrega' | 'emergencia',
-    lineas: lineasConta,
-    soporteStoragePath: body.soporte_storage_path?.trim() || null,
-  });
+  let prestamo:
+    | { origen: string; salida_pendiente: boolean; motivo?: string }
+    | undefined;
 
-  contabilidad = conta.ok
-    ? { ok: true, compra_id: conta.compraId, provisional: conta.provisional }
-    : {
-        ok: false,
-        error: conta.error,
-        sync_pendiente: true,
-        reintentar_path: `/api/almacen/recepcion/${id}/reintentar-contabilidad`,
-      };
+  if (esTipoRecepcionPrestamo(tipo)) {
+    const salida = await aplicarSalidaOrigenPrestamo(supabase, {
+      origenUbicacionId: origenPrestamoUbicacionId || null,
+      origenTexto: origenPrestamoTexto || origenLabel,
+      destinoNombre: undefined,
+      recepcionId: id,
+      lineas,
+    });
+    const obsPrestamo = observacionesPrestamoRecepcion({
+      origen: origenLabel,
+      salidaPendiente: salida.pendiente,
+      extra: body.observaciones,
+    });
+    await persistirMetadatosPrestamoRecepcion(supabase, {
+      recepcionId: id,
+      origenUbicacionId: origenPrestamoUbicacionId || null,
+      origenTexto: origenPrestamoTexto || (origenPrestamoUbicacionId ? null : origenLabel),
+      salidaPendiente: salida.pendiente,
+      observaciones: obsPrestamo,
+      numDoc: docResuelto.numDoc,
+      numDocUsuario: docResuelto.numDocUsuario,
+      documentoInterno: docResuelto.generado,
+    });
+    prestamo = {
+      origen: origenLabel,
+      salida_pendiente: salida.pendiente,
+      ...(salida.pendiente ? { motivo: salida.motivo } : {}),
+    };
+    contabilidad = undefined;
+  } else {
+    const conta = await sincronizarContabilidadDesdeRecepcionCampo(supabase, {
+      recepcionCampoId: id,
+      proyectoId,
+      ubicacionId,
+      proveedorNombre: proveedorNombre || 'Proveedor',
+      numDoc: docResuelto.numDoc,
+      tipoRecepcion: tipoRecepcion,
+      lineas: lineasConta,
+      soporteStoragePath: body.soporte_storage_path?.trim() || null,
+    });
+
+    contabilidad = conta.ok
+      ? { ok: true, compra_id: conta.compraId, provisional: conta.provisional }
+      : {
+          ok: false,
+          error: conta.error,
+          sync_pendiente: true,
+          reintentar_path: `/api/almacen/recepcion/${id}/reintentar-contabilidad`,
+        };
+  }
 
   const procura = await actualizarProcuraDesdeRecepcionCampo(supabase, {
     recepcionId: id,
@@ -224,7 +314,10 @@ export async function POST(req: Request) {
     success: true,
     recepcion_id: id,
     estado: 'registrado',
+    num_doc: docResuelto.numDoc,
+    documento_interno: docResuelto.generado,
     lineas_registradas: lineas.length,
+    ...(prestamo ? { prestamo } : {}),
     ...(contabilidad ? { contabilidad } : {}),
     ...(procura.actualizado || procura.error
       ? {

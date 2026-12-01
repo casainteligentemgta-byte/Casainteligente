@@ -11,6 +11,7 @@ import {
   esFlujoIngresoManual,
   manejarCallbackIngresoManual,
   manejarFotoIngresoManual,
+  manejarTextoIngresoManual,
   MENSAJE_INGRESO_PASO_VENCIDO,
   MENSAJE_INGRESO_USAR_BOTONES,
 } from '@/lib/telegram/ingresoManualTelegram';
@@ -201,5 +202,59 @@ describe('ingreso Telegram: foto extra y categoría', () => {
     assert.equal(/Categoría del material/i.test(textos), false);
     assert.equal(metadata(db).paso, 'cantidad');
     assert.match(textos, /cantidad/i);
+  });
+});
+
+describe('ingreso Telegram: compra vs préstamo', () => {
+  let telegram: ReturnType<typeof capturarTelegram>;
+
+  beforeEach(() => {
+    telegram = capturarTelegram();
+  });
+  afterEach(() => telegram.restaurar());
+
+  it('tras el almacén de emergencia pregunta compra o préstamo', async () => {
+    const db = dbIngreso({
+      metadata: {
+        flujo: 'emergencia_ingreso',
+        paso: 'almacen',
+      },
+    });
+    const handled = await manejarCallbackIngresoManual(db as unknown as SupabaseClient, {
+      chatId: CHAT,
+      callbackId: 'cb-ubi',
+      data: `im:ub:${ALM}`,
+    });
+    assert.equal(handled, true);
+    assert.equal(metadata(db).paso, 'naturaleza');
+    const textos = telegram.enviados.map((e) => String(e.text ?? '')).join('\n');
+    assert.match(textos, /préstamo/i);
+    assert.match(textos, /compra/i);
+  });
+
+  it('préstamo pide origen y no proveedor; texto libre queda como origen externo', async () => {
+    const db = dbIngreso({
+      metadata: {
+        flujo: 'emergencia_ingreso',
+        paso: 'naturaleza',
+        ubicacion_id: ALM,
+        ubicacion_nombre: 'Almacén Rancho Flamboyant',
+      },
+    });
+    const sb = db as unknown as SupabaseClient;
+    const nat = await manejarCallbackIngresoManual(sb, {
+      chatId: CHAT,
+      callbackId: 'cb-nat',
+      data: 'im:nat:prestamo',
+    });
+    assert.equal(nat, true);
+    assert.equal(metadata(db).naturaleza, 'prestamo');
+    assert.equal(metadata(db).paso, 'origen_prestamo');
+
+    const txt = await manejarTextoIngresoManual(sb, CHAT, 'Juan Griego');
+    assert.equal(txt, true);
+    assert.equal(metadata(db).origen_prestamo_texto, 'Juan Griego');
+    assert.match(String(metadata(db).proveedor_nombre), /Juan Griego/);
+    assert.equal(metadata(db).paso, 'material');
   });
 });
