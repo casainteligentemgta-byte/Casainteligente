@@ -4,6 +4,7 @@ import {
   buscarMaterialesPorPrefijo,
   etiquetaMaterialCatalogo,
 } from '@/lib/almacen/buscarMaterialesCatalogo';
+import { MENSAJE_ERROR_BUSQUEDA_MATERIAL } from '@/lib/supabase/postgrestOrFilter';
 import { listarMaterialesObraRecepcion } from '@/lib/almacen/listarMaterialesObraRecepcion';
 import { resolverEntidadIdCatalogo } from '@/lib/almacen/catalogoEntidad';
 import { normalizarUnidadProcura } from '@/lib/procuras/unidadesProcura';
@@ -318,11 +319,10 @@ export async function buscarYMostrarMaterialesProcura(
     });
     return true;
   } catch (e) {
-    await sendTelegramMessage(
-      chatId,
-      `❌ Error al buscar: ${escHtml(e instanceof Error ? e.message : 'Error')}`,
-      { parse_mode: 'HTML' },
-    );
+    console.warn('[buscarYMostrarMaterialesProcura]', e);
+    await sendTelegramMessage(chatId, MENSAJE_ERROR_BUSQUEDA_MATERIAL, {
+      parse_mode: 'HTML',
+    });
     return true;
   }
 }
