@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { filtroOrIlike } from '@/lib/supabase/postgrestOrFilter';
 import { colorHexCategoria, subcategoriasDe } from '@/lib/productos/categoriasCatalogo';
 import { useCategoriasCatalogo } from '@/lib/productos/useCategoriasCatalogo';
 import { tinta, tintaTexto } from '@/lib/tema/tinta';
@@ -236,7 +237,8 @@ export default function ProductSearch({ onSelect, inBudgetQtyById }: ProductSear
             let queryBuilder = supabase.from(tabla).select(columnas);
             if (cat !== 'Todos') queryBuilder = queryBuilder.eq('categoria', cat);
             if (q.trim().length >= 2) {
-                queryBuilder = queryBuilder.or(`nombre.ilike.%${q}%,marca.ilike.%${q}%,modelo.ilike.%${q}%`);
+                const filtro = filtroOrIlike(['nombre', 'marca', 'modelo'], q);
+                if (filtro) queryBuilder = queryBuilder.or(filtro);
             }
             return queryBuilder.order('nombre').limit(100);
         };

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { filtroOrIlike } from '@/lib/supabase/postgrestOrFilter';
 
 /** Escapa caracteres especiales de ILIKE. */
 export function escapeIlike(term: string): string {
@@ -71,14 +72,10 @@ export function orFiltroBusquedaCompras(term: string, compraIdsArticulo: string[
   const t = term.trim();
   if (!t) return null;
 
-  const pattern = patronIlike(t);
   const parts: string[] = [];
 
-  if (pattern) {
-    parts.push(`supplier_name.ilike.${pattern}`);
-    parts.push(`supplier_rif.ilike.${pattern}`);
-    parts.push(`invoice_number.ilike.${pattern}`);
-  }
+  const filtroIlike = filtroOrIlike(['supplier_name', 'supplier_rif', 'invoice_number'], t);
+  if (filtroIlike) parts.push(filtroIlike);
 
   const monto = parseMontoBusqueda(t);
   if (monto !== null) {
