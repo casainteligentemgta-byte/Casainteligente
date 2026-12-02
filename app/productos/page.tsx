@@ -7,6 +7,7 @@ import { Package } from 'lucide-react';
 import ModuloPageTitle from '@/components/ui/ModuloPageTitle';
 import BotonTema from '@/components/tema/BotonTema';
 import { createClient } from '@/lib/supabase/client';
+import { filtroOrIlike } from '@/lib/supabase/postgrestOrFilter';
 import { coloresCategoria, etiquetaCategoria, subcategoriasDe } from '@/lib/productos/categoriasCatalogo';
 import { useCategoriasCatalogo } from '@/lib/productos/useCategoriasCatalogo';
 import { tinta, tintaTexto, tonoTexto } from '@/lib/tema/tinta';
@@ -529,7 +530,8 @@ export default function ProductosPage() {
                 .range(from, from + PAGE_SIZE - 1);
 
             if (q.length >= 2) {
-                query = query.or(`nombre.ilike.%${q}%,marca.ilike.%${q}%,modelo.ilike.%${q}%`);
+                const filtro = filtroOrIlike(['nombre', 'marca', 'modelo'], q);
+                if (filtro) query = query.or(filtro);
             }
             if (categoria !== 'Todas') {
                 query = query.eq('categoria', categoria);

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requirePermisoWeb } from '@/lib/auth/requirePermisoRoute';
-import { orFiltroBusquedaCompras, patronIlike } from '@/lib/contabilidad/comprasQueryFiltros';
+import { orFiltroBusquedaCompras } from '@/lib/contabilidad/comprasQueryFiltros';
+import { filtroOrIlike } from '@/lib/supabase/postgrestOrFilter';
 import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
 
 export const dynamic = 'force-dynamic';
@@ -55,8 +56,8 @@ export async function GET(req: Request) {
     const or = orFiltroBusquedaCompras(q, []);
     if (or) query = query.or(or);
   } else if (q.length === 1) {
-    const pattern = patronIlike(q);
-    if (pattern) query = query.or(`invoice_number.ilike.${pattern},supplier_name.ilike.${pattern}`);
+    const filtro = filtroOrIlike(['invoice_number', 'supplier_name'], q);
+    if (filtro) query = query.or(filtro);
   }
 
   const { data, error } = await query;
