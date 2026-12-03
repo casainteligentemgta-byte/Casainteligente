@@ -9,6 +9,7 @@ import {
   resolverMaterialParaLineaCompra,
 } from '@/lib/almacen/resolverMaterialParaCompra';
 import { resolverEntidadIdCatalogo } from '@/lib/almacen/catalogoEntidad';
+import { normalizarTextoMaterial } from '@/lib/almacen/normalizarTextoMaterial';
 import type { LineaCompraContabilidadInput } from '@/lib/contabilidad/registerCompraDesdeRecepcion';
 
 /** Normaliza códigos SAP / item_code para comparación (OCR suele omitir prefijos o espacios). */
@@ -401,6 +402,13 @@ export async function asegurarMaterialesLineasCompra(
   const sinMatch: string[] = [];
   let creados = 0;
   const out: LineaCompraContabilidadInput[] = [];
+  /**
+   * Material creado en esta misma llamada, por SKU o descripción. Una factura puede traer
+   * el mismo producto en dos líneas (ELECTRIMAX 00008195: 7 + 1 conmutadores). Sin esto,
+   * la 2.ª línea intentaba crear otra vez el material, chocaba con sap_code único y quedaba
+   * sin material → fuera de purchase_details, cuarentena y stock en tránsito.
+   */
+  const materialPorClave = new Map<string, string>();
 
   for (const l of enriquecidas) {
     if (l.material_id?.trim()) {
@@ -411,6 +419,12 @@ export async function asegurarMaterialesLineasCompra(
     if (desc.length < 2) {
       sinMatch.push('Línea sin descripción');
       out.push(l);
+      continue;
+    }
+    const clave = claveMaterialLineaCompra(l);
+    const yaResuelto = materialPorClave.get(clave);
+    if (yaResuelto) {
+      out.push({ ...l, material_id: yaResuelto });
       continue;
     }
     try {
@@ -424,8 +438,16 @@ export async function asegurarMaterialesLineasCompra(
         depositId,
       });
       creados += 1;
+      materialPorClave.set(clave, materialId);
       out.push({ ...l, material_id: materialId });
     } catch {
+      // sap_code es único en global_inventory: si ya existe (carrera u otra entidad), usarlo.
+      const existente = await buscarMaterialIdPorSapExacto(supabase, l.item_code);
+      if (existente) {
+        materialPorClave.set(clave, existente);
+        out.push({ ...l, material_id: existente });
+        continue;
+      }
       sinMatch.push(l.item_code?.trim() || desc);
       out.push(l);
     }
@@ -439,6 +461,29 @@ export async function asegurarMaterialesLineasCompra(
   }
 
   return { lineas: out, sinMatch, creados };
+}
+
+/** Clave para reconocer el mismo producto repetido en varias líneas de una factura. */
+export function claveMaterialLineaCompra(l: Pick<LineaCompraContabilidadInput, 'item_code' | 'descripcion'>): string {
+  const sku = normSkuCodigo(String(l.item_code ?? ''));
+  if (sku) return `sku:${sku}`;
+  return `desc:${normalizarTextoMaterial(String(l.descripcion ?? ''))}`;
+}
+
+async function buscarMaterialIdPorSapExacto(
+  supabase: SupabaseClient,
+  itemCode: string | null | undefined,
+): Promise<string | null> {
+  const sap = String(itemCode ?? '').trim();
+  if (!sap) return null;
+  const { data, error } = await supabase
+    .from('global_inventory')
+    .select('id')
+    .eq('sap_code', sap)
+    .limit(1)
+    .maybeSingle();
+  if (error || !data) return null;
+  return String((data as { id: string }).id);
 }
 
 export function mensajeLineasSinMaterialSku(sinMatch: string[]): string {

@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server';
-import { buscarRecepcionesCampoPendientes } from '@/lib/almacen/buscarRecepcionesCampoPendientes';
-import { resolverProveedorIdPorRifNombre } from '@/lib/almacen/resolverProveedorIdCompra';
+import { buscarFrmPendientesParaFactura } from '@/lib/almacen/frmPendientesFactura';
 import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
 
 import { requireAlgunPermisoWeb } from '@/lib/auth/requirePermisoRoute';
@@ -19,7 +18,7 @@ export async function GET(req: Request) {
     { proyectoId: proyectoId || null },
   );
   if (!acceso.ok) return acceso.response;
-  let proveedorId = url.searchParams.get('proveedor_id')?.trim() ?? '';
+  const proveedorId = url.searchParams.get('proveedor_id')?.trim() ?? '';
   const proveedorNombre = url.searchParams.get('proveedor_nombre')?.trim() ?? '';
   const proveedorRif = url.searchParams.get('proveedor_rif')?.trim() ?? '';
 
@@ -30,23 +29,12 @@ export async function GET(req: Request) {
   const admin = supabaseAdminForRoute();
   if (!admin.ok) return admin.response;
 
-  if (!proveedorId) {
-    proveedorId =
-      (await resolverProveedorIdPorRifNombre(admin.client, {
-        rif: proveedorRif,
-        nombre: proveedorNombre,
-      })) ?? '';
-  }
-
-  if (!proveedorId && !proveedorNombre) {
-    return NextResponse.json({ recepciones: [] });
-  }
-
   try {
-    const recepciones = await buscarRecepcionesCampoPendientes(admin.client, {
+    const recepciones = await buscarFrmPendientesParaFactura(admin.client, {
       proyectoId,
-      proveedorId: proveedorId || null,
-      proveedorNombre: proveedorId ? null : proveedorNombre,
+      proveedorId,
+      proveedorRif,
+      proveedorNombre,
     });
     return NextResponse.json({ recepciones });
   } catch (e) {
