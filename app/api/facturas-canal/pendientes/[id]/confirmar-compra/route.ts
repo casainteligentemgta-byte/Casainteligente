@@ -6,6 +6,11 @@ import { buscarPropietarioObra, textoAvisoPropietario } from '@/lib/telegram/pro
 import { encolarIngresoAlmacenFallback } from '@/lib/contabilidad/encolarIngresoAlmacenFallback';
 import { ingresoAlmacenDesdePendienteCanal } from '@/lib/contabilidad/ingresoAlmacenDesdePendienteCanal';
 import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
+import {
+  buscarFrmPendientesParaFactura,
+  filtrarFrmNoDescartadas,
+  mensajeFrmPendientes,
+} from '@/lib/almacen/frmPendientesFactura';
 
 import { requireAlgunPermisoWeb } from '@/lib/auth/requirePermisoRoute';
 export const dynamic = 'force-dynamic';
@@ -65,6 +70,18 @@ export async function POST(req: Request, ctx: RouteCtx) {
 
     const admin = supabaseAdminForRoute();
     if (!admin.ok) return admin.response;
+
+    // Misma regla que la alerta naranja de la pantalla: si hay nota/emergencia del proveedor
+    // sin conciliar en la obra (y no se marcó «No corresponde»), no se carga la compra.
+    if (!gastoEntidad && proyectoId) {
+      const bloqueo = await bloqueoPorFrmPendiente(admin.client, id, proyectoId, body.extracted);
+      if (bloqueo) {
+        return NextResponse.json(
+          { codigo: 'frm_pendiente', error: bloqueo.mensaje, recepciones: bloqueo.ids },
+          { status: 409 },
+        );
+      }
+    }
 
     if (!gastoEntidad && proyectoId && body.confirmar_propietario !== true) {
       const { data: penRaw } = await admin.client
@@ -146,6 +163,47 @@ export async function POST(req: Request, ctx: RouteCtx) {
       avisarErrorCargaFacturaCanalAsyncSafe(pendingId, err);
     }
     return NextResponse.json({ error: message }, { status: 400 });
+  }
+}
+
+async function bloqueoPorFrmPendiente(
+  supabase: Parameters<typeof buscarFrmPendientesParaFactura>[0],
+  pendingId: string,
+  proyectoId: string,
+  extractedBody: ExtractedCanalHeader | undefined,
+): Promise<{ mensaje: string; ids: string[] } | null> {
+  const { data: penRaw } = await supabase
+    .from('ci_facturas_canal_pendientes')
+    .select('estado,purchase_invoice_id,extracted')
+    .eq('id', pendingId)
+    .maybeSingle();
+  const pen = penRaw as {
+    estado?: string | null;
+    purchase_invoice_id?: string | null;
+    extracted?: ExtractedCanalHeader | null;
+  } | null;
+  // Ya registrada (reintento / ingreso pendiente): no se vuelve a bloquear.
+  if (pen?.estado === 'confirmado' || pen?.purchase_invoice_id) return null;
+
+  const extracted = (extractedBody ?? pen?.extracted ?? {}) as ExtractedCanalHeader;
+  const descartadasGuardadas = pen?.extracted?.frm_descartadas ?? [];
+  const extractedConDescartes: ExtractedCanalHeader = {
+    ...extracted,
+    frm_descartadas: [...(extracted.frm_descartadas ?? []), ...descartadasGuardadas],
+  };
+  try {
+    const pendientes = await buscarFrmPendientesParaFactura(supabase, {
+      proyectoId,
+      proveedorRif: extracted.supplier_rif ?? '',
+      proveedorNombre: extracted.supplier_name ?? '',
+    });
+    const vigentes = filtrarFrmNoDescartadas(pendientes, extractedConDescartes);
+    if (!vigentes.length) return null;
+    return { mensaje: mensajeFrmPendientes(vigentes), ids: vigentes.map((r) => r.id) };
+  } catch (e) {
+    // Igual que la pantalla: si la búsqueda falla, no bloquea.
+    console.warn('[confirmar-compra] frm pendientes:', e instanceof Error ? e.message : e);
+    return null;
   }
 }
 

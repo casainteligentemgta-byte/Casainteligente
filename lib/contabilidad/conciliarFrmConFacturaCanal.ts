@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ExtractedCanalHeader } from '@/lib/contabilidad/extractedCanal';
 import { obtenerTasaBcvVesPorUsd } from '@/lib/finanzas/bcvTasaPorFecha';
+import { enriquecerLineasConMaterial } from '@/lib/almacen/resolverMaterialIdPorSku';
 
 export type ResultadoConciliacionFrm = {
   compraId: string;
@@ -8,6 +9,10 @@ export type ResultadoConciliacionFrm = {
   recepcionCampoId: string;
   yaExistia: boolean;
   actualizoProvisional?: boolean;
+  /** Líneas de la factura que no se pudieron vincular a un material del catálogo. */
+  lineasSinMaterial: string[];
+  /** Avisos legibles para el usuario (la conciliación igual se completó). */
+  advertencias: string[];
 };
 
 type RpcConciliacionFrm = {
@@ -19,7 +24,55 @@ type RpcConciliacionFrm = {
   recepcion_campo_id?: string;
   ya_existia?: boolean;
   actualizo_provisional?: boolean;
+  lineas_sin_material?: string[];
+  advertencias?: string[];
 };
+
+type ItemExtracted = NonNullable<ExtractedCanalHeader['items']>[number];
+
+/**
+ * Sugiere material_id por línea con el mismo resolver de «Cargar compra» (SKU, nombre exacto,
+ * coincidencia aproximada), sin crear materiales. La RPC valida cada sugerencia (debe existir y
+ * ser de la entidad) y, si no hay, prueba alias y las líneas de la propia nota.
+ * Falla suave: si algo sale mal, se concilia sin sugerencias.
+ */
+export async function sugerirMaterialesLineasConciliacion(
+  supabase: SupabaseClient,
+  extracted: ExtractedCanalHeader,
+  opts: { proyectoId?: string | null; entidadId?: string | null },
+): Promise<ExtractedCanalHeader> {
+  const items = extracted.items ?? [];
+  const idx: number[] = [];
+  const lineas = items
+    .map((it, i) => ({ it, i }))
+    .filter(({ it }) => String(it.description ?? '').trim() && !String(it.material_id ?? '').trim())
+    .map(({ it, i }) => {
+      idx.push(i);
+      return {
+        descripcion: String(it.description ?? '').trim(),
+        item_code: String(it.item_code ?? '').trim() || null,
+        unidad: String(it.unit ?? 'UND').trim() || 'UND',
+        cantidad: Number(it.quantity) > 0 ? Number(it.quantity) : 1,
+        precio_unitario: Number(it.unit_price) >= 0 ? Number(it.unit_price) : 0,
+      };
+    });
+  if (!lineas.length) return extracted;
+  try {
+    const { lineas: enr } = await enriquecerLineasConMaterial(supabase, lineas, {
+      proyectoId: opts.proyectoId ?? undefined,
+      entidadId: opts.entidadId ?? null,
+    });
+    const nuevos: ItemExtracted[] = items.map((it) => ({ ...it }));
+    enr.forEach((l, k) => {
+      const mat = l.material_id?.trim();
+      if (mat) nuevos[idx[k]] = { ...nuevos[idx[k]], material_id: mat };
+    });
+    return { ...extracted, items: nuevos };
+  } catch (e) {
+    console.warn('[conciliarFrm] sugerencias de material:', e instanceof Error ? e.message : e);
+    return extracted;
+  }
+}
 
 /**
  * Amarra factura fiscal (canal) a un ingreso FRM ya en stock vía RPC atómica.
@@ -46,10 +99,33 @@ export async function conciliarFrmConFacturaCanal(
   const fecha = new Date().toISOString().slice(0, 10);
   const bcv = await obtenerTasaBcvVesPorUsd(fecha, { supabase });
 
+  let extractedOverride = params.extractedOverride ?? null;
+  {
+    const [{ data: pen }, { data: rec }] = await Promise.all([
+      extractedOverride
+        ? Promise.resolve({ data: null })
+        : supabase
+            .from('ci_facturas_canal_pendientes')
+            .select('extracted,entidad_id')
+            .eq('id', pendingId)
+            .maybeSingle(),
+      supabase.from('ci_recepciones_campo').select('proyecto_id').eq('id', recepcionId).maybeSingle(),
+    ]);
+    const base =
+      extractedOverride ??
+      ((pen as { extracted?: ExtractedCanalHeader | null } | null)?.extracted ?? null);
+    if (base) {
+      extractedOverride = await sugerirMaterialesLineasConciliacion(supabase, base, {
+        proyectoId: (rec as { proyecto_id?: string | null } | null)?.proyecto_id ?? null,
+        entidadId: (pen as { entidad_id?: string | null } | null)?.entidad_id ?? null,
+      });
+    }
+  }
+
   const { data, error } = await supabase.rpc('ci_conciliar_frm_con_factura_canal', {
     p_recepcion_campo_id: recepcionId,
     p_factura_canal_id: pendingId,
-    p_extracted_override: params.extractedOverride ?? null,
+    p_extracted_override: extractedOverride,
     p_nro_factura_fiscal: params.nroFacturaFiscal?.trim() || null,
     p_monto_usd: params.montoUsd ?? null,
     p_monto_ves: params.montoVes ?? null,
@@ -78,5 +154,7 @@ export async function conciliarFrmConFacturaCanal(
     recepcionCampoId: String(row.recepcion_campo_id ?? recepcionId),
     yaExistia: Boolean(row.ya_existia),
     actualizoProvisional: Boolean(row.actualizo_provisional),
+    lineasSinMaterial: Array.isArray(row.lineas_sin_material) ? row.lineas_sin_material.map(String) : [],
+    advertencias: Array.isArray(row.advertencias) ? row.advertencias.map(String) : [],
   };
 }

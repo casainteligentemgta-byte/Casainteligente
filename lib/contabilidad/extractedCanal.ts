@@ -156,6 +156,11 @@ export type ExtractedCanalHeader = {
   ocr_original?: ExtractedCanalHeader;
   /** Destino habitual (obra/almacén/entidad) sugerido; no se confirma solo. */
   sugerencias_destino?: SugerenciasDestinoProveedor;
+  /**
+   * Recepciones de campo (nota/emergencia) que el usuario marcó «No corresponde» para esta
+   * factura: dejan de bloquear «Cargar compra».
+   */
+  frm_descartadas?: string[];
 };
 
 export type LineaFacturaCanalForm = {

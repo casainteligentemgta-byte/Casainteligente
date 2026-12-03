@@ -88,6 +88,8 @@ export async function POST(req: Request) {
       compraId: result.compraId,
       purchaseInvoiceId: result.purchaseInvoiceId,
       recepcionCampoId: result.recepcionCampoId,
+      lineasSinMaterial: result.lineasSinMaterial,
+      advertencias: result.advertencias,
     });
   } catch (e) {
     const message = e instanceof Error ? e.message : 'Error en conciliación';

@@ -39,6 +39,7 @@ import {
 import { createClient } from '@/lib/supabase/client';
 import { useSyncSubmitLock } from '@/hooks/useSyncSubmitLock';
 import { TarjetaSugerenciaConciliacionField } from '@/components/contabilidad/TarjetaSugerenciaConciliacionField';
+import { conFrmDescartada, frmDescartadasDeExtracted } from '@/lib/almacen/frmDescartadas';
 import AlertasAnomaliasFactura, {
   BadgeSugerido,
 } from '@/components/contabilidad/AlertasAnomaliasFactura';
@@ -805,6 +806,11 @@ export default function ConfirmarCompraTelegramClient({ pendingId }: Props) {
                   });
                 }}
                 onFrmPendienteChange={setFrmPendienteBloquea}
+                descartadas={frmDescartadasDeExtracted(extracted)}
+                onDescartar={async (recepcionId, descartar) => {
+                  if (!extracted) return;
+                  await guardarExtracted(conFrmDescartada(extracted, recepcionId, descartar));
+                }}
               />
             ) : null}
 
