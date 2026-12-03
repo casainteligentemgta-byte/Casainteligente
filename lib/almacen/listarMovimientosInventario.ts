@@ -193,7 +193,7 @@ async function cargarIngresosRecepcionCampo(
       proyecto_id,
       ubicacion_id,
       proyecto:ci_proyectos ( id, nombre ),
-      ubicacion:inv_ubicaciones ( id, nombre ),
+      ubicacion:inv_ubicaciones!ci_recepciones_campo_ubicacion_id_fkey ( id, nombre ),
       lineas:ci_recepciones_campo_lineas (
         id,
         cantidad,
