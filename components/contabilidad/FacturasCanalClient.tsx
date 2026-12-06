@@ -10,7 +10,6 @@ import {
   Trash2,
   ExternalLink,
   RefreshCw,
-  Filter,
   Pencil,
   Copy,
 } from 'lucide-react';
@@ -37,6 +36,8 @@ import {
   type FiltrosFacturaCanal,
 } from '@/lib/contabilidad/filtrosFacturaCanal';
 import { esNotaEntregaExtracted } from '@/lib/telegram/notaEntregaRegistro';
+import FiltrosCanalChips from '@/components/contabilidad/FiltrosCanalChips';
+import type { CampoFiltroCanal } from '@/lib/contabilidad/chipsFiltrosFacturaCanal';
 import AlertasAnomaliasFactura, {
   BadgeAlertaFactura,
 } from '@/components/contabilidad/AlertasAnomaliasFactura';
@@ -77,9 +78,6 @@ async function copiarAlPortapapeles(text: string): Promise<boolean> {
     }
   }
 }
-
-const inputClass =
-  'w-full rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-xs text-white placeholder:text-zinc-600 outline-none focus:border-sky-500/50';
 
 export default function FacturasCanalClient() {
   const router = useRouter();
@@ -211,6 +209,23 @@ export default function FacturasCanalClient() {
       router.replace(`/contabilidad/compras/telegram/${highlightId}`);
     }
   }, [highlightId, loading, pendientes, router]);
+
+  const cambiarFiltro = (campo: CampoFiltroCanal, valor: string) => {
+    const setters: Record<CampoFiltroCanal, (v: string) => void> = {
+      fechaDesde: setFechaDesde,
+      fechaHasta: setFechaHasta,
+      proveedor: setProveedor,
+      rif: setRif,
+      articulo: setArticulo,
+      cantidadMin: setCantidadMin,
+      cantidadMax: setCantidadMax,
+      montoMinBs: setMontoMinBs,
+      montoMaxBs: setMontoMaxBs,
+      montoMinUsd: setMontoMinUsd,
+      montoMaxUsd: setMontoMaxUsd,
+    };
+    setters[campo](valor);
+  };
 
   const limpiarFiltros = () => {
     setFechaDesde('');
@@ -352,142 +367,14 @@ export default function FacturasCanalClient() {
         </button>
       </div>
 
-      <div className="rounded-xl border border-white/10 bg-zinc-900/70 p-4 mb-6">
-        <div className="flex items-center gap-2 mb-4">
-          <Filter className="h-4 w-4 text-violet-400" />
-          <p className="text-xs font-bold uppercase text-zinc-400">Filtros</p>
-          {hayFiltrosActivos ? (
-            <button
-              type="button"
-              onClick={limpiarFiltros}
-              className="ml-auto text-[11px] text-zinc-500 hover:text-white"
-            >
-              Limpiar filtros
-            </button>
-          ) : null}
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mb-3">
-          <div>
-            <label className="text-[10px] font-bold text-zinc-500">FECHA DESDE</label>
-            <input
-              type="date"
-              value={fechaDesde}
-              onChange={(e) => setFechaDesde(e.target.value)}
-              className={`${inputClass} mt-1`}
-            />
-          </div>
-          <div>
-            <label className="text-[10px] font-bold text-zinc-500">FECHA HASTA</label>
-            <input
-              type="date"
-              value={fechaHasta}
-              onChange={(e) => setFechaHasta(e.target.value)}
-              className={`${inputClass} mt-1`}
-            />
-          </div>
-          <div>
-            <label className="text-[10px] font-bold text-zinc-500">PROVEEDOR</label>
-            <input
-              type="search"
-              value={proveedor}
-              onChange={(e) => setProveedor(e.target.value)}
-              placeholder="Nombre"
-              className={`${inputClass} mt-1`}
-            />
-          </div>
-          <div>
-            <label className="text-[10px] font-bold text-zinc-500">RIF</label>
-            <input
-              type="search"
-              value={rif}
-              onChange={(e) => setRif(e.target.value)}
-              placeholder="J-…"
-              className={`${inputClass} mt-1`}
-            />
-          </div>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mb-3">
-          <div>
-            <label className="text-[10px] font-bold text-zinc-500">MONTO MÍN. (Bs)</label>
-            <input
-              type="text"
-              inputMode="decimal"
-              value={montoMinBs}
-              onChange={(e) => setMontoMinBs(e.target.value)}
-              className={`${inputClass} mt-1`}
-            />
-          </div>
-          <div>
-            <label className="text-[10px] font-bold text-zinc-500">MONTO MÁX. (Bs)</label>
-            <input
-              type="text"
-              inputMode="decimal"
-              value={montoMaxBs}
-              onChange={(e) => setMontoMaxBs(e.target.value)}
-              className={`${inputClass} mt-1`}
-            />
-          </div>
-          <div>
-            <label className="text-[10px] font-bold text-zinc-500">MONTO MÍN. (USD)</label>
-            <input
-              type="text"
-              inputMode="decimal"
-              value={montoMinUsd}
-              onChange={(e) => setMontoMinUsd(e.target.value)}
-              className={`${inputClass} mt-1`}
-            />
-          </div>
-          <div>
-            <label className="text-[10px] font-bold text-zinc-500">MONTO MÁX. (USD)</label>
-            <input
-              type="text"
-              inputMode="decimal"
-              value={montoMaxUsd}
-              onChange={(e) => setMontoMaxUsd(e.target.value)}
-              className={`${inputClass} mt-1`}
-            />
-          </div>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-3">
-          <div className="sm:col-span-1">
-            <label className="text-[10px] font-bold text-zinc-500">ARTÍCULO</label>
-            <input
-              type="search"
-              value={articulo}
-              onChange={(e) => setArticulo(e.target.value)}
-              placeholder="Descripción o código"
-              className={`${inputClass} mt-1`}
-            />
-          </div>
-          <div>
-            <label className="text-[10px] font-bold text-zinc-500">CANT. MÍN.</label>
-            <input
-              type="text"
-              inputMode="decimal"
-              value={cantidadMin}
-              onChange={(e) => setCantidadMin(e.target.value)}
-              className={`${inputClass} mt-1`}
-            />
-          </div>
-          <div>
-            <label className="text-[10px] font-bold text-zinc-500">CANT. MÁX.</label>
-            <input
-              type="text"
-              inputMode="decimal"
-              value={cantidadMax}
-              onChange={(e) => setCantidadMax(e.target.value)}
-              className={`${inputClass} mt-1`}
-            />
-          </div>
-        </div>
-
-        <p className="mt-3 text-[11px] text-violet-300/90">
-          {filasFiltradas.length} línea(s) · {pendientesFiltrados.length} factura(s) con estos filtros
-        </p>
-      </div>
+      <FiltrosCanalChips
+        filtros={filtros}
+        onCambiar={cambiarFiltro}
+        hayFiltrosActivos={hayFiltrosActivos}
+        onLimpiar={limpiarFiltros}
+        totalLineas={filasFiltradas.length}
+        totalFacturas={pendientesFiltrados.length}
+      />
 
       <div className="flex gap-2 mb-4">
         <button
