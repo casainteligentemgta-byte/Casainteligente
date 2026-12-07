@@ -2,6 +2,11 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ExtractedCanalHeader } from '@/lib/contabilidad/extractedCanal';
 import { obtenerTasaBcvVesPorUsd } from '@/lib/finanzas/bcvTasaPorFecha';
 import { enriquecerLineasConMaterial } from '@/lib/almacen/resolverMaterialIdPorSku';
+import { esNotaEntregaCanal } from '@/lib/compras/notaEntregaCanal';
+import {
+  esNumeroFacturaVacio,
+  generarNumeroPropioSinNumero,
+} from '@/lib/contabilidad/numeroFacturaSinNumero';
 
 export type ResultadoConciliacionFrm = {
   compraId: string;
@@ -120,6 +125,25 @@ export async function conciliarFrmConFacturaCanal(
         entidadId: (pen as { entidad_id?: string | null } | null)?.entidad_id ?? null,
       });
     }
+  }
+
+  // Documento sin número (nota, «S/N»): la RPC guardaría «S/N» en compras_facturas y chocaría
+  // con otra «S/N» del proveedor. Se manda el número propio (NE-<fecha>-<id de la cola>).
+  if (
+    extractedOverride &&
+    !params.nroFacturaFiscal?.trim() &&
+    esNumeroFacturaVacio(extractedOverride.invoice_number)
+  ) {
+    extractedOverride = {
+      ...extractedOverride,
+      invoice_number: generarNumeroPropioSinNumero({
+        fecha: extractedOverride.date ?? null,
+        semilla: pendingId,
+        tipo: esNotaEntregaCanal(extractedOverride as Record<string, unknown>)
+          ? 'nota_entrega'
+          : 'documento',
+      }),
+    };
   }
 
   const { data, error } = await supabase.rpc('ci_conciliar_frm_con_factura_canal', {

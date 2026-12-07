@@ -335,6 +335,7 @@ export default function EditarFacturaCanalModal({
               <input
                 className={`${inputClass} mt-1`}
                 value={form.invoice_number}
+                placeholder="Sin número: al confirmar se asigna NE-AAAAMMDD-…"
                 onChange={(e) => setForm((f) => ({ ...f, invoice_number: e.target.value }))}
               />
             </div>

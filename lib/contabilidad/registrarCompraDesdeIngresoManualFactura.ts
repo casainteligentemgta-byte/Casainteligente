@@ -17,6 +17,7 @@ import {
 import type { LineaCompraContabilidadInput } from '@/lib/contabilidad/registerCompraDesdeRecepcion';
 import { registerCompraDesdeRecepcion } from '@/lib/contabilidad/registerCompraDesdeRecepcion';
 import { resolverEntidadIdDesdeProyecto } from '@/lib/contabilidad/resolverEntidadProyecto';
+import { resolverNumeroFacturaCompra } from '@/lib/contabilidad/numeroFacturaSinNumero';
 import { sincronizarContabilidadTrasInventarioCompra } from '@/lib/contabilidad/sincronizarLogisticaCompraContable';
 import { updateContabilidadCompraRow } from '@/lib/contabilidad/updateContabilidadCompraRow';
 import { vincularProcuraCompraContabilidad } from '@/lib/procuras/vincularProcuraCompra';
@@ -253,7 +254,11 @@ async function asegurarComprasFacturaSinStockExtra(
   const { data: factura, error: fErr } = await supabase
     .from('compras_facturas')
     .insert({
-      numero_factura: params.numeroFactura.trim().slice(0, 80) || 'S/N',
+      numero_factura: resolverNumeroFacturaCompra(params.numeroFactura, {
+        fecha: params.fecha,
+        semilla: params.purchaseInvoiceId,
+        tipo: 'documento',
+      }).numero,
       proveedor_rif: 'S/R',
       proveedor_nombre: params.proveedorNombre.trim().slice(0, 200) || 'Proveedor',
       fecha_emision: params.fecha.slice(0, 10),
