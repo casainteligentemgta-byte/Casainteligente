@@ -105,6 +105,36 @@ export async function actualizarPendienteCanal(
   return data.pendiente;
 }
 
+export type AvisoRechazoResultado = {
+  estado: 'enviado' | 'fallo' | 'omitido' | 'ya_avisado';
+  motivo?: string;
+};
+
+/** «Rechazar» desde la lista del canal, con aviso opcional al comprador por Telegram. */
+export async function rechazarPendienteCanal(
+  rawId: string,
+  opts?: { avisarComprador?: boolean; motivo?: string | null },
+): Promise<{ pendiente: PendienteCanal; avisoRechazo?: AvisoRechazoResultado }> {
+  const id = resolveIdPendienteCanal(rawId);
+  const res = await fetch(`/api/facturas-canal/pendientes/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      estado: 'rechazado',
+      avisar_comprador: opts?.avisarComprador === true,
+      motivo_rechazo: opts?.motivo?.trim() || null,
+    }),
+  });
+  const data = (await res.json()) as {
+    pendiente?: PendienteCanal;
+    error?: string;
+    aviso_rechazo?: AvisoRechazoResultado;
+  };
+  if (!res.ok) throw new Error(data.error || 'No se pudo rechazar');
+  if (!data.pendiente) throw new Error('Respuesta incompleta del servidor');
+  return { pendiente: data.pendiente, avisoRechazo: data.aviso_rechazo };
+}
+
 export async function marcarPendienteCanalRevisado(rawId: string): Promise<PendienteCanal> {
   return actualizarPendienteCanal(rawId, { marcar_revisado: true });
 }
