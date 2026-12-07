@@ -74,6 +74,14 @@ export type TelegramMessageExtra = {
   contextoLogEspejo?: string;
   /** No duplicar en espejo global (réplica dedicada en el caller). */
   skipLogEspejo?: boolean;
+  /**
+   * Responder a un mensaje concreto del mismo chat (p. ej. la foto de la factura).
+   * Con allow_sending_without_reply el mensaje sale igual si esa foto ya no existe.
+   */
+  reply_parameters?: {
+    message_id: number;
+    allow_sending_without_reply?: boolean;
+  };
 };
 
 export async function sendTelegramMessage(

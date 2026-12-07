@@ -24,6 +24,7 @@ import {
 } from '@/lib/contabilidad/extractedCanal';
 import {
   actualizarPendienteCanal,
+  rechazarPendienteCanal,
   eliminarPendienteCanal,
   listarPendientesCanal,
   type PendienteCanal,
@@ -37,6 +38,9 @@ import {
 } from '@/lib/contabilidad/filtrosFacturaCanal';
 import { esNotaEntregaExtracted } from '@/lib/telegram/notaEntregaRegistro';
 import FiltrosCanalChips from '@/components/contabilidad/FiltrosCanalChips';
+import RechazarFacturaCanalDialog, {
+  type RechazarFacturaCanalOpciones,
+} from '@/components/contabilidad/RechazarFacturaCanalDialog';
 import type { CampoFiltroCanal } from '@/lib/contabilidad/chipsFiltrosFacturaCanal';
 import AlertasAnomaliasFactura, {
   BadgeAlertaFactura,
@@ -101,6 +105,8 @@ export default function FacturasCanalClient() {
   const [editando, setEditando] = useState<Pendiente | null>(null);
   const [estadoCanal, setEstadoCanal] = useState<EstadoCanalTelegram | null>(null);
   const [linkCopiadoId, setLinkCopiadoId] = useState<string | null>(null);
+  const [rechazandoId, setRechazandoId] = useState<string | null>(null);
+  const [rechazandoEnviando, setRechazandoEnviando] = useState(false);
 
   const filtros: FiltrosFacturaCanal = useMemo(
     () => ({
@@ -283,14 +289,31 @@ export default function FacturasCanalClient() {
     }
   };
 
-  const rechazar = async (facturaId: string) => {
-    if (!window.confirm('¿Rechazar esta factura? No se registrará en compras.')) return;
+  const rechazar = async (facturaId: string, opts: RechazarFacturaCanalOpciones) => {
+    setRechazandoEnviando(true);
     try {
-      await actualizarPendienteCanal(facturaId, { estado: 'rechazado' });
+      const { avisoRechazo } = await rechazarPendienteCanal(facturaId, {
+        avisarComprador: opts.avisarComprador,
+        motivo: opts.motivo,
+      });
       setPendientes((prev) => prev.filter((x) => x.id !== facturaId));
-      toast.success('Rechazada');
+      setRechazandoId(null);
+      if (!opts.avisarComprador || !avisoRechazo) {
+        toast.success('Rechazada');
+      } else if (avisoRechazo.estado === 'enviado') {
+        toast.success('Rechazada. Se avisó al comprador por Telegram.');
+      } else if (avisoRechazo.estado === 'ya_avisado') {
+        toast.success('Rechazada. Al comprador ya se le había avisado.');
+      } else {
+        toast.warning(
+          `Rechazada, pero no se pudo avisar al comprador${avisoRechazo.motivo ? `: ${avisoRechazo.motivo}` : ''}.`,
+          { duration: 6000 },
+        );
+      }
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'No se pudo rechazar');
+    } finally {
+      setRechazandoEnviando(false);
     }
   };
 
@@ -590,7 +613,7 @@ export default function FacturasCanalClient() {
                   ) : null}
                   <button
                     type="button"
-                    onClick={() => void rechazar(p.id)}
+                    onClick={() => setRechazandoId(p.id)}
                     className="rounded-lg border border-white/10 text-xs px-3 py-2 text-zinc-400"
                   >
                     Rechazar
@@ -608,6 +631,23 @@ export default function FacturasCanalClient() {
           ))}
         </ul>
       )}
+
+      <RechazarFacturaCanalDialog
+        open={rechazandoId != null}
+        facturaLabel={(() => {
+          const p = pendientes.find((x) => x.id === rechazandoId);
+          const num = p?.extracted?.invoice_number;
+          return num ? `Factura #${num}` : null;
+        })()}
+        compradorLabel={pendientes.find((x) => x.id === rechazandoId)?.chat_label ?? null}
+        enviando={rechazandoEnviando}
+        onCancel={() => {
+          if (!rechazandoEnviando) setRechazandoId(null);
+        }}
+        onConfirm={(opts) => {
+          if (rechazandoId) void rechazar(rechazandoId, opts);
+        }}
+      />
 
       <EditarFacturaCanalModal
         open={editando != null}

@@ -70,12 +70,28 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       marcar_revisado?: boolean;
       /** Versión (updated_at) que tenía quien edita; si cambió, el guardado se rechaza. */
       expected_updated_at?: string | null;
+      /** «Rechazar» con la casilla «Avisar al comprador» marcada (por defecto no se avisa). */
+      avisar_comprador?: boolean;
+      /** Motivo opcional que se incluye en el aviso de rechazo. */
+      motivo_rechazo?: string | null;
     };
     const admin = supabaseAdminForRoute();
     if (!admin.ok) return admin.response;
     const supabase = admin.client;
     const update: Record<string, unknown> = { updated_at: new Date().toISOString() };
     if (body.estado) update.estado = body.estado;
+
+    // Estado previo: solo se avisa al comprador cuando la fila PASA a rechazado.
+    let estadoPrevio: string | null = null;
+    const pedirAvisoRechazo = body.estado === 'rechazado' && body.avisar_comprador === true;
+    if (pedirAvisoRechazo) {
+      const { data: previoRaw } = await supabase
+        .from('ci_facturas_canal_pendientes')
+        .select('estado')
+        .eq('id', id)
+        .maybeSingle();
+      estadoPrevio = (previoRaw as { estado?: string | null } | null)?.estado ?? null;
+    }
     if (body.proyecto_id !== undefined) update.proyecto_id = body.proyecto_id;
     if (body.ubicacion_destino_id !== undefined) {
       update.ubicacion_destino_id = body.ubicacion_destino_id;
@@ -194,7 +210,16 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
         origen: 'web',
       }).catch((e) => console.warn('[facturas-canal PATCH] correcciones:', e));
     }
-    return NextResponse.json({ success: true, pendiente: data });
+    let avisoRechazo: import('@/lib/canal/avisoRechazoComprador').ResultadoAvisoRechazo | undefined;
+    if (pedirAvisoRechazo && estadoPrevio !== 'rechazado') {
+      const { avisarRechazoAlComprador } = await import('@/lib/canal/avisoRechazoComprador');
+      avisoRechazo = await avisarRechazoAlComprador(supabase, id, { motivo: body.motivo_rechazo });
+    }
+    return NextResponse.json({
+      success: true,
+      pendiente: data,
+      ...(avisoRechazo ? { aviso_rechazo: avisoRechazo } : {}),
+    });
   } catch (err: unknown) {
     if (err instanceof ConflictoEdicionError) {
       return NextResponse.json({ error: err.message, codigo: 'conflicto_edicion' }, { status: 409 });
@@ -245,11 +270,26 @@ export async function DELETE(req: Request, ctx: RouteCtx) {
       }
     }
 
+    // Copia para la auditoría diaria antes del borrado duro (papelera).
+    const { data: filaAntesRaw } = await supabase
+      .from('ci_facturas_canal_pendientes')
+      .select('*')
+      .eq('id', id)
+      .maybeSingle();
+
     const { error } = await supabase
       .from('ci_facturas_canal_pendientes')
       .delete()
       .eq('id', id);
     if (error) throw error;
+
+    if (filaAntesRaw) {
+      const { registrarFilaCanalEliminada } = await import('@/lib/canal/filasCanalEliminadas');
+      await registrarFilaCanalEliminada(supabase, filaAntesRaw as Record<string, unknown>, {
+        completo,
+        borradoPor: acceso.actor.email ?? acceso.actor.nombre ?? acceso.userId ?? null,
+      });
+    }
 
     return NextResponse.json({
       success: true,

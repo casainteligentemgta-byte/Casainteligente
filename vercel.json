@@ -55,6 +55,10 @@
     {
       "path": "/api/cron/telegram-commands",
       "schedule": "15 12 * * *"
+    },
+    {
+      "path": "/api/cron/auditoria-canal-diaria",
+      "schedule": "0 12 * * *"
     }
   ]
 }
