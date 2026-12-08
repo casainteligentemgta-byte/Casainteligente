@@ -42,6 +42,11 @@ import {
   buscarCategoriaPorId,
 } from '@/lib/almacen/categoriasMaterialCompra';
 import { sincronizarContabilidadDesdeRecepcionCampo } from '@/lib/contabilidad/sincronizarContabilidadDesdeRecepcionCampo';
+import {
+  buscarCompraDuplicadaParaRecepcion,
+  registrarRecepcionEnlazadaACompra,
+  tipoRecepcionConAntiduplicado,
+} from '@/lib/contabilidad/duplicadoRecepcionNota';
 import { actualizarProcuraDesdeRecepcionCampo } from '@/lib/procuras/actualizarProcuraDesdeRecepcion';
 import { resolverEntidadIdDesdeProyecto } from '@/lib/contabilidad/resolverEntidadProyecto';
 import { extractPurchaseInvoiceFromFile } from '@/lib/almacen/extractPurchaseInvoiceGemini';
@@ -2875,25 +2880,59 @@ export async function manejarCallbackIngresoManual(
       fm.proveedor_nombre?.trim() ||
       (esPrestamo ? `Préstamo · ${origenPrestamoLabel}` : 'Proveedor');
 
-    const resultado = await registrarIngresoManual(supabase, {
-      proyectoId,
-      ubicacionId: fm.ubicacion_id,
-      proveedorNombre,
-      proveedorId: fm.proveedor_id,
-      numDoc: docResuelto.numDoc,
-      lineas,
-      origenLabel: etiquetaOrigen(fm.flujo, fm.naturaleza),
-      tipoRecepcion,
-      observaciones: fm.observaciones,
-      soporteStoragePath: fm.soporte_storage_path ?? fotos[0],
-      soporteFileName: fm.soporte_file_name,
-      soporteMimeType: fm.soporte_mime_type,
-      fotosCount: fotos.length || (fm.soporte_storage_path ? 1 : 0),
-      telegramUserId: fm.telegram_user_id,
-      idempotencyKey: clave.key,
-      precargaId: fm.precarga_id,
-      chatId: params.chatId,
-    });
+    // Antiduplicado: si la misma entrega (nº de documento, proveedor y cantidades) ya ingresó
+    // stock por otra vía (p. ej. la factura del comprador por el canal), se enlaza la recepción
+    // a esa compra y NO se suma stock ni se crea otra compra.
+    const compraDuplicada =
+      !esPrestamo && tipoRecepcionConAntiduplicado(tipoRecepcion)
+        ? await buscarCompraDuplicadaParaRecepcion(supabase, {
+            proyectoId,
+            ubicacionId: fm.ubicacion_id,
+            numDoc: docResuelto.generado ? '' : docResuelto.numDoc,
+            proveedorNombre,
+            proveedorId: fm.proveedor_id,
+            lineas,
+            idempotencyKey: clave.key,
+          })
+        : null;
+
+    const resultado = compraDuplicada
+      ? await registrarRecepcionEnlazadaACompra(supabase, {
+          compra: compraDuplicada,
+          proyectoId,
+          ubicacionId: fm.ubicacion_id,
+          proveedorNombre,
+          numDoc: docResuelto.numDoc,
+          tipoRecepcion,
+          soporteStoragePath: fm.soporte_storage_path ?? fotos[0],
+          observaciones: fm.observaciones,
+          idempotencyKey: clave.key,
+          lineas: lineas.map((l) => ({
+            material_id: l.material_id,
+            cantidad: Number(l.cantidad),
+            unidad: l.unidad,
+            descripcion: l.material_nombre,
+          })),
+        })
+      : await registrarIngresoManual(supabase, {
+          proyectoId,
+          ubicacionId: fm.ubicacion_id,
+          proveedorNombre,
+          proveedorId: fm.proveedor_id,
+          numDoc: docResuelto.numDoc,
+          lineas,
+          origenLabel: etiquetaOrigen(fm.flujo, fm.naturaleza),
+          tipoRecepcion,
+          observaciones: fm.observaciones,
+          soporteStoragePath: fm.soporte_storage_path ?? fotos[0],
+          soporteFileName: fm.soporte_file_name,
+          soporteMimeType: fm.soporte_mime_type,
+          fotosCount: fotos.length || (fm.soporte_storage_path ? 1 : 0),
+          telegramUserId: fm.telegram_user_id,
+          idempotencyKey: clave.key,
+          precargaId: fm.precarga_id,
+          chatId: params.chatId,
+        });
 
     if (!resultado.ok) {
       await patchMeta(supabase, params.chatId, await getTelegramEstado(supabase, params.chatId), {
@@ -2944,6 +2983,12 @@ export async function manejarCallbackIngresoManual(
       avisoContabilidad = salida.pendiente
         ? `\n\n🔄 Préstamo registrado. <b>No</b> se creó compra ni gasto.\n⚠️ ${salida.motivo}`
         : '\n\n🔄 Préstamo registrado. Entrada en este almacén y salida en el origen. <b>No</b> se creó compra ni gasto.';
+    } else if (compraDuplicada) {
+      avisoContabilidad =
+        '\n\n♻️ Esta entrega ya estaba registrada en la compra ' +
+        `<b>${escHtml(compraDuplicada.invoice_number)}</b>. ` +
+        'Enlacé su recepción a esa compra: <b>no sumé stock otra vez</b> ni creé otra compra.';
+      contaOk = true;
     } else {
       const lineasConta = lineas.map((l) => ({
         material_id: l.material_id,
@@ -3004,15 +3049,17 @@ export async function manejarCallbackIngresoManual(
       : contaOk
         ? ' (almacén + contabilidad)'
         : ' (solo almacén)';
-    const tituloExito = esPrestamo
-      ? '✅ <b>Préstamo / transferencia registrado</b>\n\n'
-      : fm.flujo === FLUJO_EMERGENCIA
-        ? `✅ <b>Ingreso sin nota registrado</b>${suffixAlmacenConta}\n\n`
-        : fm.flujo === FLUJO_NOTA_ENTREGA
-          ? `✅ <b>Nota de entrega registrada</b>${suffixAlmacenConta}\n\n`
-          : fm.flujo === FLUJO_INGRESO_FACTURA_MANUAL
-            ? `✅ <b>Factura ingresada</b>${suffixAlmacenConta}\n\n`
-            : `✅ <b>Ingreso a almacén registrado</b>${suffixAlmacenConta}\n\n`;
+    const tituloExito = compraDuplicada
+      ? '♻️ <b>Entrega ya registrada · no se duplicó el stock</b>\n\n'
+      : esPrestamo
+        ? '✅ <b>Préstamo / transferencia registrado</b>\n\n'
+        : fm.flujo === FLUJO_EMERGENCIA
+          ? `✅ <b>Ingreso sin nota registrado</b>${suffixAlmacenConta}\n\n`
+          : fm.flujo === FLUJO_NOTA_ENTREGA
+            ? `✅ <b>Nota de entrega registrada</b>${suffixAlmacenConta}\n\n`
+            : fm.flujo === FLUJO_INGRESO_FACTURA_MANUAL
+              ? `✅ <b>Factura ingresada</b>${suffixAlmacenConta}\n\n`
+              : `✅ <b>Ingreso a almacén registrado</b>${suffixAlmacenConta}\n\n`;
     const detalleExito = esPrestamo
       ? `Origen: ${origenPrestamoLabel} · #${docResuelto.numDoc}`
       : `${proveedorNombre} · #${docResuelto.numDoc}`;

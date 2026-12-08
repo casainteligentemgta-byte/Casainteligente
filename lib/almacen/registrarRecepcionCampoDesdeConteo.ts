@@ -17,6 +17,10 @@ export type RegistrarRecepcionCampoDesdeConteoInput = {
   soporteStoragePath?: string | null;
   lineas: LineaConteoRecepcion[];
   observaciones?: string | null;
+  /** Compra contable existente a la que queda enlazada la recepción (antiduplicado de notas). */
+  contabilidadCompraId?: string | null;
+  /** Clave de idempotencia del ingreso de almacén (reintentos no crean otra fila). */
+  idempotencyKey?: string | null;
 };
 
 /**
@@ -53,6 +57,18 @@ export async function registrarRecepcionCampoDesdeConteo(
     }
   }
 
+  const idemKey = input.idempotencyKey?.trim() || null;
+  if (idemKey) {
+    const { data: previa, error: prevErr } = await supabase
+      .from('ci_recepciones_campo')
+      .select('id')
+      .eq('idempotency_key', idemKey)
+      .maybeSingle();
+    if (!prevErr && previa?.id) {
+      return { ok: true, recepcionId: String(previa.id), yaExistia: true };
+    }
+  }
+
   const row: Record<string, unknown> = {
     proyecto_id: proyectoId,
     ubicacion_id: ubicacionId,
@@ -67,6 +83,10 @@ export async function registrarRecepcionCampoDesdeConteo(
     factura_canal_pendiente_id: pendienteId,
     contabilidad_sync_pendiente: false,
     contabilidad_sync_at: new Date().toISOString(),
+    ...(input.contabilidadCompraId?.trim()
+      ? { contabilidad_compra_id: input.contabilidadCompraId.trim() }
+      : {}),
+    ...(idemKey ? { idempotency_key: idemKey } : {}),
   };
 
   const { data: rec, error: recErr } = await supabase

@@ -15,6 +15,12 @@ import { esFormaIngresoRecepcion } from '@/lib/almacen/formaIngresoRecepcion';
 import { validarRequisitosNotaEntrega } from '@/lib/almacen/validarRecepcionCampoPayload';
 import { assertUbicacionPerteneceAProyecto } from '@/lib/almacen/validarUbicacionProyecto';
 import { sincronizarContabilidadDesdeRecepcionCampo } from '@/lib/contabilidad/sincronizarContabilidadDesdeRecepcionCampo';
+import { marcarNotaPrecargadaIngresada } from '@/lib/almacen/notasPrecargadas';
+import {
+  buscarCompraDuplicadaParaRecepcion,
+  registrarRecepcionEnlazadaACompra,
+  tipoRecepcionConAntiduplicado,
+} from '@/lib/contabilidad/duplicadoRecepcionNota';
 import { actualizarProcuraDesdeRecepcionCampo } from '@/lib/procuras/actualizarProcuraDesdeRecepcion';
 import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
 
@@ -182,6 +188,70 @@ export async function POST(req: Request) {
     p_soporte_file_name: body.soporte_file_name?.trim() || null,
     p_soporte_mime_type: body.soporte_mime_type?.trim() || null,
   };
+
+  // Antiduplicado: la misma entrega (nº de documento, proveedor y cantidades) ya ingresó stock
+  // por otra vía (p. ej. la factura del comprador por el canal): se enlaza sin sumar stock.
+  if (tipoRecepcionConAntiduplicado(tipo) && !docResuelto.generado) {
+    const compraDuplicada = await buscarCompraDuplicadaParaRecepcion(supabase, {
+      proyectoId,
+      ubicacionId,
+      numDoc: docResuelto.numDoc,
+      proveedorNombre,
+      proveedorId: proveedorId || null,
+      lineas,
+      idempotencyKey: clave.key,
+    });
+    if (compraDuplicada) {
+      const enlazada = await registrarRecepcionEnlazadaACompra(supabase, {
+        compra: compraDuplicada,
+        proyectoId,
+        ubicacionId,
+        proveedorNombre: proveedorNombre || 'Proveedor',
+        numDoc: docResuelto.numDoc,
+        tipoRecepcion: tipo,
+        soporteStoragePath: soportePath || null,
+        observaciones: body.observaciones,
+        idempotencyKey: clave.key,
+        lineas: lineas.map((l) => ({
+          material_id: l.material_id,
+          cantidad: l.cantidad,
+          unidad: l.unidad,
+          descripcion: l.descripcion || 'Material',
+        })),
+      });
+      if (!enlazada.ok) {
+        return NextResponse.json({ error: enlazada.error }, { status: 400 });
+      }
+      if (esUuid(precargaId)) {
+        try {
+          await marcarNotaPrecargadaIngresada(supabase, precargaId, enlazada.recepcionId);
+        } catch {
+          /* no bloquear: la recepción ya quedó enlazada */
+        }
+      }
+      if (borradorToken) {
+        try {
+          await limpiarBorradorRecepcionPorToken(supabase, borradorToken, enlazada.recepcionId);
+        } catch {
+          /* no bloquear */
+        }
+      }
+      return NextResponse.json({
+        ok: true,
+        success: true,
+        recepcion_id: enlazada.recepcionId,
+        estado: 'registrado',
+        num_doc: docResuelto.numDoc,
+        documento_interno: false,
+        lineas_registradas: lineas.length,
+        duplicado_evitado: true,
+        mensaje:
+          `Esta entrega ya estaba registrada en la compra ${compraDuplicada.invoice_number}. ` +
+          'Se enlazó la recepción a esa compra: no se sumó stock otra vez ni se creó otra compra.',
+        contabilidad: { ok: true, compra_id: compraDuplicada.id, provisional: false },
+      });
+    }
+  }
 
   let { data: recepcionId, error: rpcErr } = await supabase.rpc(
     'ci_registrar_ingreso_manual_campo',
