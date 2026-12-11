@@ -97,8 +97,9 @@ export function itemDesdeFilaCola(row: FilaColaCanal, ahora: Date): ItemColaCana
   const createdAt = String(row.created_at ?? '').trim();
   const horas = horasDesde(createdAt, ahora);
   const monto = esNota ? null : numeroONull(ex.total_amount);
-  const monedaConfirmada = monedaExtractedConfirmada(ex.moneda);
-  const moneda = monto == null ? null : monedaConfirmada ? normalizarMonedaExtracted(ex.moneda) : null;
+  const monedaRaw = typeof ex.moneda === 'string' ? ex.moneda : null;
+  const monedaConfirmada = monedaExtractedConfirmada(monedaRaw);
+  const moneda = monto == null ? null : monedaConfirmada ? normalizarMonedaExtracted(monedaRaw) : null;
   return {
     id,
     etiqueta,
