@@ -44,6 +44,11 @@ import AlertasAnomaliasFactura, {
   BadgeSugerido,
 } from '@/components/contabilidad/AlertasAnomaliasFactura';
 import { esCampoSugerido, sinCampoSugerido } from '@/lib/compras/proveedorMemoria';
+import { esNotaEntregaCanal } from '@/lib/compras/notaEntregaCanal';
+import {
+  esNumeroFacturaVacio,
+  generarNumeroPropioSinNumero,
+} from '@/lib/contabilidad/numeroFacturaSinNumero';
 
 const selectClass =
   'w-full rounded-xl border border-white/10 bg-[#0A0A0F] px-3 py-2.5 text-sm text-zinc-100 outline-none transition focus:border-[#FF9500]/50 focus:ring-2 focus:ring-[#FF9500]/20';
@@ -933,7 +938,24 @@ export default function ConfirmarCompraTelegramClient({ pendingId }: Props) {
               </div>
               <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
                 <dt className="text-zinc-500">Nº factura</dt>
-                <dd>{extracted?.invoice_number ?? '—'}</dd>
+                <dd>
+                  {esNumeroFacturaVacio(extracted?.invoice_number) ? (
+                    <span className="text-zinc-400" data-testid="numero-propio-sin-numero">
+                      Sin número · al confirmar queda{' '}
+                      <span className="font-mono text-zinc-200">
+                        {generarNumeroPropioSinNumero({
+                          fecha: extracted?.date ?? null,
+                          semilla: pendingId,
+                          tipo: esNotaEntregaCanal(extracted as Record<string, unknown> | null)
+                            ? 'nota_entrega'
+                            : 'documento',
+                        })}
+                      </span>
+                    </span>
+                  ) : (
+                    extracted?.invoice_number
+                  )}
+                </dd>
                 <dt className="text-zinc-500">Proveedor</dt>
                 <dd>{extracted?.supplier_name ?? '—'}</dd>
                 <dt className="text-zinc-500">RIF</dt>

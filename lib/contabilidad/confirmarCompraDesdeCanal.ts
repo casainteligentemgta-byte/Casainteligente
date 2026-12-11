@@ -53,6 +53,11 @@ import {
 } from '@/lib/almacen/resolverMaterialIdPorSku';
 import { encaminarMercanciaFactura } from '@/lib/compras/encaminarMercanciaFactura';
 import { mensajeBloqueoConfirmacion } from '@/lib/compras/validarLecturaFactura';
+import { esNotaEntregaCanal } from '@/lib/compras/notaEntregaCanal';
+import {
+  esNumeroFacturaVacio,
+  generarNumeroPropioSinNumero,
+} from '@/lib/contabilidad/numeroFacturaSinNumero';
 
 export function linkConfirmarCompraTelegram(pendingId: string, baseUrl?: string): string {
   const base = (
@@ -322,7 +327,7 @@ async function confirmarCompraDesdeCanalInterno(
     throw new Error(`Estado no válido para confirmar: ${row.estado}`);
   }
 
-  const extracted = params.extractedOverride ?? row.extracted;
+  let extracted = params.extractedOverride ?? row.extracted;
   if (!extracted?.supplier_name?.trim() && !extracted?.invoice_number?.trim()) {
     throw new Error('Sin datos extraídos. Edite la factura o reenvíe la imagen.');
   }
@@ -407,6 +412,22 @@ async function confirmarCompraDesdeCanalInterno(
     );
   }
   const fecha = fechaExtraida;
+
+  // Sin número (nota de entrega, «S/N», «Si»…): número propio único y estable
+  // (NE-<fecha>-<id corto>). Con «S/N» chocaba con otra compra «S/N» del mismo proveedor
+  // en compras_facturas (UNIQUE numero_factura + proveedor_rif). Queda guardado en la cola
+  // para que se vea en la pantalla y un reintento use el mismo número.
+  if (esNumeroFacturaVacio(extracted.invoice_number)) {
+    extracted = {
+      ...extracted,
+      invoice_number: generarNumeroPropioSinNumero({
+        fecha,
+        semilla: params.pendingId,
+        tipo: esNotaEntregaCanal(extracted as Record<string, unknown>) ? 'nota_entrega' : 'documento',
+      }),
+    };
+    facturaParams.invoice_number = extracted.invoice_number!;
+  }
   const auditFecha = auditoriaFechaCompra(fecha);
   const fechaConfirmada =
     Boolean(params.confirmarFechaAnomala) ||
