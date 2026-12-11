@@ -9,6 +9,7 @@ import {
   type DatosOcrFastTrack,
 } from '@/lib/canal/evaluarYProcesarFastTrack';
 import { extractPurchaseInvoiceFromFiles } from '@/lib/almacen/extractPurchaseInvoiceGemini';
+import { aplicarCorreccionAnioAExtracted } from '@/lib/almacen/corregirAnioFechaDocumento';
 import { fusionarLineasAlbum, totalesAlbumCuadran } from '@/lib/canal/fusionarLineasAlbumFactura';
 import type { ParteDocumentoCanal } from '@/lib/canal/documentPartsPendiente';
 import {
@@ -347,7 +348,11 @@ async function processInvoiceFromCanalCore(
   }
 
   // `extracted` se asigna dentro de extraer(); TS no lo estrecha tras el return de arriba.
-  const extraido: Record<string, unknown> = extracted as Record<string, unknown>;
+  // Corrección de año OCR (p. ej. 2020→2026) en factura, nota de entrega y respaldo.
+  const extraido: Record<string, unknown> = aplicarCorreccionAnioAExtracted(
+    extracted as Record<string, unknown>,
+  );
+  extracted = extraido;
   const itemsRaw = Array.isArray((extraido as { items?: unknown }).items)
     ? ((extraido as { items: Array<Record<string, unknown>> }).items ?? [])
     : [];

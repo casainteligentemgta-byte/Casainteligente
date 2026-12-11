@@ -15,6 +15,10 @@ import {
   aplicarPoliticaRelecturaOcr,
   type RelecturaOcrMeta,
 } from '@/lib/compras/validarLecturaFactura';
+import {
+  hoyIsoCaracas,
+  normalizarFechaDocumentoOcr,
+} from '@/lib/almacen/corregirAnioFechaDocumento';
 
 export { PROMPT_ALBUM_PARTES, promptExtraccionConHint };
 
@@ -180,7 +184,7 @@ Devuelve:
 - invoice_number (nº factura/control; "" si no aparece en esta página)
 - supplier_rif (emisor; "" si no)
 - supplier_name (emisor; "" si no)
-- date (YYYY-MM-DD; "" si no)
+- date (YYYY-MM-DD; "" si no; si el año es dudoso — p. ej. 2020 — usa el año civil actual)
 - total_amount (total en Bs si aparece en esta página; 0 si no hay total visible — p. ej. página de continuación)
 
 NO inventes. NO listes ítems. El proveedor es quien EMITE, no el comprador.
@@ -212,19 +216,17 @@ export function mimeFromFile(file: { type: string; name: string }): string | nul
 }
 
 function normalizeDate(raw: unknown): string {
+  const corregida = normalizarFechaDocumentoOcr(raw);
+  if (corregida) return corregida;
   const s = typeof raw === 'string' ? raw.trim() : '';
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-  const dmy = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
-  if (dmy) {
-    const day = dmy[1].padStart(2, '0');
-    const month = dmy[2].padStart(2, '0');
-    let year = dmy[3];
-    if (year.length === 2) year = `20${year}`;
-    return `${year}-${month}-${day}`;
+  if (s) {
+    const d = new Date(s);
+    if (!Number.isNaN(d.getTime())) {
+      const iso = d.toISOString().split('T')[0];
+      return normalizarFechaDocumentoOcr(iso) || iso;
+    }
   }
-  const d = new Date(s);
-  if (!Number.isNaN(d.getTime())) return d.toISOString().split('T')[0];
-  return new Date().toISOString().split('T')[0];
+  return hoyIsoCaracas();
 }
 
 function toNumber(v: unknown, fallback = 0): number {

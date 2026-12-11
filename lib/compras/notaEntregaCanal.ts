@@ -1,3 +1,5 @@
+import { aplicarCorreccionAnioAExtracted } from '@/lib/almacen/corregirAnioFechaDocumento';
+
 /** Mismo kind que el flujo de depositario (`notaEntregaRegistro`). */
 export const NOTA_ENTREGA_KIND = 'nota_entrega_telegram';
 
@@ -108,16 +110,17 @@ export function prepararExtractedNotaEntrega(extracted: Record<string, unknown>)
   requiere_revision: boolean;
   mensaje_error: string | null;
 } {
-  if (!esNotaEntregaCanal(extracted)) {
+  const conFecha = aplicarCorreccionAnioAExtracted(extracted);
+  if (!esNotaEntregaCanal(conFecha)) {
     return {
-      extracted,
+      extracted: conFecha,
       esNota: false,
       requiere_revision: false,
       mensaje_error: null,
     };
   }
   return {
-    extracted: aplicarMarcaNotaEntrega(extracted),
+    extracted: aplicarMarcaNotaEntrega(conFecha),
     esNota: true,
     requiere_revision: true,
     mensaje_error: MENSAJE_ERROR_NOTA_ENTREGA,

@@ -21,6 +21,12 @@ describe('promptExtraccionConHint', () => {
     assert.match(p, /nota_entrega/)
   })
 
+  it('indica el año civil actual para no leer 2020 en documentos recientes', () => {
+    const p = promptExtraccionConHint(null, false)
+    assert.match(p, /año civil actual/)
+    assert.match(p, /2020/)
+  })
+
   it('ignora renglones preimpresos sin cantidad, no copia unidades del encabezado y lee cantidades compuestas', () => {
     const p = promptExtraccionConHint(null, false)
     assert.match(p, /IGNORA renglones preimpresos/)
