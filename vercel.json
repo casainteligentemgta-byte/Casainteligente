@@ -59,6 +59,10 @@
     {
       "path": "/api/cron/auditoria-canal-diaria",
       "schedule": "0 12 * * *"
+    },
+    {
+      "path": "/api/cron/recordatorio-cola-canal",
+      "schedule": "10 12 * * *"
     }
   ]
 }

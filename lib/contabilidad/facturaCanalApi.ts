@@ -135,6 +135,49 @@ export async function rechazarPendienteCanal(
   return { pendiente: data.pendiente, avisoRechazo: data.aviso_rechazo };
 }
 
+export type RechazarDuplicadoCanalResult = {
+  pendiente: PendienteCanal;
+  yaExistia: boolean;
+  avisoRechazo?: AvisoRechazoResultado;
+};
+
+/** URL del rechazo de duplicado (sin crear compra ni tocar inventario). */
+export function rutaRechazarDuplicadoPendienteCanal(id: string): string {
+  return `/api/facturas-canal/pendientes/${encodeURIComponent(id)}/rechazar-duplicado`;
+}
+
+/**
+ * «Rechazar duplicado» desde la cola o el detalle. Idempotente si ya estaba rechazada.
+ * No crea compras ni mueve stock; deja el motivo en `mensaje_error`.
+ */
+export async function rechazarDuplicadoPendienteCanal(
+  rawId: string,
+  opts?: { avisarComprador?: boolean; motivo?: string | null },
+): Promise<RechazarDuplicadoCanalResult> {
+  const id = resolveIdPendienteCanal(rawId);
+  const res = await fetch(rutaRechazarDuplicadoPendienteCanal(id), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      avisar_comprador: opts?.avisarComprador === true,
+      motivo: opts?.motivo?.trim() || null,
+    }),
+  });
+  const data = (await res.json()) as {
+    pendiente?: PendienteCanal;
+    yaExistia?: boolean;
+    error?: string;
+    aviso_rechazo?: AvisoRechazoResultado;
+  };
+  if (!res.ok) throw new Error(data.error || 'No se pudo rechazar el duplicado');
+  if (!data.pendiente) throw new Error('Respuesta incompleta del servidor');
+  return {
+    pendiente: data.pendiente,
+    yaExistia: Boolean(data.yaExistia),
+    avisoRechazo: data.aviso_rechazo,
+  };
+}
+
 export async function marcarPendienteCanalRevisado(rawId: string): Promise<PendienteCanal> {
   return actualizarPendienteCanal(rawId, { marcar_revisado: true });
 }
