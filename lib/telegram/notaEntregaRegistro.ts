@@ -16,6 +16,10 @@ import type { TelegramPhotoSize } from '@/lib/telegram/aguaRegistro';
 import { fileIdFotoTelegramMaxResolucion } from '@/lib/telegram/aguaRegistro';
 
 import { NOTA_ENTREGA_KIND } from '@/lib/compras/notaEntregaCanal';
+import {
+  hoyIsoCaracas,
+  normalizarFechaDocumentoOcr,
+} from '@/lib/almacen/corregirAnioFechaDocumento';
 export { NOTA_ENTREGA_KIND };
 
 export type PasoNotaEntrega = 'foto' | 'proveedor';
@@ -59,10 +63,11 @@ function extractedNotaEntrega(
   const items = Array.isArray(ocr?.items)
     ? (ocr.items as ExtractedCanalHeader['items'])
     : [];
-  const fecha =
+  const fechaLeida =
     typeof ocr?.date === 'string' && ocr.date.trim()
       ? ocr.date.slice(0, 10)
-      : new Date().toISOString().slice(0, 10);
+      : '';
+  const fecha = normalizarFechaDocumentoOcr(fechaLeida) || hoyIsoCaracas();
 
   return {
     invoice_number:
