@@ -1,3 +1,4 @@
+-- Antes era 361_*; se numeró 419 porque 361 ya lo ocupa catalogo_base (PK de schema_migrations).
 -- Vacantes con «examen primero»: el enlace de captación pide datos básicos,
 -- luego la evaluación, y solo si no sale en rojo abre la hoja de vida completa.
 -- Por defecto false: las vacantes existentes siguen con hoja de vida → evaluación.

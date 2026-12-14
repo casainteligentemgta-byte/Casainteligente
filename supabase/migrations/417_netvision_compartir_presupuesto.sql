@@ -1,5 +1,6 @@
 -- NetVision Pro: enlace para el cliente, plano en la nube y enlaces con productos de Ventas.
 -- Idempotente.
+-- Antes era 327_*; se numeró 417 porque 327 ya lo ocupa flota_storage (PK de schema_migrations).
 
 -- 1) Enlace para compartir la vista del cliente (código secreto por proyecto).
 alter table public.netvision_projects

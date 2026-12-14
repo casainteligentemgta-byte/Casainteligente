@@ -42,7 +42,7 @@ export async function PATCH(req: Request) {
       {
         error: error.message,
         hint: (error.message ?? '').includes('examen_primero')
-          ? 'Ejecuta la migración 361_recruitment_needs_examen_primero.sql en Supabase.'
+          ? 'Ejecuta la migración 419_recruitment_needs_examen_primero.sql en Supabase.'
           : undefined,
       },
       { status: 500 },
