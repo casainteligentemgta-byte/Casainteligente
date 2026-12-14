@@ -15,15 +15,19 @@ export type RechazarFacturaCanalOpciones = {
   motivo: string;
 };
 
+export type RechazarFacturaCanalVariante = 'general' | 'duplicado';
+
 /**
- * Confirmación de «Rechazar» en la lista del canal. La casilla «Avisar al comprador»
- * viene desmarcada: solo si se marca, el bot le escribe a quien mandó la foto.
+ * Confirmación de «Rechazar» / «Rechazar duplicado» en la lista del canal.
+ * La casilla «Avisar al comprador» viene desmarcada: solo si se marca, el bot
+ * le escribe a quien mandó la foto.
  */
 export default function RechazarFacturaCanalDialog({
   open,
   facturaLabel,
   compradorLabel,
   enviando,
+  variante = 'general',
   onCancel,
   onConfirm,
 }: {
@@ -31,26 +35,32 @@ export default function RechazarFacturaCanalDialog({
   facturaLabel?: string | null;
   compradorLabel?: string | null;
   enviando?: boolean;
+  variante?: RechazarFacturaCanalVariante;
   onCancel: () => void;
   onConfirm: (opts: RechazarFacturaCanalOpciones) => void;
 }) {
+  const esDuplicado = variante === 'duplicado';
   const [avisar, setAvisar] = useState(false);
   const [motivo, setMotivo] = useState('');
 
   useEffect(() => {
     if (open) {
       setAvisar(false);
-      setMotivo('');
+      setMotivo(esDuplicado ? 'Documento duplicado' : '');
     }
-  }, [open]);
+  }, [open, esDuplicado]);
 
   return (
     <Dialog open={open} onOpenChange={(v) => (!v ? onCancel() : undefined)}>
       <DialogContent className="border-amber-500/25 bg-[#0c1018] sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="text-base text-white">¿Rechazar esta factura?</DialogTitle>
+          <DialogTitle className="text-base text-white">
+            {esDuplicado ? '¿Rechazar este duplicado?' : '¿Rechazar esta factura?'}
+          </DialogTitle>
           <DialogDescription className="text-zinc-400">
-            No se registrará en compras.
+            {esDuplicado
+              ? 'No se registrará en compras ni se tocará el inventario. Quedará marcado como duplicado.'
+              : 'No se registrará en compras.'}
             {facturaLabel ? ` ${facturaLabel}` : ''}
           </DialogDescription>
         </DialogHeader>
@@ -71,13 +81,17 @@ export default function RechazarFacturaCanalDialog({
           </span>
         </label>
 
-        {avisar ? (
+        {avisar || esDuplicado ? (
           <textarea
             value={motivo}
             onChange={(e) => setMotivo(e.target.value)}
             maxLength={300}
             rows={2}
-            placeholder="Motivo (opcional), p. ej. foto borrosa"
+            placeholder={
+              esDuplicado
+                ? 'Motivo (queda en el registro), p. ej. misma factura enviada dos veces'
+                : 'Motivo (opcional), p. ej. foto borrosa'
+            }
             className="w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500"
           />
         ) : null}
@@ -97,7 +111,7 @@ export default function RechazarFacturaCanalDialog({
             disabled={enviando}
             className="rounded-lg bg-amber-500 text-black text-xs font-semibold px-3 py-2 disabled:opacity-60"
           >
-            {enviando ? 'Rechazando…' : 'Rechazar'}
+            {enviando ? 'Rechazando…' : esDuplicado ? 'Rechazar duplicado' : 'Rechazar'}
           </button>
         </DialogFooter>
       </DialogContent>

@@ -27,10 +27,15 @@ import {
   confirmarCompraCanal,
   ingresoAlmacenCanal,
   marcarPendienteCanalRevisado,
+  rechazarDuplicadoPendienteCanal,
   reprocesarPendienteCanal,
   rutaDocumentoPendienteCanal,
   type PendienteCanal,
 } from '@/lib/contabilidad/facturaCanalApi';
+import { puedeRechazarComoDuplicado } from '@/lib/canal/rechazarDuplicadoCanal';
+import RechazarFacturaCanalDialog, {
+  type RechazarFacturaCanalOpciones,
+} from '@/components/contabilidad/RechazarFacturaCanalDialog';
 import {
   mensajeBloqueoConfirmacion,
   tieneRevisionManual,
@@ -92,8 +97,10 @@ export default function ConfirmarCompraTelegramClient({ pendingId }: Props) {
   const { isSubmitting: ingresandoAlmacen, runLocked: runIngreso } = useSyncSubmitLock();
   const { isSubmitting: reprocesando, runLocked: runReproceso } = useSyncSubmitLock();
   const { isSubmitting: marcandoRevisado, runLocked: runMarcarRevisado } = useSyncSubmitLock();
+  const { isSubmitting: rechazandoDuplicado, runLocked: runRechazoDuplicado } = useSyncSubmitLock();
   const [compraRegistrada, setCompraRegistrada] = useState(false);
   const [ingresoAlmacenOk, setIngresoAlmacenOk] = useState(false);
+  const [dialogoDuplicado, setDialogoDuplicado] = useState(false);
 
   const pendienteSyncIdRef = useRef<string | null>(null);
 
@@ -1141,6 +1148,24 @@ export default function ConfirmarCompraTelegramClient({ pendingId }: Props) {
               </>
             )}
 
+            {pendiente && puedeRechazarComoDuplicado(pendiente) ? (
+              <button
+                type="button"
+                disabled={rechazandoDuplicado || registrando || ingresandoAlmacen}
+                onClick={() => setDialogoDuplicado(true)}
+                className="w-full rounded-xl border border-amber-500/40 bg-amber-950/20 text-amber-100 text-sm font-semibold py-3 flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                {rechazandoDuplicado ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Rechazando duplicado…
+                  </>
+                ) : (
+                  'Rechazar duplicado'
+                )}
+              </button>
+            ) : null}
+
             {gastoEntidad ? (
               <>
                 <button
@@ -1245,6 +1270,45 @@ export default function ConfirmarCompraTelegramClient({ pendingId }: Props) {
         tieneDocumento={Boolean(pendiente?.document_storage_path || pendiente?.document_file_name)}
         onClose={() => setEditando(false)}
         onGuardar={guardarExtracted}
+      />
+
+      <RechazarFacturaCanalDialog
+        open={dialogoDuplicado}
+        variante="duplicado"
+        facturaLabel={
+          extracted?.invoice_number ? `Factura #${extracted.invoice_number}` : null
+        }
+        compradorLabel={pendiente?.chat_label ?? null}
+        enviando={rechazandoDuplicado}
+        onCancel={() => {
+          if (!rechazandoDuplicado) setDialogoDuplicado(false);
+        }}
+        onConfirm={(opts: RechazarFacturaCanalOpciones) => {
+          void runRechazoDuplicado(async () => {
+            try {
+              const { avisoRechazo, yaExistia } = await rechazarDuplicadoPendienteCanal(pendingId, {
+                avisarComprador: opts.avisarComprador,
+                motivo: opts.motivo,
+              });
+              setDialogoDuplicado(false);
+              if (!opts.avisarComprador || !avisoRechazo) {
+                toast.success(yaExistia ? 'Ya estaba rechazada' : 'Duplicado rechazado');
+              } else if (avisoRechazo.estado === 'enviado') {
+                toast.success('Duplicado rechazado. Se avisó al comprador por Telegram.');
+              } else if (avisoRechazo.estado === 'ya_avisado') {
+                toast.success('Duplicado rechazado. Al comprador ya se le había avisado.');
+              } else {
+                toast.warning(
+                  `Duplicado rechazado, pero no se pudo avisar al comprador${avisoRechazo.motivo ? `: ${avisoRechazo.motivo}` : ''}.`,
+                  { duration: 6000 },
+                );
+              }
+              router.push('/contabilidad/compras/canal');
+            } catch (e) {
+              toast.error(e instanceof Error ? e.message : 'No se pudo rechazar el duplicado');
+            }
+          });
+        }}
       />
     </div>
   );
