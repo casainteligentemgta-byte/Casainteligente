@@ -10,3 +10,9 @@ export function esComandoAgua(texto: string): boolean {
   const token = primerTokenComando(texto);
   return token === '/agua' || token === 'agua';
 }
+
+/** true si el mensaje inicia el control de camión a granel. */
+export function esComandoCamion(texto: string): boolean {
+  const token = primerTokenComando(texto);
+  return token === '/camion' || token === 'camion' || token === '/camiones';
+}

@@ -1,7 +1,7 @@
 import type { TelegramContexto } from '@/lib/telegram/estados';
 import type { ProyectoPickerModo } from '@/lib/telegram/proyectoPicker';
 import { mensajeModoFacturasActivado } from '@/lib/telegram/mensajesFactura';
-import { esComandoAgua, primerTokenComando } from '@/lib/telegram/parseComandoTelegram';
+import { esComandoAgua, esComandoCamion, primerTokenComando } from '@/lib/telegram/parseComandoTelegram';
 import { preguntaDeComandoTecnico } from '@/lib/netvision/tecnicoContexto';
 import {
   MENSAJE_AYUDA_TELEGRAM,
@@ -24,6 +24,8 @@ export type ComandoTelegramResult = {
   mostrarPickerProyecto?: ProyectoPickerModo;
   /** Inicia flujo /agua (picker de obras activas). */
   comandoAgua?: boolean;
+  /** Inicia flujo /camion (camión a granel). */
+  comandoCamion?: boolean;
   /** Ingreso manual a almacén (obra → almacén → materiales). */
   comandoIngresoManual?: boolean;
   comandoSalida?: boolean;
@@ -91,7 +93,7 @@ export function procesarComandoTelegram(texto: string): ComandoTelegramResult {
       contexto: 'menu',
       proyectoId: null,
       resetProyecto: true,
-      mensaje: '↩️ Volviste al menú. Usa /ingreso, /facturas, /salida, /stock o /agua.',
+      mensaje: '↩️ Volviste al menú. Usa /ingreso, /facturas, /salida, /stock, /agua o /camion.',
     };
   }
 
@@ -113,6 +115,10 @@ export function procesarComandoTelegram(texto: string): ComandoTelegramResult {
 
   if (esComandoAgua(t)) {
     return { handled: true, comandoAgua: true };
+  }
+
+  if (esComandoCamion(t)) {
+    return { handled: true, comandoCamion: true };
   }
 
   if (

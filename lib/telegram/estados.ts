@@ -22,7 +22,8 @@ export type TelegramContexto =
   | 'procura_departamento'
   | 'esperando_motivo_rechazo'
   | 'agenda'
-  | 'credito_pago';
+  | 'credito_pago'
+  | 'camion_granel';
 
 export type TelegramEstado = {
   chat_id: string;
@@ -56,6 +57,7 @@ const CONTEXTOS: TelegramContexto[] = [
   'esperando_motivo_rechazo',
   'agenda',
   'credito_pago',
+  'camion_granel',
 ];
 
 export function isTelegramContexto(v: string): v is TelegramContexto {
@@ -186,6 +188,8 @@ export function etiquetaContexto(ctx: TelegramContexto): string {
       return 'Agenda personal (cumpleaños, citas, recordatorios)';
     case 'credito_pago':
       return 'Pago de crédito (comprobante)';
+    case 'camion_granel':
+      return 'Camión a granel (arena / piedra)';
     default:
       return 'Menú principal';
   }

@@ -16,6 +16,7 @@ export const TELEGRAM_BOT_COMMANDS = [
   { command: 'salida', description: 'Menú salida: obrero en obra, despacho o traspaso' },
   { command: 'bitacora', description: 'Bitácora de obra por nota de voz' },
   { command: 'agua', description: 'Registro agua: camión, PPM y litros' },
+  { command: 'camion', description: 'Camión a granel: placa, fotos y m³' },
   { command: 'stock', description: 'Stock guiado o por obra/material' },
   { command: 'cancelar', description: 'Cancelar flujo y volver al menú' },
 ];

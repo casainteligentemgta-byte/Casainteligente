@@ -22,8 +22,8 @@ export default function InformesHubPage() {
           Centro de informes
         </h1>
         <p style={{ margin: '8px 0 20px', fontSize: '14px', color: 'var(--label-secondary)', lineHeight: 1.45, maxWidth: '540px' }}>
-          Pack 1: compras del período, cadena de procura, stock valorizado y rentabilidad simple de obra.
-          Filtros por fecha u obra; export CSV en cada informe.
+          Pack 1: compras del período, cadena de procura, stock valorizado, rentabilidad de obra y camiones a granel.
+          Filtros por fecha u obra; export CSV/Excel en cada informe.
         </p>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '12px' }}>
