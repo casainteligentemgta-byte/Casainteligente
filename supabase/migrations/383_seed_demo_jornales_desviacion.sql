@@ -7,6 +7,10 @@
 -- Variante aplicada en producción (nov 2026): ci_proyectos.nombre_proyecto NOT NULL;
 -- ci_empleados sin columnas oficio/status; sin insert en ci_obra_empleados
 -- (en prod obra_id referencia ci_obras, no ci_proyectos).
+-- Preview: nombre_proyecto se creó fuera de migraciones en prod.
+
+alter table public.ci_proyectos
+  add column if not exists nombre_proyecto text;
 
 -- Tres obras técnicas con semáforo verde / ámbar / rojo:
 --   Verde  (~67%): Instalación CCTV Los Palos Grandes

@@ -1,6 +1,13 @@
 -- Acceso web de empleados (CRM `employees`) ↔ Supabase Auth
 -- Preferir invite por correo; clave aleatoria solo como fallback de un solo uso.
 -- Roles de app: reutilizar `ci_usuarios_roles` (no crear tabla paralela).
+-- Preview: `employees` se creó fuera de migraciones en prod.
+
+create table if not exists public.employees (
+  id uuid primary key default gen_random_uuid(),
+  email text,
+  created_at timestamptz default now()
+);
 
 ALTER TABLE public.employees
   ADD COLUMN IF NOT EXISTS auth_user_id UUID REFERENCES auth.users (id) ON DELETE SET NULL;

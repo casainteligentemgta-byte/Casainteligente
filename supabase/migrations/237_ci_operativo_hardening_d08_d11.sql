@@ -71,6 +71,8 @@ $$;
 comment on function public.ci_procura_transicion_estado_valida(text, text) is
   'D-09: FSM manual de procuras (procesar_procuras_lote). ci_procura_actualizar_recepcion usa su propio flujo.';
 
+drop function if exists public.procesar_procuras_lote(uuid[], text, text);
+
 create or replace function public.procesar_procuras_lote(
   p_ids uuid[],
   p_nuevo_estado text,

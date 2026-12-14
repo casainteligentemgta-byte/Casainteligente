@@ -181,9 +181,15 @@ revoke all on public.ci_recepciones_campo_lineas from anon;
 revoke all on public.ci_notas_precargadas from anon;
 
 -- Enlace FRM↔procura: ya no es ejecutable con la sesión del navegador.
-revoke execute on function public.ci_enlazar_frm_con_compra_procura(uuid, uuid)
-  from public, anon, authenticated;
-grant execute on function public.ci_enlazar_frm_con_compra_procura(uuid, uuid)
-  to service_role;
+-- Preview: 379a_*.sql no entra en el CLI (versión no numérica); la función puede no existir.
+do $$
+begin
+  if to_regprocedure('public.ci_enlazar_frm_con_compra_procura(uuid, uuid)') is null then
+    raise notice 'ci_enlazar_frm_con_compra_procura(uuid, uuid) no existe; skip revoke 387';
+    return;
+  end if;
+  execute 'revoke execute on function public.ci_enlazar_frm_con_compra_procura(uuid, uuid) from public, anon, authenticated';
+  execute 'grant execute on function public.ci_enlazar_frm_con_compra_procura(uuid, uuid) to service_role';
+end $$;
 
 notify pgrst, 'reload schema';

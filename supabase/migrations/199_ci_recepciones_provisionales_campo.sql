@@ -1,5 +1,21 @@
 -- Ficha de Recepción de Materiales (FRM) · ingresos provisionales de campo (nota / emergencia).
 -- Nota: el slot 196 está ocupado por 196_compras_entidad_destino.sql.
+--
+-- Preview: 091 renombra empresas → empresas_deprecated. En prod la tabla
+-- empresas se recreó fuera de la cadena (o en 324). CREATE IF NOT EXISTS
+-- permite el FK de proveedor_id en un proyecto vacío; en prod es no-op.
+
+create table if not exists public.empresas (
+  id uuid primary key default gen_random_uuid(),
+  nombre text not null,
+  direccion text,
+  telefono text,
+  email text,
+  rif text,
+  notas text,
+  creado_en timestamptz default now(),
+  actualizado_en timestamptz default now()
+);
 
 -- ── Encabezado FRM ───────────────────────────────────────────────────────────
 create table if not exists public.ci_recepciones_campo (

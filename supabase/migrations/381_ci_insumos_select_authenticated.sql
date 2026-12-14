@@ -5,12 +5,20 @@
 -- La vista composicion se une a ci_insumos y a ci_presupuesto_composicion,
 -- que tenía el mismo hueco. SELECT autenticado, sin escritura.
 
-GRANT SELECT ON TABLE public.ci_insumos TO authenticated;
-
-DROP POLICY IF EXISTS ci_insumos_select_auth ON public.ci_insumos;
-CREATE POLICY ci_insumos_select_auth ON public.ci_insumos
-  FOR SELECT TO authenticated
-  USING (true);
+do $$
+begin
+  if to_regclass('public.ci_insumos') is null then
+    raise notice 'ci_insumos no existe; skip 381 (Preview vacío)';
+    return;
+  end if;
+  execute 'GRANT SELECT ON TABLE public.ci_insumos TO authenticated';
+  execute 'DROP POLICY IF EXISTS ci_insumos_select_auth ON public.ci_insumos';
+  execute $p$
+    CREATE POLICY ci_insumos_select_auth ON public.ci_insumos
+      FOR SELECT TO authenticated
+      USING (true);
+  $p$;
+end $$;
 
 DO $$
 BEGIN

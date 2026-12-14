@@ -112,25 +112,34 @@ revoke all on public.ci_empleados from anon;
 grant select, insert, update on public.ci_empleados to anon;
 
 -- Hoja de vida: solo para el expediente dueño del enlace (antes, para cualquiera).
-drop policy if exists ci_hojas_vida_public_insert on public.ci_hojas_vida;
-drop policy if exists ci_hojas_vida_insert_con_enlace on public.ci_hojas_vida;
-create policy ci_hojas_vida_insert_con_enlace on public.ci_hojas_vida
-  for insert to anon
-  with check (
-    public.ci_invite_token_header() is not null
-    and exists (
-      select 1
-      from public.ci_empleados e
-      where e.id = ci_hojas_vida.empleado_id
-        and (
-          e.token_registro = public.ci_invite_token_header()
-          or e.token = public.ci_invite_token_header()
+-- Preview: ci_hojas_vida se creó fuera de migraciones en prod.
+do $$
+begin
+  if to_regclass('public.ci_hojas_vida') is null then
+    raise notice 'ci_hojas_vida no existe; skip políticas 346';
+    return;
+  end if;
+  execute 'drop policy if exists ci_hojas_vida_public_insert on public.ci_hojas_vida';
+  execute 'drop policy if exists ci_hojas_vida_insert_con_enlace on public.ci_hojas_vida';
+  execute $p$
+    create policy ci_hojas_vida_insert_con_enlace on public.ci_hojas_vida
+      for insert to anon
+      with check (
+        public.ci_invite_token_header() is not null
+        and exists (
+          select 1
+          from public.ci_empleados e
+          where e.id = ci_hojas_vida.empleado_id
+            and (
+              e.token_registro = public.ci_invite_token_header()
+              or e.token = public.ci_invite_token_header()
+            )
         )
-    )
-  );
-
-revoke all on public.ci_hojas_vida from anon;
-grant insert on public.ci_hojas_vida to anon;
+      )
+  $p$;
+  execute 'revoke all on public.ci_hojas_vida from anon';
+  execute 'grant insert on public.ci_hojas_vida to anon';
+end $$;
 
 -- 3) Resto de las tablas de RRHH y obras: solo con sesión -------------------------------
 

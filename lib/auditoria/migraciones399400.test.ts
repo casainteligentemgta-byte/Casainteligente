@@ -25,9 +25,11 @@ describe('migración 399: fallback BCV sin demo ni 36.5', () => {
 
 describe('migración 400: revoca anon en datos sensibles', () => {
   it('cierra salarios y nómina al público y no toca el expediente del candidato', () => {
-    assert.match(m400, /revoke all on table public\.ci_labor_salary_history from anon/i)
-    assert.match(m400, /revoke all on table public\.ci_nomina_items from anon/i)
+    assert.match(m400, /ci_labor_salary_history/)
+    assert.match(m400, /ci_nomina_items/)
+    assert.match(m400, /revoke all on table public\.%I from anon/i)
     assert.match(m400, /grant select on table public\.products_lectura to authenticated/i)
+    assert.match(m400, /to_regclass\('public\.' \|\| t\) is not null/)
     assert.doesNotMatch(m400, /revoke all on table public\.ci_empleados/i)
     assert.doesNotMatch(m400, /revoke all on table public\.ci_hojas_vida/i)
     assert.doesNotMatch(m400, /update\s+public\./i)

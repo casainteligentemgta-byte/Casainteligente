@@ -1,13 +1,26 @@
 -- Las entidades cliente_administrada no repiten el nombre: se lee de customers.nombre.
 -- ci_entidades.nombre queda nullable, pero obligatorio cuando la entidad no está enlazada a un cliente.
+-- Preview: customer_id lo añade 20261023002036, que por versión corre DESPUÉS de esta.
 alter table public.ci_entidades alter column nombre drop not null;
 
 alter table public.ci_entidades
   drop constraint if exists ci_entidades_nombre_requerido_check;
 
-alter table public.ci_entidades
-  add constraint ci_entidades_nombre_requerido_check
-  check (customer_id is not null or (nombre is not null and btrim(nombre) <> ''));
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'ci_entidades'
+      and column_name = 'customer_id'
+  ) then
+    alter table public.ci_entidades
+      add constraint ci_entidades_nombre_requerido_check
+        check (customer_id is not null or (nombre is not null and btrim(nombre) <> ''));
+  else
+    raise notice 'ci_entidades.customer_id aún no existe; el check lo pone 20261023002036';
+  end if;
+end $$;
 
 -- El prefijo SAP de una entidad enlazada a cliente sale del nombre del cliente.
 create or replace function public.global_inventory_set_sap()

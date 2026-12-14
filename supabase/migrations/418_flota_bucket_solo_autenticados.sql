@@ -1,3 +1,4 @@
+-- Antes era 328_*; se numeró 418 porque 328 ya lo ocupa ci_flota_rls (PK de schema_migrations).
 -- Flota: crea el bucket `flota` (no existe en la base) con políticas solo para
 -- usuarios autenticados. Sin políticas anónimas.
 -- Lectura pública: el módulo muestra facturas, documentos y manuales por URL pública
