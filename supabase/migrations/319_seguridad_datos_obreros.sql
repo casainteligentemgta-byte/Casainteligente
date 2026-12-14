@@ -50,7 +50,32 @@ create policy ci_empleados_public_update_by_token on public.ci_empleados
   );
 
 -- ── ci_hojas_vida: el candidato inserta; no puede leer las de otros ─────────
-drop policy if exists ci_hojas_vida_public_select on public.ci_hojas_vida;
+-- La tabla se creó fuera de la cadena (sql/20260422_create_ci_hojas_vida.sql).
+-- CREATE IF NOT EXISTS es no-op en prod; Preview falla el DROP POLICY si no existe.
+create table if not exists public.ci_hojas_vida (
+    id uuid primary key default gen_random_uuid(),
+    empleado_id uuid not null references public.ci_empleados(id) on delete cascade,
+    direccion text,
+    fecha_nacimiento date,
+    estado_civil text,
+    nacionalidad text,
+    genero text,
+    educacion jsonb default '[]'::jsonb,
+    experiencia jsonb default '[]'::jsonb,
+    habilidades jsonb default '[]'::jsonb,
+    referencias jsonb default '[]'::jsonb,
+    otros_datos jsonb default '{}'::jsonb,
+    created_at timestamptz default now(),
+    updated_at timestamptz default now()
+);
+create index if not exists idx_ci_hojas_vida_empleado on public.ci_hojas_vida(empleado_id);
+alter table public.ci_hojas_vida enable row level security;
+do $$
+begin
+  if to_regclass('public.ci_hojas_vida') is not null then
+    execute 'drop policy if exists ci_hojas_vida_public_select on public.ci_hojas_vida';
+  end if;
+end $$;
 
 -- ── persons / person_candidate_documents: solo personal con sesión ─────────
 drop policy if exists persons_select_anon on public.persons;
