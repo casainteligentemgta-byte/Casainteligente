@@ -1,3 +1,5 @@
+import { hoyIsoCaracas } from '@/lib/almacen/corregirAnioFechaDocumento';
+
 const EXTRACTION_PROMPT = `Extrae datos de esta factura o nota de entrega venezolana.
 
 ORIENTACIÓN: la foto puede estar rotada, inclinada o tomada de lado. Oriéntala mentalmente (0°, 90°, 180° o 270°) ANTES de leer. No dejes de extraer porque el documento esté de costado.
@@ -23,7 +25,7 @@ OBLIGATORIO — Tabla de detalle (cuerpo de la factura o nota):
 - Si la tabla tiene muchas filas CON cantidad, inclúyelas todas.
 
 Encabezado:
-- invoice_number, supplier_name, supplier_rif (emisor, no el cliente), date (YYYY-MM-DD), total_amount (total en Bs, con IVA si así figura en el documento).
+- invoice_number, supplier_name, supplier_rif (emisor, no el cliente), date (YYYY-MM-DD; el año civil actual en Venezuela se indica al final del prompt), total_amount (total en Bs, con IVA si así figura en el documento).
 - receptor_nombre y receptor_rif: el cliente o comprador a nombre de quien está la factura (bloque "Cliente", "Razón social del comprador", "Señores"). Si no figura, "".
 - document_kind: "nota_entrega" si el documento dice "nota de entrega" (o equivalente) O no trae precios / todos los precios están en 0. "factura" si es factura fiscal con precios.
 
@@ -37,7 +39,14 @@ IMÁGENES: son PARTES SOLAPADAS de la MISMA factura, en orden de arriba hacia ab
 - Si el total no se ve, deja total_amount en 0. No inventes el total.`;
 
 export function promptExtraccionConHint(hint?: string | null, album = false): string {
-  const base = album ? `${EXTRACTION_PROMPT}\n${PROMPT_ALBUM_PARTES}` : EXTRACTION_PROMPT;
+  const anioActual = hoyIsoCaracas().slice(0, 4);
+  const fechaHint =
+    `\nFECHA: el año civil actual en Venezuela es ${anioActual}. ` +
+    `Si el dígito del año es dudoso (p. ej. 2020 vs ${anioActual}), usa ${anioActual}. ` +
+    `No inventes años de 2020–2023 en un documento reciente.`;
+  const base = album
+    ? `${EXTRACTION_PROMPT}\n${PROMPT_ALBUM_PARTES}${fechaHint}`
+    : `${EXTRACTION_PROMPT}${fechaHint}`;
   const h = String(hint ?? '').trim();
   if (!h) return base;
   return `${base}

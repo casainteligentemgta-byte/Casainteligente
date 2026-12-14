@@ -10,6 +10,7 @@ import {
   prepararExtractedNotaEntrega,
   preciosDocumentoEnCero,
 } from './notaEntregaCanal';
+import { corregirAnioFechaDocumento } from '@/lib/almacen/corregirAnioFechaDocumento';
 
 describe('detección de nota de entrega', () => {
   test('el mensaje de revisión es el texto genérico exacto', () => {
@@ -70,6 +71,27 @@ describe('detección de nota de entrega', () => {
     assert.equal(r.esNota, false);
     assert.equal(r.requiere_revision, false);
     assert.equal(r.mensaje_error, null);
+  });
+
+  test('corrige año 2020 en nota_entrega_telegram y en factura', () => {
+    const nota = prepararExtractedNotaEntrega({
+      document_kind: 'nota_entrega_telegram',
+      invoice_number: '00000269',
+      date: '2020-12-11',
+      total_amount: 0,
+    });
+    assert.equal(nota.esNota, true);
+    assert.equal(nota.extracted.date, corregirAnioFechaDocumento('2020-12-11'));
+    assert.notEqual(String(nota.extracted.date).slice(0, 4), '2020');
+
+    const factura = prepararExtractedNotaEntrega({
+      document_kind: 'factura',
+      date: '2020-12-11',
+      total_amount: 40,
+      items: [{ unit_price: 40 }],
+    });
+    assert.equal(factura.esNota, false);
+    assert.equal(factura.extracted.date, corregirAnioFechaDocumento('2020-12-11'));
   });
 });
 
