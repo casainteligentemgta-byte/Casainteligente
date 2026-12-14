@@ -1,6 +1,6 @@
--- Copia numérica de 379a+379b: el CLI de Preview solo aplica archivos ^[0-9]+_*.sql
--- (379a_ y 379b_ se omiten). Idempotente: CREATE OR REPLACE / ADD COLUMN IF NOT EXISTS.
--- En prod, si 379a/379b ya corrieron, esto es no-op.
+-- Antes 379a_ + 379b_: el CLI de Preview no trata esas versiones como locales
+-- (no son ^[0-9]+_) y el segundo push fallaba con "Remote migration versions not found".
+-- Idempotente: CREATE OR REPLACE / ADD COLUMN IF NOT EXISTS.
 
 -- 379: conciliación de recepción de campo (nota o emergencia) con compra de Procura.
 --
