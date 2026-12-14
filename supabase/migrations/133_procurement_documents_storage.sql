@@ -1,4 +1,5 @@
 -- Archivo original de factura / presupuesto (PDF o imagen) en Storage.
+-- purchase_invoices se crea en 132 (CREATE IF NOT EXISTS) por si Preview parte vacío.
 
 insert into storage.buckets (id, name, public)
 values ('procurement-documents', 'procurement-documents', false)

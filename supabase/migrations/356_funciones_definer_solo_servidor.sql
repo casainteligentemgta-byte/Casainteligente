@@ -38,7 +38,14 @@ declare
   ];
 begin
   foreach f in array firmas loop
-    execute format('revoke execute on function %s from public, anon, authenticated', f);
-    execute format('grant execute on function %s to service_role', f);
+    begin
+      execute format('revoke execute on function %s from public, anon, authenticated', f);
+      execute format('grant execute on function %s to service_role', f);
+    exception
+      when undefined_function then
+        raise notice '356 skip función inexistente: %', f;
+      when undefined_object then
+        raise notice '356 skip objeto inexistente: %', f;
+    end;
   end loop;
 end $$;

@@ -42,6 +42,12 @@ create index if not exists idx_ci_usuarios_sistema_telegram_activo
 comment on table public.ci_usuarios_sistema_telegram is
   'Usuarios autorizados del bot de compras; rol validado antes de cada acción.';
 
+-- 20261022150000 / 20261022150001 corren por versión antes de 230 en Preview vacío.
+alter table public.ci_usuarios_sistema_telegram
+  add column if not exists es_project_manager boolean not null default false;
+alter table public.ci_usuarios_sistema_telegram
+  add column if not exists roles_adicionales text[] not null default '{}';
+
 -- Extensión ci_procuras
 alter table public.ci_procuras
   add column if not exists capitulo_maestro_id uuid

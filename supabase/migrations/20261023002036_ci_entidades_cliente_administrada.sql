@@ -31,7 +31,18 @@ comment on column public.ci_entidades.tipo is
 comment on column public.ci_entidades.customer_id is
   'Cliente enlazado (solo cliente_administrada). Nombre y RIF se leen de customers; no se copian.';
 
+alter table public.ci_entidades
+  drop constraint if exists ci_entidades_nombre_requerido_check;
+
+alter table public.ci_entidades
+  add constraint ci_entidades_nombre_requerido_check
+    check (customer_id is not null or (nombre is not null and btrim(nombre) <> ''));
+
 -- Clasificación de gastos propios de entidad: se agrega Tecnología.
+-- Preview: esta versión corre antes de 222; se crea la columna si falta.
+alter table public.contabilidad_compras
+  add column if not exists clasificacion_gasto_entidad text;
+
 do $$
 declare
   c record;
@@ -46,6 +57,9 @@ begin
     execute format('alter table public.contabilidad_compras drop constraint %I', c.conname);
   end loop;
 end $$;
+
+alter table public.contabilidad_compras
+  drop constraint if exists contabilidad_compras_clasificacion_gasto_entidad_check;
 
 alter table public.contabilidad_compras
   add constraint contabilidad_compras_clasificacion_gasto_entidad_check

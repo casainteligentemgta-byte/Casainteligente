@@ -43,6 +43,9 @@ set items = k.items_nuevos,
 from con_costo k
 where b.id = k.id and b.items is distinct from k.items_nuevos;
 
+-- Preview: `modificado` se añadió en prod fuera de cadena (398 llega después).
+alter table public.products add column if not exists modificado timestamptz;
+
 -- Catálogo: esos servicios pasan a costo = mitad del precio (y a «Servicio» si no tenían categoría).
 update public.products
 set costo = round(precio / 2, 2),

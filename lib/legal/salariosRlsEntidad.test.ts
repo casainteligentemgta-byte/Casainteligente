@@ -78,6 +78,7 @@ describe('RLS de ci_empleados por entidad (migración 380)', () => {
 describe('vista insumos (migración 381)', () => {
   it('concede SELECT autenticado y política USING true en ci_insumos', () => {
     assert.match(sql381, /GRANT SELECT ON TABLE public\.ci_insumos TO authenticated/)
+    assert.match(sql381, /to_regclass\('public\.ci_insumos'\)/)
     const using = bloquePolitica(sql381, 'ci_insumos_select_auth')
     assert.match(using.trim(), /^true$/i)
     assert.doesNotMatch(sql381, /FOR INSERT|FOR UPDATE|FOR DELETE|TO anon/)

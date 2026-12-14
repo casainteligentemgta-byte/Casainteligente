@@ -1,4 +1,12 @@
 -- Vistas RRHH consolidadas + RPC conciliación compra vía Telegram (PR-XXXX).
+-- Preview: oficio/status se añadieron en prod fuera de cadena (297 llega después).
+
+alter table public.ci_empleados
+  add column if not exists oficio text;
+alter table public.ci_empleados
+  add column if not exists status text;
+alter table public.ci_empleados
+  add column if not exists proyecto_id uuid references public.ci_proyectos (id) on delete set null;
 
 -- Personal activo (obreros en nómina / asignados)
 create or replace view public.ci_personal_activos as

@@ -12,6 +12,28 @@
 -- Mapeo: super_admin y entidad_admin = todos los permisos. director = permisos de pm_obra.
 -- rrhh = equipo.gestionar (salarios se controlan en la migración 374).
 
+-- Preview: 139 creó usuario_id + rol text; en prod hay user_id y rol enum.
+alter table public.ci_usuarios_roles
+  add column if not exists user_id uuid references auth.users (id) on delete cascade;
+
+update public.ci_usuarios_roles
+set user_id = usuario_id
+where user_id is null and usuario_id is not null;
+
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'ci_usuarios_roles'
+      and column_name = 'rol'
+      and udt_name = 'text'
+  ) then
+    alter table public.ci_usuarios_roles
+      alter column rol type public.ci_rol_sistema using rol::public.ci_rol_sistema;
+  end if;
+end $$;
+
 -- 1) Matriz rol → permiso.
 CREATE TABLE IF NOT EXISTS public.ci_rol_permisos (
   rol public.ci_rol_sistema NOT NULL,
@@ -77,8 +99,8 @@ AS $$
   SELECT EXISTS (
     SELECT 1
     FROM public.ci_usuarios_roles ur
-    JOIN public.ci_rol_permisos rp ON rp.rol = ur.rol
-    WHERE ur.user_id = auth.uid()
+    JOIN public.ci_rol_permisos rp ON rp.rol::text = ur.rol::text
+    WHERE ur.usuario_id = auth.uid()
       AND rp.permiso = p_permiso
   );
 $$;

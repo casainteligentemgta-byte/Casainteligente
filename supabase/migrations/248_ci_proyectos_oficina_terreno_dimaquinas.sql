@@ -18,7 +18,8 @@ begin
    limit 1;
 
   if v_dima_id is null then
-    raise exception 'No se encontró entidad DIMAQUINAS';
+    raise notice 'No se encontró entidad DIMAQUINAS; skip 248 (base vacía / Preview)';
+    return;
   end if;
 
   select p.customer_id into v_customer_id
@@ -29,7 +30,8 @@ begin
    limit 1;
 
   if v_customer_id is null then
-    raise exception 'No hay customer_id de referencia en proyectos DIMAQUINAS';
+    raise notice 'No hay customer_id de referencia en proyectos DIMAQUINAS; skip 248 (base vacía / Preview)';
+    return;
   end if;
 
   select id into v_ofi_proy_id

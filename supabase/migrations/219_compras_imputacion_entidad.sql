@@ -11,6 +11,9 @@ create index if not exists idx_contabilidad_compras_imputacion
 comment on column public.contabilidad_compras.imputacion is
   'obra = costo directo de proyecto (entra en valuación AD). entidad = gasto del patrono (excluido de AD).';
 
+-- CREATE OR REPLACE no puede cambiar la lista de columnas de 148.
+drop view if exists public.ci_compras;
+
 create or replace view public.ci_compras as
 select
   id,

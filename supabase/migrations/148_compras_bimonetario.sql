@@ -24,6 +24,10 @@ set
   moneda_original = coalesce(moneda_original, moneda, 'VES')
 where monto_ves is null or monto_usd is null or moneda_original is null;
 
+-- CREATE OR REPLACE no puede cambiar nombres/orden de columnas de una vista existente
+-- (145 definió otra forma). DROP IF EXISTS es no-op en prod (148 ya aplicada).
+drop view if exists public.ci_compras;
+
 create or replace view public.ci_compras as
 select
   id,

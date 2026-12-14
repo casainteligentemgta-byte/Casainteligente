@@ -4,7 +4,7 @@ alter table public.contabilidad_compras
   add column if not exists clasificacion_gasto_entidad text
     check (
       clasificacion_gasto_entidad is null
-      or clasificacion_gasto_entidad in ('operacional', 'administrativo', 'servicio')
+      or clasificacion_gasto_entidad in ('operacional', 'administrativo', 'servicio', 'tecnologia')
     );
 
 create index if not exists idx_contabilidad_compras_clasif_entidad
