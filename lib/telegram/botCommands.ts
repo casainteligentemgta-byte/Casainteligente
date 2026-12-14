@@ -22,6 +22,7 @@ export const TELEGRAM_BOT_COMMANDS: Array<{ command: string; description: string
   { command: 'salida', description: 'Salida: obrero, despacho, traspaso o merma' },
   { command: 'bitacora', description: 'Bitácora de obra por nota de voz' },
   { command: 'agua', description: 'Registro agua: camión, PPM y litros' },
+  { command: 'camion', description: 'Camión a granel: placa, fotos y m³' },
   { command: 'stock', description: 'Stock guiado o por obra/material' },
   { command: 'cancelar', description: 'Cancelar flujo y volver al menú' },
 ];
@@ -47,6 +48,7 @@ export const TELEGRAM_BOT_COMMANDS_DEPOSITARIO: Array<{ command: string; descrip
   { command: 'salida', description: 'Salida: obrero, despacho, traspaso o merma' },
   { command: 'formato', description: 'Plantilla de un mensaje (sin internet)' },
   { command: 'agua', description: 'Registro agua: camión, PPM y litros' },
+  { command: 'camion', description: 'Camión a granel: placa, fotos y m³' },
   { command: 'stock', description: 'Stock guiado o por obra/material' },
   { command: 'cancelar', description: 'Cancelar flujo y volver al menú' },
 ];
@@ -57,7 +59,7 @@ export const COMANDOS_DEPOSITARIO_PERMITIDOS = new Set(
 );
 
 export const MENSAJE_NO_DISPONIBLE_DEPOSITARIO =
-  '⛔ Esa función no está disponible para el depositario. Use /factura, /ingreso, /salida, /formato, /agua o /stock.';
+  '⛔ Esa función no está disponible para el depositario. Use /factura, /ingreso, /salida, /formato, /agua, /camion o /stock.';
 
 /**
  * Texto HTML de /menu (una sola fuente para no divergir del menú nativo).
@@ -80,7 +82,8 @@ export function mensajeMenuTelegram(opts?: { depositario?: boolean; comprador?: 
       '• /nota — foto de la nota de entrega\n' +
       '• /credito — créditos abiertos y marcar pagado\n\n' +
       '<b>Campo</b>\n' +
-      '• /agua — camión, PPM, litros\n\n' +
+      '• /agua — camión, PPM, litros\n' +
+      '• /camion — camión a granel (arena, piedra)\n\n' +
       '<b>Consultas</b>\n' +
       '• /stock — guiado (entidad → obra → almacén)\n\n' +
       '<b>Agenda personal</b>\n' +
@@ -105,7 +108,8 @@ export function mensajeMenuTelegram(opts?: { depositario?: boolean; comprador?: 
     '<b>Salidas</b>\n' +
     '• /salida — obrero, despacho, traspaso o merma\n\n' +
     '<b>Campo</b>\n' +
-    '• /bitacora — nota de voz · /agua — camión, PPM, litros\n\n' +
+    '• /bitacora — nota de voz · /agua — camión, PPM, litros\n' +
+    '• /camion — camión a granel (arena, piedra)\n\n' +
     '<b>Consultas</b>\n' +
     '• /stock — guiado (entidad → obra → almacén)\n' +
     '• /stock &lt;obra&gt; o /stock &lt;material&gt;\n\n' +
@@ -126,7 +130,7 @@ export function mensajeAyudaTelegram(opts?: { depositario?: boolean; comprador?:
       '<b>Facturas</b>: /facturas (foto)\n' +
       '<b>Notas de entrega</b>: /nota (foto)\n' +
       '<b>Créditos</b>: /credito\n' +
-      '<b>Campo</b>: /agua\n' +
+      '<b>Campo</b>: /agua /camion\n' +
       '<b>Agenda</b>: /agenda /limpiar_agenda\n' +
       '<b>Técnico IA</b>: /tecnico\n' +
       '<b>Stock</b>: /stock\n\n' +
@@ -143,7 +147,7 @@ export function mensajeAyudaTelegram(opts?: { depositario?: boolean; comprador?:
     '<b>Ingresos</b>: /ingreso\n' +
     '<b>Salidas</b>: /salida\n' +
     '<b>Formato fijo</b> (obra sin señal): /formato\n' +
-    '<b>Campo</b>: /bitacora /agua\n' +
+    '<b>Campo</b>: /bitacora /agua /camion\n' +
     '<b>Agenda</b>: /agenda /limpiar_agenda\n' +
     '<b>Técnico IA</b>: /tecnico ¿cuántos W consume la H9c?\n' +
     '<b>Stock</b>: /stock · /stock rancho flamboyant · /stock cemento\n\n' +

@@ -30,6 +30,10 @@ type FakeBucket = {
     opts?: unknown,
   ) => Promise<{ data: Array<{ name: string; id: string | null }> | null; error: { message: string } | null }>;
   remove: (rutas: string[]) => Promise<{ data: Array<{ name: string }> | null; error: { message: string } | null }>;
+  createSignedUrl: (
+    ruta: string,
+    segundos: number,
+  ) => Promise<{ data: { signedUrl: string } | null; error: { message: string } | null }>;
   createSignedUrls: (
     rutas: string[],
     segundos: number,
@@ -99,6 +103,14 @@ class Consulta implements PromiseLike<Resultado> {
   }
   gt(col: string, v: number): this {
     this.filtros.push((f) => Number(f[col]) > v);
+    return this;
+  }
+  gte(col: string, v: unknown): this {
+    this.filtros.push((f) => String(f[col] ?? '') >= String(v ?? ''));
+    return this;
+  }
+  lte(col: string, v: unknown): this {
+    this.filtros.push((f) => String(f[col] ?? '') <= String(v ?? ''));
     return this;
   }
   in(col: string, vs: unknown[]): this {
@@ -262,6 +274,10 @@ export function crearFakeSupabase(
           db.subidas = db.subidas.filter((s) => !borrar.has(s));
           return { data: rutas.map((name) => ({ name })), error: null };
         },
+        createSignedUrl: async (ruta) => ({
+          data: { signedUrl: `https://storage.test/firmado/${bucket}/${ruta}` },
+          error: null,
+        }),
         createSignedUrls: async (rutas) => ({
           data: rutas.map((ruta) => ({ signedUrl: `https://storage.test/firmado/${bucket}/${ruta}` })),
           error: null,

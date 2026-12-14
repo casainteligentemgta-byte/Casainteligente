@@ -12,6 +12,7 @@ describe('permisos de almacén en Telegram', () => {
     assert.equal(esCallbackMovimientoAlmacenTelegram('sg:merma'), true)
     assert.equal(esCallbackMovimientoAlmacenTelegram('cg:pendientes'), true)
     assert.equal(esCallbackMovimientoAlmacenTelegram('cg:ingreso_sin_nota'), true)
+    assert.equal(esCallbackMovimientoAlmacenTelegram('cg:camion'), true)
     assert.equal(esCallbackMovimientoAlmacenTelegram('ig:sinnota'), true)
     assert.equal(esCallbackMovimientoAlmacenTelegram('mr:ok'), true)
     assert.equal(esCallbackMovimientoAlmacenTelegram('cg:factura_ia'), false)

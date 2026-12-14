@@ -101,6 +101,14 @@ import {
   manejarTextoLitrosAguaTelegram,
 } from '@/lib/telegram/aguaRegistro';
 import {
+  esCallbackCamionGranel,
+  esFlujoCamionGranel,
+  manejarCallbackCamionGranel,
+  manejarComandoCamionGranelTelegram,
+  manejarFotoCamionGranel,
+  manejarTextoCamionGranel,
+} from '@/lib/telegram/camionGranelTelegram';
+import {
   manejarFotoEntradaSalidaTelegram,
   manejarOrigenSalidaTelegram,
   manejarTextoObservacionEntradaSalida,
@@ -145,7 +153,7 @@ import {
   esCallbackLiberarCuarentena,
   manejarCallbackLiberarCuarentenaTelegram,
 } from '@/lib/telegram/liberarCuarentenaPicker';
-import { esComandoAgua } from '@/lib/telegram/parseComandoTelegram';
+import { esComandoAgua, esComandoCamion } from '@/lib/telegram/parseComandoTelegram';
 import {
   MENSAJE_AYUDA_TELEGRAM,
   MENSAJE_MENU_TELEGRAM,
@@ -388,6 +396,11 @@ async function aplicarComando(
 
   if (cmd.comandoAgua) {
     await manejarComandoAguaTelegram(supabase, chatId, userId);
+    return;
+  }
+
+  if (cmd.comandoCamion) {
+    await manejarComandoCamionGranelTelegram(supabase, chatId);
     return;
   }
 
@@ -1049,6 +1062,17 @@ export async function handleTelegramCallbackQuery(
       return NextResponse.json({ ok: true, callback: 'agua' });
     }
 
+    if (esCallbackCamionGranel(cq.data)) {
+      const handledCamion = await manejarCallbackCamionGranel(admin.client, {
+        chatId,
+        callbackId: cq.id,
+        data: cq.data,
+      });
+      if (handledCamion) {
+        return NextResponse.json({ ok: true, callback: 'camion_granel' });
+      }
+    }
+
     const handledAsignar = await manejarCallbackAsignarObraTelegram(admin.client, {
       chatId,
       callbackId: cq.id,
@@ -1279,6 +1303,16 @@ export async function handleTelegramWebhookPost(reqOrUpdate: Request | TelegramU
       return NextResponse.json({ ok: true, command: 'agua' });
     }
 
+    if (texto && esComandoCamion(texto)) {
+      try {
+        await manejarComandoCamionGranelTelegram(supabase, chatId);
+      } catch (err) {
+        console.error('[telegram /camion]', err);
+        await avisoErrorTelegram(chatId, err);
+      }
+      return NextResponse.json({ ok: true, command: 'camion' });
+    }
+
     if (texto && !texto.startsWith('/')) {
       const { esMensajeFormatoFijo } = await import('@/lib/telegram/formatoFijoMovimiento');
       if (esMensajeFormatoFijo(texto)) {
@@ -1470,6 +1504,11 @@ export async function handleTelegramWebhookPost(reqOrUpdate: Request | TelegramU
       if (litrosAgua.handled) {
         return NextResponse.json({ ok: true, agua_litros: litrosAgua.motivo ?? true });
       }
+
+      const textoCamion = await manejarTextoCamionGranel(supabase, chatId, texto);
+      if (textoCamion) {
+        return NextResponse.json({ ok: true, camion_granel_texto: true });
+      }
     }
 
     if (texto) {
@@ -1487,7 +1526,7 @@ export async function handleTelegramWebhookPost(reqOrUpdate: Request | TelegramU
       if (texto.startsWith('/')) {
         await sendTelegramMessage(
           chatId,
-          '❌ Comando no reconocido.\n<code>/ingreso</code> · <code>/salida</code> · <code>/agua</code>\n<code>/ayuda</code>',
+          '❌ Comando no reconocido.\n<code>/ingreso</code> · <code>/salida</code> · <code>/agua</code> · <code>/camion</code>\n<code>/ayuda</code>',
           { parse_mode: 'HTML' },
         );
         return NextResponse.json({ ok: true, unknown_command: true });
@@ -1945,6 +1984,34 @@ export async function handleTelegramWebhookPost(reqOrUpdate: Request | TelegramU
       });
       if (fotoAgua.handled) {
         return NextResponse.json({ ok: true, agua: fotoAgua.motivo ?? true });
+      }
+
+      const fotoCamion = await (async () => {
+        const photos = msg.photo;
+        if (!photos?.length) return false;
+        const estadoCamion = await getTelegramEstado(supabase, chatId);
+        if (!esFlujoCamionGranel(estadoCamion)) return false;
+        const fileId = photos[photos.length - 1]?.file_id;
+        if (!fileId) return false;
+        try {
+          const { downloadTelegramFile, mimeFromTelegramPath } = await import('@/lib/telegram/botApi');
+          const { buffer, filePath } = await downloadTelegramFile(fileId);
+          const ext = filePath.split('.').pop() ?? 'jpg';
+          return manejarFotoCamionGranel({
+            supabase,
+            chatId,
+            buffer,
+            mimeType: mimeFromTelegramPath(filePath),
+            ext,
+          });
+        } catch (err) {
+          console.error('[telegram /camion foto]', err);
+          await sendTelegramMessage(chatId, '❌ No se pudo guardar la foto.', { parse_mode: 'HTML' });
+          return true;
+        }
+      })();
+      if (fotoCamion) {
+        return NextResponse.json({ ok: true, camion_granel_foto: true });
       }
     }
 

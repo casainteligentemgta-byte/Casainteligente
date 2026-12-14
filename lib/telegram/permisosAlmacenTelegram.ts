@@ -26,6 +26,7 @@ const ACCIONES_INGRESO_DEPOSITARIO = new Set([
   'nota_ingreso_ia',
   'nota_ingreso_manual',
   'ingreso_sin_nota',
+  'camion',
 ]);
 
 export function esCallbackMovimientoAlmacenTelegram(data: string): boolean {

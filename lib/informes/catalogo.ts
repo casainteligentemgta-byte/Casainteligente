@@ -1,6 +1,13 @@
 /** Catálogo del Centro de Informes (pack 1). */
 
-export type InformeId = 'compras' | 'cadena-procura' | 'stock' | 'rentabilidad' | 'movimientos-almacen' | 'conciliacion';
+export type InformeId =
+  | 'compras'
+  | 'cadena-procura'
+  | 'stock'
+  | 'rentabilidad'
+  | 'movimientos-almacen'
+  | 'conciliacion'
+  | 'camiones';
 
 export type InformeDef = {
   id: InformeId;
@@ -53,5 +60,12 @@ export const INFORMES_PACK1: InformeDef[] = [
     titulo: 'Conciliación factura · recepción · stock',
     descripcion: 'Qué facturó cada compra, qué llegó, qué está en tránsito y dónde no cuadra el ledger.',
     fuentes: ['purchase_invoices', 'quality_inspections', 'inv_movimientos', 'inventario_stock'],
+  },
+  {
+    id: 'camiones',
+    href: '/informes/camiones',
+    titulo: 'Camiones a granel',
+    descripcion: 'Viajes de arena, piedra y agregados: viajes, m³, placa, fotos y proveedor.',
+    fuentes: ['ci_viajes_granel', 'Telegram /camion'],
   },
 ];

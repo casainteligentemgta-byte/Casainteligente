@@ -75,6 +75,7 @@ export async function enviarMenuIngreso(_supabase: SupabaseClient, chatId: strin
           [{ text: '🧾 Factura en mano', callback_data: `${PREFIX_CARGA}ingreso_ia` }],
           [{ text: '📝 Sin nota', callback_data: `${PREFIX_CARGA}ingreso_sin_nota` }],
           [{ text: '🔄 Préstamo / transferencia', callback_data: `${PREFIX_CARGA}ingreso_prestamo` }],
+          [{ text: '🚛 Camión a granel', callback_data: `${PREFIX_CARGA}camion` }],
         ],
       },
     },
@@ -139,6 +140,13 @@ export async function manejarCallbackCarga(
     case 'ingreso_prestamo':
       await manejarComandoPrestamoIngresoTelegram(supabase, params.chatId);
       return true;
+    case 'camion': {
+      const { manejarComandoCamionGranelTelegram } = await import(
+        '@/lib/telegram/camionGranelTelegram'
+      );
+      await manejarComandoCamionGranelTelegram(supabase, params.chatId);
+      return true;
+    }
     default:
       return false;
   }

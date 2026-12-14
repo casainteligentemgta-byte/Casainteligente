@@ -12,6 +12,7 @@ import {
 import { manejarComandoStockConsultaTelegram } from '@/lib/telegram/stockConsultaTelegram';
 import { telegramSupabaseAdmin } from '@/lib/telegram/supabaseAdmin';
 import { manejarComandoAguaTelegram } from '@/lib/telegram/aguaRegistro';
+import { manejarComandoCamionGranelTelegram } from '@/lib/telegram/camionGranelTelegram';
 import { manejarComandoIngresoFacturaTelegram } from '@/lib/telegram/ingresoFacturaTelegram';
 import { manejarComandoIngresoTelegram } from '@/lib/telegram/menuIngresoSalidaTelegram';
 import {
@@ -20,7 +21,7 @@ import {
   manejarComandoNotaEntregaTelegram,
   manejarComandoEmergenciaTelegram,
 } from '@/lib/telegram/ingresoManualTelegram';
-import { esComandoAgua, primerTokenComando } from '@/lib/telegram/parseComandoTelegram';
+import { esComandoAgua, esComandoCamion, primerTokenComando } from '@/lib/telegram/parseComandoTelegram';
 import {
   handleTelegramWebhookPost,
   handleTelegramCallbackQuery,
@@ -164,6 +165,32 @@ export async function handleTelegramWebhookRoutePost(req: Request) {
       });
     }
     return respuestaWebhook({ ok: true, command: 'agua' });
+  }
+
+  if (esComandoCamion(text)) {
+    const admin = telegramSupabaseAdmin();
+    if (!admin.ok) {
+      try {
+        await sendTelegramMessage(
+          chatId,
+          '⚠️ Servidor sin <b>SUPABASE_SERVICE_ROLE_KEY</b>. Contacte al administrador.',
+          { parse_mode: 'HTML' },
+        );
+      } catch (err) {
+        console.error('[telegram webhook] /camion sin supabase admin', err);
+      }
+      return respuestaWebhook({ ok: true, error: 'supabase_admin' });
+    }
+    try {
+      await manejarComandoCamionGranelTelegram(admin.client, chatId);
+    } catch (err) {
+      console.error('[telegram webhook] /camion', err);
+      return respuestaWebhook({
+        ok: true,
+        error: err instanceof Error ? err.message : 'camion_command_failed',
+      });
+    }
+    return respuestaWebhook({ ok: true, command: 'camion' });
   }
 
   if (
