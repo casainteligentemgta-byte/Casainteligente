@@ -108,9 +108,9 @@ async function upsertEmpleado(
       .select('id')
       .single();
     if (retry.error || !retry.data) return { error: error?.message ?? retry.error?.message ?? 'No se creó el expediente' };
-    return { id: (retry.data as { id: string }).id };
+    return { id: (retry.data as unknown as { id: string }).id };
   }
-  return { id: (ins as { id: string }).id };
+  return { id: (ins as unknown as { id: string }).id };
 }
 
 export type GenerarContratoObraOk = {
@@ -209,8 +209,9 @@ export async function generarContratoObraDeterminada(
   };
 
   let contratoId: string;
-  if (exist?.id) {
-    contratoId = exist.id;
+  const existId = (exist as unknown as { id?: string } | null)?.id;
+  if (existId) {
+    contratoId = existId;
     const { error } = await admin.from('ci_contratos_empleado_obra').update(patch as never).eq('id', contratoId);
     if (error) return { error: error.message, status: 500 };
   } else {
@@ -220,7 +221,7 @@ export async function generarContratoObraDeterminada(
       .select('id')
       .single();
     if (error || !ins) return { error: error?.message ?? 'No se creó el contrato', status: 500 };
-    contratoId = (ins as { id: string }).id;
+    contratoId = (ins as unknown as { id: string }).id;
   }
 
   await registrarExpedienteObraYEntidad(admin, {
@@ -253,7 +254,7 @@ export async function regenerarPdfContratoObra(
     .eq('id', contratoId)
     .maybeSingle();
   if (error || !row) return { error: error?.message ?? 'Contrato no encontrado' };
-  const c = row as {
+  const c = row as unknown as {
     empleado_id: string;
     obra_id?: string | null;
     proyecto_id?: string | null;

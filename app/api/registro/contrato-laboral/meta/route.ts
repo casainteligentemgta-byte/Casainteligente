@@ -34,7 +34,11 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: 'Empleado no encontrado' }, { status: 404 });
   }
 
-  const e = emp as { nombre_completo: string | null; documento: string | null; cedula: string | null };
+  const e = emp as unknown as {
+    nombre_completo: string | null;
+    documento: string | null;
+    cedula: string | null;
+  };
 
   const returnPath = `/registro/contrato-laboral/${encodeURIComponent(contratoId)}?token=${encodeURIComponent(token)}`;
   const prev = await previewContratoObreroPlantilla(admin.client, contratoId, {
@@ -56,7 +60,7 @@ export async function GET(req: Request) {
     console.warn('[contrato-laboral meta] columnas de archivo:', archQ.error.message);
   }
 
-  const ar = (archQ.data ?? null) as {
+  const ar = (archQ.data ?? null) as unknown as {
     laboral_pdf_storage_path?: string | null;
     laboral_pdf_generado_at?: string | null;
     laboral_constancia_aceptacion_storage_path?: string | null;

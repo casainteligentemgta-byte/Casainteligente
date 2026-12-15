@@ -31,7 +31,7 @@ export async function GET(req: Request) {
     .select('storage_path_firmado,storage_path_borrador,laboral_pdf_storage_path,plantilla_codigo')
     .eq('id', contratoId)
     .maybeSingle();
-  const a = arch as {
+  const a = arch as unknown as {
     storage_path_firmado?: string | null;
     storage_path_borrador?: string | null;
     laboral_pdf_storage_path?: string | null;

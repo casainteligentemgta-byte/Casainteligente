@@ -32,7 +32,8 @@ export async function PATCH(req: Request) {
       .eq('id', body.entidad_id)
       .maybeSingle();
     const rm = {
-      ...((cur as { registro_mercantil?: Record<string, unknown> } | null)?.registro_mercantil ?? {}),
+      ...((cur as unknown as { registro_mercantil?: Record<string, unknown> } | null)
+        ?.registro_mercantil ?? {}),
       circunscripcion: e.rmOficina,
       fecha: e.rmFecha,
       numero: e.rmNumero,

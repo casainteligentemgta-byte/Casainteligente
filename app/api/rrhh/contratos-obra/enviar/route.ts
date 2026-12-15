@@ -67,7 +67,7 @@ export async function POST(req: Request) {
   }> = [];
 
   for (const r of rows ?? []) {
-    const row = r as {
+    const row = r as unknown as {
       id: string;
       obra_id?: string | null;
       proyecto_id?: string | null;

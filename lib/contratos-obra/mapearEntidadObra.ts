@@ -7,6 +7,12 @@ function str(v: unknown): string {
   return v == null ? '' : String(v).trim();
 }
 
+function rowDict(data: unknown): Record<string, unknown> {
+  return data && typeof data === 'object' && !Array.isArray(data)
+    ? (data as Record<string, unknown>)
+    : {};
+}
+
 function sexoDesdeGenero(raw: unknown): SexoContrato | '' {
   const t = str(raw).toUpperCase();
   if (t === 'F' || t === 'FEMENINO') return 'F';
@@ -80,7 +86,7 @@ export async function cargarEmpresa(admin: SupabaseClient, entidadId: string): P
   ];
   for (const sel of selects) {
     const { data, error } = await admin.from('ci_entidades').select(sel).eq('id', entidadId).maybeSingle();
-    if (!error && data) return empresaDesdeEntidadRow(data as Record<string, unknown>);
+    if (!error && data) return empresaDesdeEntidadRow(rowDict(data));
   }
   return null;
 }
@@ -94,7 +100,7 @@ export async function cargarObra(admin: SupabaseClient, proyectoId: string): Pro
   ];
   for (const sel of selects) {
     const { data, error } = await admin.from('ci_proyectos').select(sel).eq('id', proyectoId).maybeSingle();
-    if (!error && data) return obraDesdeProyectoRow(data as Record<string, unknown>);
+    if (!error && data) return obraDesdeProyectoRow(rowDict(data));
   }
   return null;
 }
