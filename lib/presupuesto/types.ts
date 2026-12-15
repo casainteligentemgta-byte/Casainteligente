@@ -2,7 +2,7 @@
 export interface PresupuestoVistaItem {
   nombre: string;
   categoria: string | null;
-  /** Descripción corta del producto (opcional, sin imagen en el documento). */
+  /** Reservado: el documento al cliente no muestra descripción de catálogo. */
   descripcion?: string | null;
   qty: number;
   unitPrice: number;

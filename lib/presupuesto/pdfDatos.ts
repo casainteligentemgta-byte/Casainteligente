@@ -40,7 +40,7 @@ export function budgetPdfDataDesdeDocumento(
     notas: doc.notas,
     items: doc.items.map((i) => ({
       nombre: i.nombre,
-      descripcion: i.descripcion,
+      descripcion: null,
       qty: i.qty,
       unitPrice: i.unitPrice,
       discount: i.discount,

@@ -25,7 +25,7 @@ describe('documento del cliente', () => {
     assert.equal(items[0]!.qty, 2);
   });
 
-  it('conserva descripción y descuento; no copia costo', () => {
+  it('omite la descripción de catálogo; conserva descuento; no copia costo', () => {
     const it = itemDocumentoDesdeJson({
       qty: 2,
       unit_price: 100,
@@ -33,7 +33,7 @@ describe('documento del cliente', () => {
       product_data: { nombre: 'CÁMARA IP', descripcion: 'visión nocturna', costo: 40, utilidad: 8 },
     });
     assert.equal(it.nombre, 'Cámara ip');
-    assert.equal(it.descripcion, 'Visión nocturna');
+    assert.equal(it.descripcion, null);
     assert.equal(it.lineTotal, 180);
     assert.equal(it.descuentoUsd, 20);
     assert.equal('costo' in it, false);
@@ -67,7 +67,7 @@ describe('documento del cliente', () => {
     assert.equal(doc.ivaMonto, 160);
     assert.equal(doc.totalConIva, 1160);
     assert.equal(doc.totalBs, 46400);
-    assert.equal(doc.items[0]!.descripcion, 'Instalación');
+    assert.equal(doc.items[0]!.descripcion, null);
     assert.equal('total_cost' in doc, false);
     assert.equal('costo' in doc.items[0]!, false);
     assert.match(JSON.stringify(doc), /04141234567/);

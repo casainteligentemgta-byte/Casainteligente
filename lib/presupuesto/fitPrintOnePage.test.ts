@@ -87,7 +87,7 @@ describe('buildPresupuestoPrintHtml', () => {
     assert.equal((out[0] as { imagen?: unknown }).imagen, undefined);
   });
 
-  it('conserva descripción y descuento; muestra IVA en el HTML', () => {
+  it('omite descripción de catálogo; conserva descuento e IVA en el HTML', () => {
     const html = buildPresupuestoPrintHtml(
       {
         customer_name: 'Cliente Demo',
@@ -106,7 +106,8 @@ describe('buildPresupuestoPrintHtml', () => {
       },
       { tasaBcv: 40, tasaBcvFecha: '2026-03-05' },
     );
-    assert.match(html, /Visión nocturna/);
+    assert.match(html, /Cámara/);
+    assert.doesNotMatch(html, /Visión nocturna/);
     assert.match(html, /Desc\. 10%/);
     assert.match(html, /IVA \(16%\)/);
     assert.match(html, /TOTAL CON IVA/);

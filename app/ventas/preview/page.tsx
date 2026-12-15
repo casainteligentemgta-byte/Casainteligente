@@ -15,7 +15,7 @@ import {
     totalConIvaDe,
     totalReferencialBs,
 } from '@/lib/presupuesto/iva';
-import { lineaPresupuestoTitulo, textoPresupuesto, tituloPresupuestoPlano } from '@/lib/presupuesto/presentacion';
+import { lineaPresupuestoTitulo, tituloPresupuestoPlano } from '@/lib/presupuesto/presentacion';
 import { fechaDocumentoDeBudget, formatFechaPresupuestoLarga } from '@/lib/presupuesto/fecha';
 import type { PresupuestoVista } from '@/lib/presupuesto/types';
 import { urlChatWhatsApp } from '@/lib/presupuesto/whatsapp';
@@ -42,7 +42,7 @@ function budgetRowToPreviewPayload(
             typeof pd.nombre === 'string' ? pd.nombre : pd.nombre != null ? String(pd.nombre) : '';
         return {
             nombre: tituloPresupuestoPlano(nombreBruto),
-            descripcion: typeof pd.descripcion === 'string' ? pd.descripcion : null,
+            descripcion: null,
             qty: r.qty,
             unitPrice: r.unit_price,
             discount: r.discount ?? 0,
@@ -113,11 +113,10 @@ function sanitizePreviewItems(raw: unknown): PresupuestoVista['items'] {
     return raw.map((it) => {
         const o = it && typeof it === 'object' ? (it as Record<string, unknown>) : {};
         const nombre = pickItemNombre(o);
-        const descRaw = typeof o.descripcion === 'string' ? o.descripcion : '';
         return {
             nombre,
             categoria: null,
-            descripcion: descRaw.trim() ? tituloPresupuestoPlano(descRaw) : null,
+            descripcion: null,
             qty: Number(o.qty) || 0,
             unitPrice: Number(o.unitPrice) || 0,
             discount: Number(o.discount) || 0,
@@ -607,8 +606,7 @@ export default function PreviewPage() {
                             const notasBloque = data.notas?.trim() ? `\nNotas: ${data.notas.trim()}\n` : '';
                             const text = `PRESUPUESTO ${PRESUPUESTO_BRAND.nombreLegal}\nNro: ${data.numero}\nFecha: ${data.fecha}\nCliente: ${data.cliente} ${data.rif ? `(${data.rif})` : ''}${notasBloque}${'─'.repeat(50)}\n${data.items.map((i) => {
                                 const nom = lineaPresupuestoTitulo(i.nombre);
-                                const desc = i.descripcion ? textoPresupuesto(tituloPresupuestoPlano(i.descripcion)) : '';
-                                return `${i.qty}x ${nom}${desc ? ` — ${desc}` : ''} — $${fmt(lineTotal(i))}`;
+                                return `${i.qty}x ${nom} — $${fmt(lineTotal(i))}`;
                             }).join('\n')}\n${'─'.repeat(50)}\nTOTAL CON IVA: $${fmt(totalConIva)}`;
                             navigator.clipboard.writeText(text);
                         }}
@@ -868,11 +866,6 @@ export default function PreviewPage() {
                                         <p style={{ fontSize: '13px', fontWeight: 500, color: '#0F172A', lineHeight: 1.3, wordBreak: 'break-word' }}>
                                             {lineaPresupuestoTitulo(item.nombre)}
                                         </p>
-                                        {item.descripcion ? (
-                                            <p style={{ fontSize: '11px', color: '#64748B', marginTop: 2, lineHeight: 1.35 }}>
-                                                {textoPresupuesto(tituloPresupuestoPlano(item.descripcion))}
-                                            </p>
-                                        ) : null}
                                         {item.discount > 0 ? (
                                             <p style={{ fontSize: '11px', color: '#C2410C', marginTop: 2 }}>
                                                 Desc. {item.discount}%

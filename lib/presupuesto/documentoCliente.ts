@@ -14,7 +14,7 @@ import {
   totalConIvaDe,
   totalReferencialBs,
 } from './iva';
-import { lineaPresupuestoTitulo, textoPresupuesto, tituloPresupuestoPlano } from './presentacion';
+import { lineaPresupuestoTitulo } from './presentacion';
 
 export type DocumentoItemCliente = {
   nombre: string;
@@ -78,14 +78,14 @@ export function itemDocumentoDesdeJson(row: unknown): DocumentoItemCliente {
       ? (r.product_data as Record<string, unknown>)
       : r;
   const nombreBruto = str(r.nombre || pd.nombre) || 'Ítem';
-  const descBruta = str(r.descripcion ?? pd.descripcion);
   const qty = num(r.qty);
   const unitPrice = num(r.unit_price ?? r.unitPrice);
   const discount = num(r.discount);
   const lineTotal = redondearCentimos(unitPrice * (1 - discount / 100) * qty);
   return {
     nombre: lineaPresupuestoTitulo(nombreBruto),
-    descripcion: descBruta ? textoPresupuesto(tituloPresupuestoPlano(descBruta)) : null,
+    // Solo el título del producto: la descripción de catálogo no va al cliente.
+    descripcion: null,
     qty,
     unitPrice,
     discount,
