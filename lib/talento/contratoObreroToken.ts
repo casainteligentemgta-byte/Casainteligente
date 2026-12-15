@@ -26,7 +26,9 @@ export async function contratoObreroPorToken(
 
   const { data: c, error: e1 } = await admin
     .from('ci_contratos_empleado_obra')
-    .select('id, empleado_id, estado_contrato, obrero_aceptacion_contrato_at')
+    .select(
+      'id, empleado_id, estado_contrato, obrero_aceptacion_contrato_at, token_aceptacion, token_aceptacion_expires_at',
+    )
     .eq('id', cid)
     .maybeSingle();
 
@@ -38,21 +40,30 @@ export async function contratoObreroPorToken(
     empleado_id: string;
     estado_contrato?: string | null;
     obrero_aceptacion_contrato_at?: string | null;
+    token_aceptacion?: string | null;
+    token_aceptacion_expires_at?: string | null;
   };
 
-  const { data: e, error: e2 } = await admin
-    .from('ci_empleados')
-    .select('id, token_registro, token')
-    .eq('id', row.empleado_id)
-    .maybeSingle();
+  const tokAcept = String(row.token_aceptacion ?? '').trim();
+  if (tokAcept && tok === tokAcept) {
+    if (row.token_aceptacion_expires_at && new Date() > new Date(row.token_aceptacion_expires_at)) {
+      return { ok: false, error: 'El enlace ha expirado', status: 410 };
+    }
+  } else {
+    const { data: e, error: e2 } = await admin
+      .from('ci_empleados')
+      .select('id, token_registro, token')
+      .eq('id', row.empleado_id)
+      .maybeSingle();
 
-  if (e2 || !e) return { ok: false, error: 'Empleado no encontrado', status: 404 };
+    if (e2 || !e) return { ok: false, error: 'Empleado no encontrado', status: 404 };
 
-  const emp = e as { id: string; token_registro: string | null; token: string | null };
-  const regTok = String(emp.token_registro ?? '').trim();
-  const legTok = String(emp.token ?? '').trim();
-  if (tok !== regTok && tok !== legTok) {
-    return { ok: false, error: 'Token inválido', status: 403 };
+    const emp = e as { id: string; token_registro: string | null; token: string | null };
+    const regTok = String(emp.token_registro ?? '').trim();
+    const legTok = String(emp.token ?? '').trim();
+    if (tok !== regTok && tok !== legTok) {
+      return { ok: false, error: 'Token inválido', status: 403 };
+    }
   }
 
   return {

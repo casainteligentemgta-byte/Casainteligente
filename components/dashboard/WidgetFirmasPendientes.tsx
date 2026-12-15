@@ -87,7 +87,12 @@ export default function WidgetFirmasPendientes() {
         obra_sitio:ci_proyectos!ci_contratos_empleado_obra_obra_id_fkey ( nombre )
       `,
       )
-      .eq('estado_contrato', 'firmado_electronico')
+      .in('estado_contrato', [
+        'firmado_electronico',
+        'firmado_por_trabajador',
+        'aceptado_digital',
+        'contrafirmado',
+      ])
       .order('created_at', { ascending: false });
 
     if (err) {

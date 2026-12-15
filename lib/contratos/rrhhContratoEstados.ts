@@ -24,6 +24,14 @@ export function normalizarEstadoContrato(raw: string | null | undefined): Estado
       return ESTADO_CONTRATO.ACEPTADO_DIGITAL;
     case ESTADO_CONTRATO.FIRMADO_ACTIVO:
       return ESTADO_CONTRATO.FIRMADO_Y_ARCHIVADO;
+    case 'firmado_por_trabajador':
+      return ESTADO_CONTRATO.ACEPTADO_DIGITAL;
+    case 'contrafirmado':
+      return ESTADO_CONTRATO.FIRMADO_Y_ARCHIVADO;
+    case 'enviado':
+    case 'visto':
+    case 'correccion_solicitada':
+      return ESTADO_CONTRATO.GENERADO_PENDIENTE;
     default:
       return ESTADO_CONTRATO.GENERADO_PENDIENTE;
   }
