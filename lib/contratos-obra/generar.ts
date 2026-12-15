@@ -11,7 +11,8 @@ import {
 } from '@/lib/contratos/contratosStorage';
 import { bufferPdfContratoObra } from '@/lib/contratos-obra/pdfBuffer';
 import { cargarEmpresa, cargarObra } from '@/lib/contratos-obra/mapearEntidadObra';
-import { ESTADO_CONTRATO_OBRA, type DatosTrabajadorContrato, type FirmasContratoPdf } from '@/lib/contratos-obra/tipos';
+import { textoContratoLleno } from '@/lib/contratos-obra/plantillas';
+import { ESTADO_CONTRATO_OBRA, INGRESO_SEMANAL_USD, type DatosTrabajadorContrato, type FirmasContratoPdf } from '@/lib/contratos-obra/tipos';
 import { buildUrlContratoTrabajador } from '@/lib/contratos-obra/urlPublica';
 import { resolverOficio } from '@/lib/rrhh/cargaMasivaObreros';
 import { tipoVacantePorNivel } from '@/lib/constants/cargosObreros';
@@ -195,6 +196,16 @@ export async function generarContratoObraDeterminada(
     salario_basico_diario_ves: datos.salarioBasicoDiarioBs,
     whatsapp_enviado_at: null,
     email_enviado_at: null,
+    // Columnas NOT NULL del esquema original (migración 025); no son el flujo nuevo.
+    monto_acordado_usd: INGRESO_SEMANAL_USD[datos.categoria],
+    porcentaje_inicial: 0,
+    texto_legal: textoContratoLleno({
+      empresa,
+      obra,
+      trabajador: datos,
+      correlativo: opts.correlativo,
+      fechaFirmaIso: datos.fechaInicio,
+    }),
   };
 
   let contratoId: string;

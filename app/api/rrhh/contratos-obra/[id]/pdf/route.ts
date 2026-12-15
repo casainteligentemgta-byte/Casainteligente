@@ -36,7 +36,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   }
   const buf = Buffer.from(await dl.data.arrayBuffer());
   const ced = (r.datos_trabajador?.cedula ?? id).replace(/[^A-Za-z0-9-]/g, '_');
-  return new NextResponse(buf, {
+  return new NextResponse(new Uint8Array(buf), {
     headers: {
       'Content-Type': 'application/pdf',
       'Content-Disposition': `attachment; filename="contrato-${ced}.pdf"`,

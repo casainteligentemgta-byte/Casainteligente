@@ -26,7 +26,7 @@ export async function GET(req: Request) {
 
   const { data: entidades } = await admin.client
     .from('ci_entidades')
-    .select('id,nombre,nombre_legal,rif')
+    .select('id,nombre,nombre_comercial,rif')
     .order('nombre', { ascending: true })
     .limit(400);
   const { data: proyectos } = await admin.client
@@ -79,7 +79,10 @@ export async function GET(req: Request) {
   }
 
   return NextResponse.json({
-    entidades: entidades ?? [],
+    entidades: (entidades ?? []).map((e) => {
+      const row = e as { nombre?: string | null; nombre_comercial?: string | null };
+      return { ...row, ...e, nombre_legal: row.nombre_comercial ?? row.nombre };
+    }),
     proyectos: proyectos ?? [],
     empresa,
     obra,

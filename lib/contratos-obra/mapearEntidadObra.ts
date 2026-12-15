@@ -66,37 +66,37 @@ export function obraDesdeProyectoRow(row: Record<string, unknown>): DatosObraCon
 }
 
 const SELECT_ENTIDAD =
-  'id,nombre,nombre_legal,nombre_comercial,rif,domicilio_fiscal,direccion_fiscal,municipio_fiscal,estado_fiscal,representante_legal,rep_legal_nombre,rep_legal_cedula,rep_legal_cargo,rep_legal_estado_civil,rep_legal_nacionalidad,rep_legal_genero,registro_mercantil';
+  'id,nombre,nombre_comercial,rif,domicilio_fiscal,direccion_fiscal,municipio_fiscal,estado_fiscal,representante_legal,rep_legal_nombre,rep_legal_cedula,rep_legal_cargo,rep_legal_estado_civil,rep_legal_nacionalidad,rep_legal_genero,registro_mercantil';
 
 const SELECT_PROYECTO =
   'id,nombre,nombre_proyecto,entidad_id,obra_ubicacion,fase_tecnica_contrato,domicilio_procesal_contrato,expediente_obra,sindicato_convenio,acta_convenio_fecha';
 
 export async function cargarEmpresa(admin: SupabaseClient, entidadId: string): Promise<DatosEmpresaContrato | null> {
-  const { data, error } = await admin.from('ci_entidades').select(SELECT_ENTIDAD).eq('id', entidadId).maybeSingle();
-  if (error || !data) {
-    const lite = await admin
-      .from('ci_entidades')
-      .select('id,nombre,nombre_legal,rif,domicilio_fiscal,direccion_fiscal,representante_legal,rep_legal_nombre,rep_legal_cedula,rep_legal_cargo,registro_mercantil')
-      .eq('id', entidadId)
-      .maybeSingle();
-    if (lite.error || !lite.data) return null;
-    return empresaDesdeEntidadRow(lite.data as Record<string, unknown>);
+  const selects = [
+    SELECT_ENTIDAD,
+    'id,nombre,nombre_legal,rif,domicilio_fiscal,direccion_fiscal,representante_legal,rep_legal_nombre,rep_legal_cedula,rep_legal_cargo,registro_mercantil',
+    'id,nombre,nombre_comercial,rif,domicilio_fiscal,direccion_fiscal,representante_legal,rep_legal_nombre,rep_legal_cedula,rep_legal_cargo,registro_mercantil',
+    'id,nombre,rif,registro_mercantil',
+  ];
+  for (const sel of selects) {
+    const { data, error } = await admin.from('ci_entidades').select(sel).eq('id', entidadId).maybeSingle();
+    if (!error && data) return empresaDesdeEntidadRow(data as Record<string, unknown>);
   }
-  return empresaDesdeEntidadRow(data as Record<string, unknown>);
+  return null;
 }
 
 export async function cargarObra(admin: SupabaseClient, proyectoId: string): Promise<DatosObraContrato | null> {
-  const { data, error } = await admin.from('ci_proyectos').select(SELECT_PROYECTO).eq('id', proyectoId).maybeSingle();
-  if (error || !data) {
-    const lite = await admin
-      .from('ci_proyectos')
-      .select('id,nombre,nombre_proyecto,entidad_id,obra_ubicacion,fase_tecnica_contrato')
-      .eq('id', proyectoId)
-      .maybeSingle();
-    if (lite.error || !lite.data) return null;
-    return obraDesdeProyectoRow(lite.data as Record<string, unknown>);
+  const selects = [
+    SELECT_PROYECTO,
+    'id,nombre,nombre_proyecto,entidad_id,obra_ubicacion,fase_tecnica_contrato',
+    'id,nombre,nombre_proyecto,entidad_id,ubicacion_texto',
+    'id,nombre,entidad_id',
+  ];
+  for (const sel of selects) {
+    const { data, error } = await admin.from('ci_proyectos').select(sel).eq('id', proyectoId).maybeSingle();
+    if (!error && data) return obraDesdeProyectoRow(data as Record<string, unknown>);
   }
-  return obraDesdeProyectoRow(data as Record<string, unknown>);
+  return null;
 }
 
 export { SELECT_ENTIDAD, SELECT_PROYECTO };

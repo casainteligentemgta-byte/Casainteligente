@@ -44,7 +44,7 @@ export async function PATCH(req: Request) {
     const { error } = await admin.client
       .from('ci_entidades')
       .update({
-        nombre_legal: e.razonSocial || undefined,
+        nombre_comercial: e.razonSocial || undefined,
         domicilio_fiscal: e.domicilio || null,
         direccion_fiscal: e.domicilio || null,
         rif: e.rif || null,

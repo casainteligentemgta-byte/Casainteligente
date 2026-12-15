@@ -45,7 +45,7 @@ export async function GET(req: Request) {
   }
   if (!files.length) return NextResponse.json({ error: 'No hay PDFs para esta obra.' }, { status: 404 });
   const zip = zipArchivos(files);
-  return new NextResponse(zip, {
+  return new NextResponse(new Uint8Array(zip), {
     headers: {
       'Content-Type': 'application/zip',
       'Content-Disposition': `attachment; filename="contratos-obra-${proyectoId.slice(0, 8)}.zip"`,
