@@ -19,7 +19,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     .eq('id', id)
     .maybeSingle();
   if (error || !row) return NextResponse.json({ error: error?.message ?? 'No encontrado' }, { status: 404 });
-  const r = row as {
+  const r = row as unknown as {
     storage_path_firmado?: string | null;
     storage_path_borrador?: string | null;
     laboral_pdf_storage_path?: string | null;

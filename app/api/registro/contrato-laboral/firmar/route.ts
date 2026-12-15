@@ -41,14 +41,14 @@ export async function POST(req: Request) {
     .select('datos_trabajador,estado_contrato,empleado_id')
     .eq('id', v.contratoId)
     .maybeSingle();
-  const t = (row as { datos_trabajador?: DatosTrabajadorContrato } | null)?.datos_trabajador;
+  const t = (row as unknown as { datos_trabajador?: DatosTrabajadorContrato } | null)?.datos_trabajador;
   const cedula = t?.cedula ?? '';
   const conf = String(body.cedula_confirmacion ?? '');
   if (!cedula || !cedulaAuthCoincide(cedula, conf)) {
     return NextResponse.json({ error: 'La cédula de confirmación no coincide.' }, { status: 400 });
   }
 
-  const estado = String((row as { estado_contrato?: string } | null)?.estado_contrato ?? '');
+  const estado = String((row as unknown as { estado_contrato?: string } | null)?.estado_contrato ?? '');
   if (estado === ESTADO_CONTRATO_OBRA.CONTRAFIRMADO || estado === 'firmado_y_archivado') {
     return NextResponse.json({ error: 'Este contrato ya está cerrado.' }, { status: 409 });
   }

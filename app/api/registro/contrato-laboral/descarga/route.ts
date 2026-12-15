@@ -42,7 +42,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: sel?.message ?? 'Contrato no encontrado' }, { status: 404 });
   }
 
-  const r = row as {
+  const r = row as unknown as {
     laboral_pdf_storage_path?: string | null;
     laboral_constancia_aceptacion_storage_path?: string | null;
     obrero_aceptacion_contrato_at?: string | null;

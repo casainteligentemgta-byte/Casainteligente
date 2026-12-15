@@ -31,7 +31,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     .select('estado_contrato,firma_trabajador_png_path')
     .eq('id', id)
     .maybeSingle();
-  const estado = String((row as { estado_contrato?: string } | null)?.estado_contrato ?? '');
+  const estado = String((row as unknown as { estado_contrato?: string } | null)?.estado_contrato ?? '');
   if (estado !== ESTADO_CONTRATO_OBRA.FIRMADO_POR_TRABAJADOR && estado !== 'aceptado_digital' && estado !== 'firmado_electronico') {
     return NextResponse.json(
       { error: 'El trabajador debe firmar antes de la contrafirma.' },
@@ -40,7 +40,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   }
 
   let trabajadorPng: string | undefined;
-  const pngPath = String((row as { firma_trabajador_png_path?: string } | null)?.firma_trabajador_png_path ?? '').trim();
+  const pngPath = String(
+    (row as unknown as { firma_trabajador_png_path?: string } | null)?.firma_trabajador_png_path ?? '',
+  ).trim();
   if (pngPath) {
     const dl = await admin.client.storage.from('contratos').download(pngPath);
     if (!dl.error && dl.data) {

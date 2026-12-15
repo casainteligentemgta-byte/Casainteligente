@@ -52,7 +52,7 @@ export async function GET(req: Request) {
       .limit(500);
     const base = urlPublicaDesdeRequest(req);
     contratos = (rows ?? []).map((r) => {
-      const row = r as Record<string, unknown>;
+      const row = r as unknown as Record<string, unknown>;
       const datos = (row.datos_trabajador ?? {}) as Record<string, string>;
       const token = String(row.token_aceptacion ?? '');
       const id = String(row.id);
@@ -80,8 +80,19 @@ export async function GET(req: Request) {
 
   return NextResponse.json({
     entidades: (entidades ?? []).map((e) => {
-      const row = e as { nombre?: string | null; nombre_comercial?: string | null };
-      return { ...row, ...e, nombre_legal: row.nombre_comercial ?? row.nombre };
+      const row = e as unknown as {
+        id?: string;
+        nombre?: string | null;
+        nombre_comercial?: string | null;
+        rif?: string | null;
+      };
+      return {
+        id: row.id ?? '',
+        nombre: row.nombre ?? null,
+        nombre_comercial: row.nombre_comercial ?? null,
+        rif: row.rif ?? null,
+        nombre_legal: row.nombre_comercial ?? row.nombre ?? null,
+      };
     }),
     proyectos: proyectos ?? [],
     empresa,

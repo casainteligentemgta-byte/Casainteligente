@@ -30,8 +30,8 @@ export async function POST(req: Request) {
     .select('datos_trabajador,estado_contrato')
     .eq('id', v.contratoId)
     .maybeSingle();
-  const actual = ((row as { datos_trabajador?: DatosTrabajadorContrato } | null)?.datos_trabajador ??
-    {}) as DatosTrabajadorContrato;
+  const actual = ((row as unknown as { datos_trabajador?: DatosTrabajadorContrato } | null)
+    ?.datos_trabajador ?? {}) as DatosTrabajadorContrato;
   const merged = { ...actual };
   for (const k of CAMPOS_EDITABLES) {
     if (body.datos && k in body.datos && body.datos[k] != null) {
@@ -39,7 +39,9 @@ export async function POST(req: Request) {
     }
   }
 
-  const estado = String((row as { estado_contrato?: string } | null)?.estado_contrato ?? '');
+  const estado = String(
+    (row as unknown as { estado_contrato?: string } | null)?.estado_contrato ?? '',
+  );
   if (
     estado === ESTADO_CONTRATO_OBRA.FIRMADO_POR_TRABAJADOR ||
     estado === ESTADO_CONTRATO_OBRA.CONTRAFIRMADO ||

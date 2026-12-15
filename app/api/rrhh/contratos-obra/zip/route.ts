@@ -25,7 +25,7 @@ export async function GET(req: Request) {
 
   const files: Array<{ nombre: string; datos: Buffer }> = [];
   for (const r of rows ?? []) {
-    const row = r as {
+    const row = r as unknown as {
       id: string;
       storage_path_firmado?: string | null;
       storage_path_borrador?: string | null;
