@@ -80,16 +80,11 @@ export function sanitizeBudgetItemsForPrint(raw: unknown): BudgetItemJson[] {
           ? String(nombreRaw)
           : '';
     const nombre = tituloPresupuestoPlano(nombreBase) || 'Ítem';
-    const descRaw = pdIn.descripcion;
-    const descripcion =
-      typeof descRaw === 'string' && descRaw.trim()
-        ? tituloPresupuestoPlano(descRaw)
-        : null;
     return {
       qty: Number(r.qty) || 0,
       unit_price: Number(r.unit_price) || 0,
       discount: Number(r.discount) || 0,
-      product_data: { nombre, categoria: null, descripcion },
+      product_data: { nombre, categoria: null, descripcion: null },
     };
   });
 }
@@ -113,9 +108,6 @@ export function buildPresupuestoPrintHtml(
   const rows = items
     .map((it) => {
       const nombre = lineaPresupuestoTitulo(it.product_data?.nombre, 'Ítem');
-      const desc = it.product_data?.descripcion
-        ? `<div class="item-desc">${escapeHtml(it.product_data.descripcion)}</div>`
-        : '';
       const descue =
         (it.discount ?? 0) > 0
           ? `<div class="item-disc">Desc. ${escapeHtml(String(it.discount))}%</div>`
@@ -124,7 +116,7 @@ export function buildPresupuestoPrintHtml(
       const up = it.unit_price ?? 0;
       const sub = lineTotal(it);
       return `<tr>
-        <td><strong>${escapeHtml(nombre)}</strong>${desc}${descue}</td>
+        <td><strong>${escapeHtml(nombre)}</strong>${descue}</td>
         <td class="num">${fmt(up)}</td>
         <td class="num">${qty}</td>
         <td class="num"><strong>${fmt(sub)}</strong></td>
@@ -217,7 +209,6 @@ export function buildPresupuestoPrintHtml(
       line-height: 1.08;
     }
     .items-table td strong { font-weight: 700; line-height: 1.05; }
-    .item-desc { font-size: 7.5px; color: ${c.textoMuted}; margin-top: 1px; }
     .item-disc { font-size: 7.5px; color: #c2410c; margin-top: 1px; }
     .items-table td img, .items-table td picture { display: none !important; width: 0 !important; height: 0 !important; }
     .items-table tbody tr:nth-child(even) td { background: #f8fafc; }

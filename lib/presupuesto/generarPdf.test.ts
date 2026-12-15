@@ -34,10 +34,10 @@ const doc: DocumentoPresupuestoCliente = {
 };
 
 describe('datos del PDF comercial', () => {
-  it('copia descuentos, descripción, IVA y Bs; no lleva costos', () => {
+  it('copia descuentos, IVA y Bs; no lleva descripción de catálogo ni costos', () => {
     const data = budgetPdfDataDesdeDocumento(doc, { logoSrc: 'https://x/logo.png' });
     assert.equal(data.numero, 'P-501');
-    assert.equal(data.items[0]!.descripcion, 'Visión nocturna');
+    assert.equal(data.items[0]!.descripcion, null);
     assert.equal(data.items[0]!.discount, 10);
     assert.equal(data.ivaPct, 16);
     assert.equal(data.totalConIva, 208.8);

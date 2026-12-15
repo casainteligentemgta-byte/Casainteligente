@@ -103,7 +103,6 @@ const styles = StyleSheet.create({
   colQty: { width: 40, textAlign: 'right' },
   colTotal: { width: 60, textAlign: 'right' },
   itemTitle: { fontSize: 9, fontWeight: 'bold', color: '#18181B' },
-  itemDesc: { fontSize: 7, color: '#71717A', marginTop: 2 },
   itemDisc: { fontSize: 7, color: '#C2410C', marginTop: 1 },
   totalsSection: {
     alignSelf: 'flex-end',
@@ -222,7 +221,6 @@ export const BudgetPDF = ({ data }: { data: BudgetPdfData }) => {
             <View key={idx} style={styles.tableRow}>
               <View style={styles.colDesc}>
                 <Text style={styles.itemTitle}>{item.nombre}</Text>
-                {item.descripcion ? <Text style={styles.itemDesc}>{item.descripcion}</Text> : null}
                 {item.discount > 0 ? (
                   <Text style={styles.itemDisc}>Desc. {item.discount}%</Text>
                 ) : null}

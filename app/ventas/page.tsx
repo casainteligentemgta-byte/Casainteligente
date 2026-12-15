@@ -1589,7 +1589,7 @@ function VentasContent() {
                                         items: items.map((i) => ({
                                             nombre: i.product.nombre,
                                             categoria: null,
-                                            descripcion: i.product.descripcion ?? null,
+                                            descripcion: null,
                                             qty: i.qty,
                                             unitPrice: i.unitPrice,
                                             discount: i.discount,
