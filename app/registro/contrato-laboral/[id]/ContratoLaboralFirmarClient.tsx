@@ -196,7 +196,17 @@ export default function ContratoLaboralFirmarClient({ contratoId }: { contratoId
             <section className="rounded-2xl bg-white p-4 shadow-sm">
               <h2 className="font-semibold">Lea el contrato</h2>
               {meta?.pdf_url ? (
-                <iframe title="Contrato" src={meta.pdf_url} className="mt-3 h-[70vh] w-full rounded-xl border" />
+                <>
+                  <iframe title="Contrato" src={meta.pdf_url} className="mt-3 h-[70vh] w-full rounded-xl border" />
+                  <a
+                    href={meta.pdf_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-2 inline-block text-sm font-semibold text-orange-700 underline"
+                  >
+                    Abrir contrato en PDF
+                  </a>
+                </>
               ) : null}
               <p className="mt-2 text-xs text-zinc-500">
                 La firma autógrafa y la huella dactilar se recogerán también el primer día de trabajo.

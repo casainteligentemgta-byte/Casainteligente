@@ -162,14 +162,61 @@ export function filasExcelContratoObra(rows: Record<string, unknown>[]): FilaExc
     .filter((f) => f.nombre || f.apellido || f.cedula || f.oficio);
 }
 
+/** CSV sin coercionar teléfonos/tabulador a fechas (SheetJS convierte «+58 0000000002» en 2/1/58). */
+function parseCsvFilas(text: string): Record<string, unknown>[] {
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim().length > 0);
+  if (!lines.length) return [];
+  const headers = splitCsvLine(lines[0]!);
+  return lines.slice(1).map((line) => {
+    const cols = splitCsvLine(line);
+    const row: Record<string, unknown> = {};
+    headers.forEach((h, i) => {
+      row[h] = cols[i] ?? '';
+    });
+    return row;
+  });
+}
+
+function splitCsvLine(line: string): string[] {
+  const out: string[] = [];
+  let cur = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]!;
+    if (quoted) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') {
+          cur += '"';
+          i++;
+        } else {
+          quoted = false;
+        }
+      } else {
+        cur += ch;
+      }
+    } else if (ch === '"') {
+      quoted = true;
+    } else if (ch === ',') {
+      out.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  out.push(cur.trim());
+  return out;
+}
+
 export function parseExcelContratoObra(buf: ArrayBuffer, filename?: string): {
   filas: FilaExcelContratoObra[];
   avisos: string[];
 } {
   const esCsv = (filename ?? '').toLowerCase().endsWith('.csv');
-  const wb = esCsv
-    ? XLSX.read(new TextDecoder().decode(buf), { type: 'string' })
-    : XLSX.read(buf, { type: 'array', cellDates: true });
+  if (esCsv) {
+    const rows = parseCsvFilas(new TextDecoder().decode(buf));
+    return { filas: filasExcelContratoObra(rows), avisos: ['Hoja usada: CSV (texto, sin coercionar fechas).'] };
+  }
+  const wb = XLSX.read(buf, { type: 'array', cellDates: true });
   const sheetName = wb.SheetNames[0];
   if (!sheetName) return { filas: [], avisos: ['El archivo no tiene hojas.'] };
   const ws = wb.Sheets[sheetName];

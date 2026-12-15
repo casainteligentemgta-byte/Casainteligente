@@ -30,6 +30,19 @@ describe('excel contrato obra determinada', () => {
     assert.equal(r.filas[0]!.nombre, 'Ana');
     assert.equal(r.filas[0]!.errores.length, 0);
   });
+
+  it('no convierte WhatsApp +58 000… ni tabulador a fechas en CSV', () => {
+    const csv = [
+      'nombre,apellido,cédula,WhatsApp,email,nacionalidad,sexo,estado civil,domicilio,oficio,número y nivel en el tabulador,categoría,tareas del oficio,conocimientos técnicos,fecha de inicio,si trabajó antes en el mismo oficio,salario básico diario en Bs',
+      'María Elena,Prueba Ayudante,V-00000002,+58 0000000002,maria.prueba.e2e@example.com,venezolana,F,Soltera,Pampatar,AYUDANTE,2.1 / 2,AYUDANTE,Apoyo,EPP,2026-12-16,sí,1800',
+    ].join('\n');
+    const r = parseExcelContratoObra(new TextEncoder().encode(csv).buffer as ArrayBuffer, 'lote.csv');
+    assert.equal(r.filas.length, 1);
+    assert.equal(r.filas[0]!.whatsapp, '580000000002');
+    assert.equal(r.filas[0]!.tabuladorNumero, '2.1');
+    assert.equal(r.filas[0]!.tabuladorNivel, '2');
+    assert.equal(r.filas[0]!.errores.length, 0);
+  });
 });
 
 describe('zip de PDFs', () => {
