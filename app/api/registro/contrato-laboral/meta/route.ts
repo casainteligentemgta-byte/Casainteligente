@@ -47,7 +47,7 @@ export async function GET(req: Request) {
   const archQ = await admin.client
     .from('ci_contratos_empleado_obra')
     .select(
-      'laboral_pdf_storage_path, laboral_pdf_generado_at, laboral_constancia_aceptacion_storage_path, laboral_escaneo_firmado_storage_path, laboral_escaneo_firmado_at',
+      'laboral_pdf_storage_path, laboral_pdf_generado_at, laboral_constancia_aceptacion_storage_path, laboral_escaneo_firmado_storage_path, laboral_escaneo_firmado_at, datos_trabajador, categoria_contrato, plantilla_codigo, correccion_mensaje, consentimiento_lopd_at, token_aceptacion_expires_at, visto_at',
     )
     .eq('id', v.contratoId)
     .maybeSingle();
@@ -62,6 +62,13 @@ export async function GET(req: Request) {
     laboral_constancia_aceptacion_storage_path?: string | null;
     laboral_escaneo_firmado_storage_path?: string | null;
     laboral_escaneo_firmado_at?: string | null;
+    datos_trabajador?: Record<string, unknown> | null;
+    categoria_contrato?: string | null;
+    plantilla_codigo?: string | null;
+    correccion_mensaje?: string | null;
+    consentimiento_lopd_at?: string | null;
+    token_aceptacion_expires_at?: string | null;
+    visto_at?: string | null;
   } | null;
 
   return NextResponse.json({
@@ -78,5 +85,13 @@ export async function GET(req: Request) {
     tiene_constancia_aceptacion: Boolean((ar?.laboral_constancia_aceptacion_storage_path ?? '').trim()),
     tiene_escaneo_firmado: Boolean((ar?.laboral_escaneo_firmado_storage_path ?? '').trim()),
     laboral_escaneo_firmado_at: ar?.laboral_escaneo_firmado_at ?? null,
+    datos_trabajador: ar?.datos_trabajador ?? null,
+    categoria_contrato: ar?.categoria_contrato ?? null,
+    plantilla_codigo: ar?.plantilla_codigo ?? null,
+    correccion_mensaje: ar?.correccion_mensaje ?? null,
+    consentimiento_lopd_at: ar?.consentimiento_lopd_at ?? null,
+    token_aceptacion_expires_at: ar?.token_aceptacion_expires_at ?? null,
+    visto_at: ar?.visto_at ?? null,
+    pdf_url: `/api/registro/contrato-laboral/pdf?contrato_id=${encodeURIComponent(v.contratoId)}&token=${encodeURIComponent(token)}`,
   });
 }

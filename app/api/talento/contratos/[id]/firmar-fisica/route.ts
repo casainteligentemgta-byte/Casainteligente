@@ -42,7 +42,12 @@ export async function POST(_req: Request, context: { params: { id: string } }) {
 
   const estado = (r.estado_contrato ?? '').trim();
   const aceptObrero = r.obrero_aceptacion_contrato_at != null;
-  const listoParaFirmaFisica = estado === 'firmado_electronico' || (estado === 'generado' && aceptObrero);
+  const listoParaFirmaFisica =
+    estado === 'firmado_electronico' ||
+    estado === 'firmado_por_trabajador' ||
+    estado === 'contrafirmado' ||
+    estado === 'aceptado_digital' ||
+    (estado === 'generado' && aceptObrero);
   if (!listoParaFirmaFisica) {
     return NextResponse.json(
       {

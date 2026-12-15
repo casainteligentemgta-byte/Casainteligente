@@ -35,7 +35,8 @@ export default function RrhhSubnavEnlaces({ proyectoModuloId = null, className =
   const vista = (search.get('vista') ?? '').trim();
   const activoSolicitar = path.startsWith('/rrhh/solicitud-personal');
   const activoCandidatos = enHub && (vista === 'candidatos' || vista === '');
-  const activoContratos = path.startsWith('/rrhh/contrato-trabajo-obrero');
+  const activoContratos =
+    path.startsWith('/rrhh/contrato-trabajo-obrero') || path.startsWith('/rrhh/contratos-obra');
   const activoNomina = path.startsWith('/rrhh/nomina');
 
   return (
