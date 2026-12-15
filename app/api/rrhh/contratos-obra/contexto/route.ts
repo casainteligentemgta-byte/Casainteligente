@@ -51,6 +51,11 @@ export async function PATCH(req: Request) {
         rep_legal_nombre: e.repNombre || null,
         rep_legal_cedula: e.repCedula || null,
         rep_legal_cargo: e.repCargo || null,
+        rep_legal_estado_civil: e.repEstadoCivil || null,
+        rep_legal_nacionalidad: e.repNacionalidad || null,
+        rep_legal_genero: e.repSexo || null,
+        municipio_fiscal: e.municipio || null,
+        estado_fiscal: e.estado || null,
         registro_mercantil: rm,
       } as never)
       .eq('id', body.entidad_id);

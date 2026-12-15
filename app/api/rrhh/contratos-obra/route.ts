@@ -2,7 +2,12 @@ import { NextResponse } from 'next/server';
 import { requireAlgunPermisoWeb } from '@/lib/auth/requirePermisoRoute';
 import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
 import { cargarEmpresa, cargarObra } from '@/lib/contratos-obra/mapearEntidadObra';
-import { ETIQUETA_ESTADO_CONTRATO_OBRA, type EstadoContratoObra } from '@/lib/contratos-obra/tipos';
+import {
+  ETIQUETA_ESTADO_CONTRATO_OBRA,
+  type DatosEmpresaContrato,
+  type DatosObraContrato,
+  type EstadoContratoObra,
+} from '@/lib/contratos-obra/tipos';
 import { buildUrlContratoTrabajador, urlPublicaDesdeRequest } from '@/lib/contratos-obra/urlPublica';
 import { enlaceWhatsApp } from '@/lib/rrhh/cargaMasivaObreros';
 import { mensajeWhatsappContratoObra } from '@/lib/contratos-obra/urlPublica';
@@ -30,8 +35,8 @@ export async function GET(req: Request) {
     .order('created_at', { ascending: false })
     .limit(400);
 
-  let empresa = null;
-  let obra = null;
+  let empresa: DatosEmpresaContrato | null = null;
+  let obra: DatosObraContrato | null = null;
   let contratos: unknown[] = [];
   if (proyectoId) {
     obra = await cargarObra(admin.client, proyectoId);
