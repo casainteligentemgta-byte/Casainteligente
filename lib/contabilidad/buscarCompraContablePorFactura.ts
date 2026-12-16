@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { normalizeInvoiceNumber } from '@/lib/contabilidad/deleteCompraRegistro';
+import { numeroFacturaRealONull } from '@/lib/contabilidad/numeroFacturaSinNumero';
 
 export type CompraContablePorFactura = {
   id: string;
@@ -105,8 +106,10 @@ export function extractedCoincideSinNumero(
   },
 ): boolean {
   const ex = extracted ?? {};
-  if (normalizeInvoiceNumber(String(ex.invoice_number ?? ''))) return false;
-  if (normalizeInvoiceNumber(params.invoice_number ?? '')) return false;
+  // Un número propio (NE-<fecha>-<id>) cuenta como «sin número»: así una nota ya
+  // confirmada sigue detectando la misma nota subida otra vez.
+  if (numeroFacturaRealONull(String(ex.invoice_number ?? ''))) return false;
+  if (numeroFacturaRealONull(params.invoice_number ?? '')) return false;
 
   const fechaA = String(ex.date ?? '').slice(0, 10);
   const fechaB = String(params.fecha ?? '').slice(0, 10);
@@ -216,7 +219,11 @@ export async function buscarPendienteCanalDuplicado(
     excluirId?: string;
   },
 ): Promise<PendienteCanalDuplicado | null> {
-  const variants = invoiceNumberVariants(params.invoice_number);
+  // «S/N» o número propio = sin número: se compara por proveedor + fecha + total,
+  // no «S/N» contra «S/N» (eso marcaba como duplicadas notas distintas del mismo proveedor).
+  const variants = numeroFacturaRealONull(params.invoice_number)
+    ? invoiceNumberVariants(params.invoice_number)
+    : [];
 
   const { data, error } = await supabase
     .from('ci_facturas_canal_pendientes')

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import type { CompraCondicionPago } from '@/types/inventario-obra';
+import { resolverNumeroFacturaCompra } from '@/lib/contabilidad/numeroFacturaSinNumero';
 
 export type LineaCompraInventarioInput = {
   material_id: string;
@@ -43,7 +44,12 @@ export async function registrarCompraInventario(
   const { data: factura, error: fErr } = await supabase
     .from('compras_facturas')
     .insert({
-      numero_factura: params.numeroFactura.trim().slice(0, 80) || 'S/N',
+      // Nunca «S/N»: chocaría con otra «S/N» del mismo proveedor (UNIQUE numero + RIF).
+      numero_factura: resolverNumeroFacturaCompra(params.numeroFactura, {
+        fecha: params.fechaEmision,
+        semilla: params.purchaseInvoiceId,
+        tipo: 'documento',
+      }).numero,
       proveedor_rif: (params.proveedorRif ?? 'S/R').trim().slice(0, 40) || null,
       proveedor_nombre: params.proveedorNombre.trim().slice(0, 200) || 'Proveedor',
       fecha_emision: params.fechaEmision.slice(0, 10),

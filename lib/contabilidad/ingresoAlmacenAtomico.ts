@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { resolverNumeroFacturaCompra } from '@/lib/contabilidad/numeroFacturaSinNumero';
 import type { LineaCompraInventarioInput } from '@/lib/almacen/registrarCompraInventario';
 
 export type ResultadoIngresoAlmacenAtomico = {
@@ -58,7 +59,12 @@ export async function completarIngresoAlmacenCompraAtomico(
     'ci_completar_ingreso_almacen_compra' as 'ci_registrar_ingreso_manual_campo',
     {
       p_purchase_invoice_id: params.purchaseInvoiceId.trim(),
-      p_numero_factura: params.numeroFactura.trim() || 'S/N',
+      // Nunca «S/N»: la RPC inserta en compras_facturas (UNIQUE numero + RIF).
+      p_numero_factura: resolverNumeroFacturaCompra(params.numeroFactura, {
+        fecha: params.fechaEmision,
+        semilla: params.purchaseInvoiceId,
+        tipo: 'documento',
+      }).numero,
       p_proveedor_rif: (params.proveedorRif ?? 'S/R').trim() || 'S/R',
       p_proveedor_nombre: params.proveedorNombre.trim() || 'Proveedor',
       p_fecha_emision: params.fechaEmision.slice(0, 10),
