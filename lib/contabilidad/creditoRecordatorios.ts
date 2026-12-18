@@ -5,7 +5,7 @@ import {
   creditoVisibleEnAlcance,
   formatearUsdCorto,
   htmlAnexoCreditosVencidos,
-  tecladoPagadoCredito,
+  tecladoRecordatorioCredito,
   textoPlazoCredito,
   tipoRecordatorioCredito,
   type AlcanceEntidadesCredito,
@@ -19,6 +19,7 @@ import {
 import {
   listarAdministradoresSistemaTelegram,
   listarUsuariosOrdenCompraTelegram,
+  parseTelegramIdNumerico,
   usuarioEsAdministradorProcura,
 } from '@/lib/compras/usuariosSistemaTelegram';
 import { personasNominaConRol } from '@/lib/almacen/depositariosNomina';
@@ -33,10 +34,6 @@ export type ResultadoRecordatoriosCredito = {
   errores: number;
 };
 
-function tablaAusente(message: string | undefined): boolean {
-  return /does not exist|42P01|schema cache/i.test(String(message ?? ''));
-}
-
 function escHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
@@ -48,8 +45,84 @@ export function mensajeRecordatorioCredito(c: CreditoAbierto, tipo: TipoRecordat
   return (
     `${urgencia} <b>${titulo}</b>\n` +
     `${escHtml(c.proveedor)} · #${escHtml(c.numeroFactura)} · ${escHtml(c.entidadNombre)}\n` +
-    `US$${formatearUsdCorto(c.saldoUsd)} · ${escHtml(textoPlazoCredito(c.diasHasta))}`
+    `US$${formatearUsdCorto(c.saldoUsd)} · ${escHtml(textoPlazoCredito(c.diasHasta))}\n` +
+    `Pulse <b>Registrar pago</b> para anotar el abono de esta factura.`
   );
+}
+
+export function normalizarChatIdRecordatorio(chatId: string | number | null | undefined): string {
+  const raw = String(chatId ?? '').trim();
+  if (!raw) return '';
+  const parsed = parseTelegramIdNumerico(raw);
+  if (parsed == null) return raw;
+  if (parsed === 0) return '';
+  return String(parsed);
+}
+
+/** Factura + día civil Caracas: un recordatorio por factura y fecha, sin importar el tipo. */
+export function claveFacturaDiaRecordatorio(purchaseInvoiceId: string, enviadoEl: string): string {
+  return `${String(purchaseInvoiceId).trim()}|${String(enviadoEl).slice(0, 10)}`;
+}
+
+export function destinatariosUnicosRecordatorio(
+  destinos: Array<{ chatId: string; nombre: string | null }>,
+): Array<{ chatId: string; nombre: string | null }> {
+  const seen = new Set<string>();
+  const out: Array<{ chatId: string; nombre: string | null }> = [];
+  for (const d of destinos) {
+    const id = normalizarChatIdRecordatorio(d.chatId);
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push({ chatId: id, nombre: d.nombre });
+  }
+  return out;
+}
+
+export type DecisionMarcaRecordatorio = 'enviar' | 'omitir' | 'enviar_sin_log';
+
+export function decisionTrasInsertarRecordatorio(error: {
+  message?: string;
+  code?: string;
+} | null): DecisionMarcaRecordatorio {
+  if (!error) return 'enviar';
+  const blob = `${error.code ?? ''} ${error.message ?? ''}`;
+  if (/23505|duplicate|unique/i.test(blob)) return 'omitir';
+  if (/does not exist|42P01|schema cache|PGRST205/i.test(blob)) return 'enviar_sin_log';
+  return 'omitir';
+}
+
+export type EnvioRecordatorioPlanificado = {
+  credito: CreditoAbierto;
+  tipo: TipoRecordatorioCredito;
+  destinos: Array<{ chatId: string; nombre: string | null }>;
+};
+
+export function prepararEnviosRecordatorioCredito(opts: {
+  candidatos: Array<{ credito: CreditoAbierto; tipo: TipoRecordatorioCredito }>;
+  responsablesPorId: Record<string, Array<{ chatId: string; nombre: string | null }>>;
+  yaReclamados: Iterable<string>;
+  hoyIso: string;
+}): { envios: EnvioRecordatorioPlanificado[]; omitidos: number } {
+  const reclamados = new Set(opts.yaReclamados);
+  const envios: EnvioRecordatorioPlanificado[] = [];
+  let omitidos = 0;
+  for (const { credito, tipo } of opts.candidatos) {
+    const clave = claveFacturaDiaRecordatorio(credito.purchaseInvoiceId, opts.hoyIso);
+    const destinos = destinatariosUnicosRecordatorio(
+      opts.responsablesPorId[credito.purchaseInvoiceId] ?? [],
+    );
+    if (!destinos.length) {
+      omitidos += 1;
+      continue;
+    }
+    if (reclamados.has(clave)) {
+      omitidos += 1;
+      continue;
+    }
+    reclamados.add(clave);
+    envios.push({ credito, tipo, destinos });
+  }
+  return { envios, omitidos };
 }
 
 export function creditosParaRecordarHoy(
@@ -102,7 +175,7 @@ export async function listarResponsablesCredito(
 ): Promise<Array<{ chatId: string; nombre: string | null }>> {
   const destinos = new Map<string, { chatId: string; nombre: string | null }>();
   const add = (chatId: string, nombre: string | null) => {
-    const id = String(chatId).trim();
+    const id = normalizarChatIdRecordatorio(chatId);
     if (!id) return;
     if (!destinos.has(id)) destinos.set(id, { chatId: id, nombre });
   };
@@ -150,24 +223,31 @@ export async function listarResponsablesCredito(
   return Array.from(destinos.values());
 }
 
-async function marcarEnviado(
+export async function reclamarRecordatorioFacturaDia(
   supabase: SupabaseClient,
-  purchaseInvoiceId: string,
-  tipo: TipoRecordatorioCredito,
-  hoy: string,
-  chatId: string,
+  params: {
+    purchaseInvoiceId: string;
+    tipo: TipoRecordatorioCredito;
+    hoy: string;
+    chatId: string;
+  },
 ): Promise<boolean> {
   const { error } = await supabase.from('contabilidad_credito_recordatorios').insert({
-    purchase_invoice_id: purchaseInvoiceId,
-    tipo,
-    enviado_el: hoy,
-    chat_id: chatId,
+    purchase_invoice_id: params.purchaseInvoiceId,
+    tipo: params.tipo,
+    enviado_el: params.hoy,
+    chat_id: normalizarChatIdRecordatorio(params.chatId),
   });
-  if (!error) return true;
-  if (/duplicate|unique|23505/i.test(error.message)) return false;
-  if (tablaAusente(error.message)) return true;
-  console.warn('[credito recordatorio] log', error.message);
-  return true;
+  const decision = decisionTrasInsertarRecordatorio(error);
+  if (decision === 'enviar') return true;
+  if (decision === 'enviar_sin_log') {
+    console.warn('[credito recordatorio] log ausente; se envía sin persistir');
+    return true;
+  }
+  if (error && !/23505|duplicate|unique/i.test(`${error.code ?? ''} ${error.message ?? ''}`)) {
+    console.warn('[credito recordatorio] log', error.message);
+  }
+  return false;
 }
 
 export async function enviarRecordatoriosCredito(
@@ -195,21 +275,50 @@ export async function enviarRecordatoriosCredito(
   const candidatos = creditosParaRecordarHoy(abiertos, incluirVencidos);
   result.candidatos = candidatos.length;
   const destinosSistema = await cargarDestinosSistema(supabase);
+  const responsablesPorId: Record<string, Array<{ chatId: string; nombre: string | null }>> = {};
+  for (const { credito } of candidatos) {
+    responsablesPorId[credito.purchaseInvoiceId] = await listarResponsablesCredito(
+      supabase,
+      credito,
+      destinosSistema,
+    );
+  }
 
-  for (const { credito, tipo } of candidatos) {
-    const responsables = await listarResponsablesCredito(supabase, credito, destinosSistema);
-    if (!responsables.length) {
+  const { envios, omitidos } = prepararEnviosRecordatorioCredito({
+    candidatos,
+    responsablesPorId,
+    yaReclamados: [],
+    hoyIso: hoy,
+  });
+  result.omitidos += omitidos;
+
+  const reclamadosEstaCorrida = new Set<string>();
+  for (const { credito, tipo, destinos } of envios) {
+    const clave = claveFacturaDiaRecordatorio(credito.purchaseInvoiceId, hoy);
+    if (reclamadosEstaCorrida.has(clave)) {
       result.omitidos += 1;
       continue;
     }
+    const primero = destinos[0];
+    if (!primero) {
+      result.omitidos += 1;
+      continue;
+    }
+    const nuevo = await reclamarRecordatorioFacturaDia(supabase, {
+      purchaseInvoiceId: credito.purchaseInvoiceId,
+      tipo,
+      hoy,
+      chatId: primero.chatId,
+    });
+    if (!nuevo) {
+      result.omitidos += 1;
+      continue;
+    }
+    reclamadosEstaCorrida.add(clave);
+
     const html = mensajeRecordatorioCredito(credito, tipo);
-    const teclado = tecladoPagadoCredito(credito);
-    for (const r of responsables) {
-      const nuevo = await marcarEnviado(supabase, credito.purchaseInvoiceId, tipo, hoy, r.chatId);
-      if (!nuevo) {
-        result.omitidos += 1;
-        continue;
-      }
+    const teclado = tecladoRecordatorioCredito(credito);
+    for (const r of destinos) {
       try {
         await sendTelegramMessage(r.chatId, html, {
           parse_mode: 'HTML',

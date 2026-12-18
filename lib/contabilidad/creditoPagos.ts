@@ -197,6 +197,7 @@ export function lineaListaCreditoTelegram(c: CreditoAbierto, idx: number): strin
 }
 
 export const CALLBACK_PAGAR_CREDITO = 'cr:p:';
+export const TEXTO_BOTON_REGISTRAR_PAGO_CREDITO = 'Registrar pago';
 
 export function textoBotonPagadoCredito(c: CreditoAbierto): string {
   const nro = c.numeroFactura.trim() || 'S/N';
@@ -208,6 +209,20 @@ export function textoBotonPagadoCredito(c: CreditoAbierto): string {
 export function tecladoPagadoCredito(c: CreditoAbierto) {
   return {
     inline_keyboard: [[{ text: textoBotonPagadoCredito(c), callback_data: `${CALLBACK_PAGAR_CREDITO}${c.purchaseInvoiceId}` }]],
+  };
+}
+
+/** CTA del recordatorio diario: abre el flujo Telegram `cr:p:{uuid}` (comprobante → confirmar). */
+export function tecladoRecordatorioCredito(c: CreditoAbierto) {
+  return {
+    inline_keyboard: [
+      [
+        {
+          text: TEXTO_BOTON_REGISTRAR_PAGO_CREDITO,
+          callback_data: `${CALLBACK_PAGAR_CREDITO}${c.purchaseInvoiceId}`,
+        },
+      ],
+    ],
   };
 }
 
