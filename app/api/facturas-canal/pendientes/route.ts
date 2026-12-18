@@ -45,6 +45,8 @@ export async function GET(req: Request) {
                   'pendiente',
                   'procesando',
                   'error',
+                  'error_ocr',
+                  'duplicado',
                   'confirmado',
                   'rechazado',
                 ]

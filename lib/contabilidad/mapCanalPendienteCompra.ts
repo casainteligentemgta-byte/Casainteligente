@@ -182,6 +182,8 @@ export function mapCanalPendienteACompraLista(p: CanalPendienteParaLista): Compr
           ? 'PROCESANDO_OCR'
           : p.estado === 'confirmado'
           ? 'REGISTRADA'
+          : p.estado === 'duplicado'
+            ? 'DUPLICADO'
           : p.estado === 'error'
             ? 'ERROR_EXTRACCION'
             : p.estado.toUpperCase(),

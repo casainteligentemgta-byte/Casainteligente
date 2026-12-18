@@ -19,7 +19,9 @@ export type TipoAnomaliaFacturaCanal =
   | 'cantidad_cero'
   | 'suma_lineas_distinta'
   | 'confianza_baja'
-  | 'moneda_inconsistente';
+  | 'moneda_inconsistente'
+  | 'rif_corregido'
+  | 'rif_sospechoso';
 
 export type AnomaliaFacturaCanal = {
   tipo: TipoAnomaliaFacturaCanal;

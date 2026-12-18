@@ -10,7 +10,7 @@ export const BACKOFF_MS_POR_REINTENTO = [0, 2_000, 8_000] as const;
 /**
  * Los 2 reintentos corren en la misma invocación (backoff 2 s / 8 s).
  * Solo si un intento ya ocupó casi todo el maxDuration (180 s) se encadena
- * una invocación nueva (`error_ocr` + POST interno). El cron diario es
+ * una invocación nueva (`error_ocr` + POST interno). El cron cada 5 min es
  * red de seguridad, no el camino de esos reintentos.
  */
 export const PRESUPUESTO_MS_IN_PROCESS = 150_000;
@@ -19,10 +19,11 @@ export const PRESUPUESTO_MS_IN_PROCESS = 150_000;
 export const OCR_PROCESANDO_STALE_MS = 2 * 60 * 1000;
 
 /**
- * Una factura en `procesando` sin avance por más de esto está caída: la función serverless
- * vive 180 s como máximo, así que 195 s sin movimiento ya no es una lectura en vuelo.
+ * Una factura en `procesando` sin avance por más de esto está caída: el webhook
+ * responde en segundos y el OCR corre en otra invocación (maxDuration 180 s),
+ * así que 5 minutos sin movimiento ya no es una lectura en vuelo.
  */
-export const OCR_PROCESANDO_ATASCADO_MS = 195 * 1000;
+export const OCR_PROCESANDO_ATASCADO_MS = 5 * 60 * 1000;
 
 /** Más viejas que esto no se reintentan ni se avisan (ya no es el momento de molestar al comprador). */
 export const OCR_ATASCADO_EDAD_MAX_MS = 24 * 60 * 60 * 1000;
@@ -316,13 +317,20 @@ export function esCandidatoReintentoOcr(
   opts?: { forzar?: boolean },
 ): boolean {
   const intentos = Number(row.ocr_intentos ?? 0);
-  if (!Number.isFinite(intentos) || intentos <= 0 || intentos >= MAX_INTENTOS_OCR) {
-    return false;
-  }
+  const n = Number.isFinite(intentos) && intentos > 0 ? intentos : 0;
+  if (n >= MAX_INTENTOS_OCR) return false;
   if (!pendienteTieneArchivoOcr(row)) return false;
   const estado = String(row.estado ?? '').toLowerCase();
+
+  // Encadenado inmediato (waitUntil): primera lectura o reintento, foto ya en Storage.
+  if (opts?.forzar) {
+    if (estado === 'procesando') return true;
+    if (estado === 'error_ocr' && n > 0) return true;
+    return false;
+  }
+
+  if (n <= 0) return false;
   if (estado === 'error_ocr') {
-    if (opts?.forzar) return true;
     const proximo = Date.parse(String(row.ocr_proximo_reintento_at ?? ''));
     if (!Number.isFinite(proximo)) return true;
     return proximo <= ahoraMs;

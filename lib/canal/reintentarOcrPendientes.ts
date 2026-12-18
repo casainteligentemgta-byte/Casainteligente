@@ -245,7 +245,7 @@ async function agotarLecturaAtascada(
 /**
  * Red de seguridad para lecturas colgadas en `procesando` (p. ej. la función cayó antes del
  * primer intento: ocr_intentos 0). Cada una se reintenta una vez o se cierra con error y
- * aviso ❌ al comprador. Pensado para correr cada pocos minutos.
+ * aviso ❌ al comprador. El cron corre cada 5 minutos.
  */
 export async function rescatarLecturasAtascadas(
   supabase: SupabaseClient,

@@ -71,6 +71,8 @@ describe('puedeRechazarComoDuplicado / esRechazoDuplicado', () => {
     )
     assert.equal(esRechazoDuplicado({ estado: 'extraido', mensaje_error: 'Duplicado: x' }), false)
     assert.equal(esRechazoDuplicado({ estado: 'rechazado', mensaje_error: 'foto borrosa' }), false)
+    assert.equal(esRechazoDuplicado({ estado: 'duplicado' }), true)
+    assert.equal(puedeRechazarComoDuplicado({ estado: 'duplicado' }), false)
   })
 })
 
@@ -211,5 +213,17 @@ describe('endpoint rechazar-duplicado', () => {
     assert.match(cola, /rechazarDuplicadoPendienteCanal/)
     assert.match(detalle, /Rechazar duplicado/)
     assert.match(detalle, /rechazarDuplicadoPendienteCanal/)
+  })
+
+  it('la cola filtra duplicados fuera de la bandeja de errores', () => {
+    assert.match(cola, /bandeja/)
+    assert.match(cola, /Duplicados/)
+    assert.match(cola, /filaEnBandejaCanal/)
+    const routePendientes = readFileSync(
+      join(process.cwd(), 'app/api/facturas-canal/pendientes/route.ts'),
+      'utf8',
+    )
+    assert.match(routePendientes, /'duplicado'/)
+    assert.match(routePendientes, /'error_ocr'/)
   })
 })

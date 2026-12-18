@@ -32,6 +32,12 @@ import {
 } from '@/lib/contabilidad/facturaCanalApi';
 import { puedeRechazarComoDuplicado } from '@/lib/canal/rechazarDuplicadoCanal';
 import {
+  claseEstadoCanal,
+  etiquetaEstadoCanal,
+  filaEnBandejaCanal,
+  type BandejaCanalFactura,
+} from '@/lib/canal/estadosCanalFactura';
+import {
   aplanarFacturasCanal,
   filtrarFilasFacturaCanal,
   pendienteIdsDesdeFilas,
@@ -111,6 +117,7 @@ export default function FacturasCanalClient() {
   const [rechazandoId, setRechazandoId] = useState<string | null>(null);
   const [rechazoVariante, setRechazoVariante] = useState<RechazarFacturaCanalVariante>('general');
   const [rechazandoEnviando, setRechazandoEnviando] = useState(false);
+  const [bandeja, setBandeja] = useState<BandejaCanalFactura>('activos');
 
   const filtros: FiltrosFacturaCanal = useMemo(
     () => ({
@@ -179,14 +186,12 @@ export default function FacturasCanalClient() {
   );
 
   const pendientesFiltrados = useMemo(() => {
-    if (vista === 'facturas' && !hayFiltrosActivos) {
-      return pendientes;
+    let lista = pendientes;
+    if (!(vista === 'facturas' && !hayFiltrosActivos) && !(filasFiltradas.length === 0 && !hayFiltrosActivos)) {
+      lista = pendientes.filter((p) => idsVisibles.has(p.id));
     }
-    if (filasFiltradas.length === 0 && !hayFiltrosActivos) {
-      return pendientes;
-    }
-    return pendientes.filter((p) => idsVisibles.has(p.id));
-  }, [pendientes, idsVisibles, vista, hayFiltrosActivos, filasFiltradas.length]);
+    return lista.filter((p) => filaEnBandejaCanal(p, bandeja));
+  }, [pendientes, idsVisibles, vista, hayFiltrosActivos, filasFiltradas.length, bandeja]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -425,7 +430,7 @@ export default function FacturasCanalClient() {
         totalFacturas={pendientesFiltrados.length}
       />
 
-      <div className="flex gap-2 mb-4">
+      <div className="flex flex-wrap gap-2 mb-4">
         <button
           type="button"
           onClick={() => setVista('lineas')}
@@ -444,6 +449,26 @@ export default function FacturasCanalClient() {
         >
           Por factura
         </button>
+        <span className="mx-1 hidden h-6 w-px bg-white/10 sm:inline-block" aria-hidden />
+        {(
+          [
+            ['activos', 'En cola'],
+            ['errores', 'Errores'],
+            ['duplicados', 'Duplicados'],
+            ['todos', 'Todos'],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setBandeja(id)}
+            className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+              bandeja === id ? 'bg-violet-500/20 text-violet-100' : 'text-zinc-500'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
       {loading ? (
@@ -570,7 +595,9 @@ export default function FacturasCanalClient() {
                     />
                   </p>
                   <p className="text-xs text-zinc-500 mt-1">
-                    <span className="text-violet-300/90 uppercase">{p.estado}</span>
+                    <span className={`${claseEstadoCanal(p.estado)} uppercase`}>
+                      {etiquetaEstadoCanal(p.estado)}
+                    </span>
                     {' · '}
                     {p.extracted?.date ?? '—'} · RIF {p.extracted?.supplier_rif ?? '—'} ·{' '}
                     {p.extracted
@@ -627,6 +654,11 @@ export default function FacturasCanalClient() {
                     <Copy className="h-3.5 w-3.5" />
                     {linkCopiadoId === p.id ? 'Copiado' : 'Copiar enlace'}
                   </button>
+                  {p.estado === 'duplicado' ? (
+                    <span className="rounded-lg border border-white/10 text-xs px-3 py-2 text-zinc-400">
+                      Duplicado · no crea compra
+                    </span>
+                  ) : null}
                   {p.estado === 'extraido' || p.estado === 'error' ? (
                     <button
                       type="button"

@@ -50,7 +50,7 @@
     },
     {
       "path": "/api/cron/facturas-ocr-reintentos",
-      "schedule": "0 11 * * *"
+      "schedule": "*/5 * * * *"
     },
     {
       "path": "/api/cron/telegram-commands",

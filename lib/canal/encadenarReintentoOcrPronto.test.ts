@@ -55,7 +55,7 @@ describe('dispararReintentoOcrEncadenado', () => {
 })
 
 describe('encadenarReintentoOcrPronto', () => {
-  it('no espera al cron diario: dispara en segundos vía continuar/waitUntil', async () => {
+  it('no espera al cron: dispara en segundos vía continuar/waitUntil', async () => {
     const sleeps: number[] = []
     const urls: string[] = []
     let registrado: Promise<unknown> | null = null

@@ -2,7 +2,7 @@
  * Si la invocación actual no da para el siguiente intento de OCR, dispara
  * una petición interna protegida a `/api/cron/facturas-ocr-reintentos?id=…`
  * en segundos (waitUntil / after), no al día siguiente.
- * El cron diario de vercel.json queda como red de seguridad.
+ * El cron cada 5 min de vercel.json queda como red de seguridad.
  */
 
 export const ESPERA_ENCADENADO_MS = 2_000;
