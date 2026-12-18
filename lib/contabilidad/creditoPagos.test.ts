@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  CALLBACK_PAGAR_CREDITO,
+  TEXTO_BOTON_REGISTRAR_PAGO_CREDITO,
   armarCreditosAbiertos,
   avisoPagoAdminTelegram,
   creditoQuedaPagado,
@@ -17,6 +19,7 @@ import {
   resumenPagoCompra,
   rolTelegramPuedeCredito,
   saldoCredito,
+  tecladoRecordatorioCredito,
   textoBotonPagadoCredito,
   textoPlazoCredito,
   tipoRecordatorioCredito,
@@ -185,6 +188,13 @@ describe('textos Telegram', () => {
     assert.match(linea, /Tecnología/);
     assert.match(linea, /vencido hace 1 día/);
     assert.equal(textoBotonPagadoCredito(credito()), 'Pagado · SMART electric #4521');
+  });
+
+  it('el recordatorio usa el botón Registrar pago al flujo cr:p:', () => {
+    const c = credito();
+    const boton = tecladoRecordatorioCredito(c).inline_keyboard[0][0];
+    assert.equal(boton.text, TEXTO_BOTON_REGISTRAR_PAGO_CREDITO);
+    assert.equal(boton.callback_data, `${CALLBACK_PAGAR_CREDITO}${c.purchaseInvoiceId}`);
   });
 });
 

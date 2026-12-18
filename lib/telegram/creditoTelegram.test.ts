@@ -88,10 +88,11 @@ describe('aviso de pago y recordatorio', () => {
     assert.equal(creditosParaRecordarHoy(items.map((x) => x.credito), false).length, 2);
   });
 
-  it('mensaje de recordatorio incluye el botón Pagado vía teclado aparte', () => {
+  it('mensaje de recordatorio incluye el CTA Registrar pago', () => {
     const html = mensajeRecordatorioCredito(credito({ diasHasta: 3 }), '3_dias');
     assert.match(html, /vence en 3 días/);
     assert.match(html, /SMART electric/);
     assert.match(html, /US\$100\.00/);
+    assert.match(html, /Registrar pago/);
   });
 });
