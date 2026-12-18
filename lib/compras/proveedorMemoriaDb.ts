@@ -17,12 +17,17 @@ import {
   enriquecerExtractedConMemoriaPuro,
   detectarAnomaliasFactura,
   prefillingDesdePerfil,
+  snapshotOcrOriginal,
   variantesRifBusqueda,
   type AnomaliaFacturaCanal,
   type CorreccionProveedor,
   type FacturaConfirmadaParaPerfil,
   type ProveedorPerfil,
 } from '@/lib/compras/proveedorMemoria';
+import {
+  contrastarRifConProveedoresRegistrados,
+  type ProveedorRegistradoRif,
+} from '@/lib/compras/corregirRifPorProveedor';
 
 function tablaAusente(err: { code?: string; message?: string } | null): boolean {
   if (!err) return false;
@@ -379,13 +384,85 @@ export async function hintExtraccionParaPendiente(
   return construirHintProveedor(perfil, correcciones);
 }
 
+export async function listarProveedoresRegistrados(
+  supabase: SupabaseClient,
+): Promise<ProveedorRegistradoRif[]> {
+  const out: ProveedorRegistradoRif[] = [];
+  const vistos = new Set<string>();
+  const push = (rif: string, nombre: string) => {
+    const r = String(rif ?? '').trim();
+    const n = String(nombre ?? '').trim();
+    if (!r || !n) return;
+    const clave = claveRifPerfil(r) || r.toUpperCase();
+    if (!clave || vistos.has(clave)) return;
+    vistos.add(clave);
+    out.push({ rif: r, nombre: n });
+  };
+
+  const perfil = await supabase
+    .from('ci_proveedor_perfil')
+    .select('rif_normalizado, rif_etiqueta, nombre_canonico')
+    .limit(400);
+  if (!tablaAusente(perfil.error)) {
+    for (const row of (perfil.data ?? []) as Array<{
+      rif_normalizado?: string | null;
+      rif_etiqueta?: string | null;
+      nombre_canonico?: string | null;
+    }>) {
+      push(row.rif_etiqueta || row.rif_normalizado || '', row.nombre_canonico || '');
+    }
+  }
+
+  const compras = await supabase
+    .from('contabilidad_compras')
+    .select('supplier_rif, supplier_name')
+    .order('created_at', { ascending: false })
+    .limit(300);
+  if (!tablaAusente(compras.error)) {
+    for (const row of (compras.data ?? []) as Array<{
+      supplier_rif?: string | null;
+      supplier_name?: string | null;
+    }>) {
+      push(row.supplier_rif || '', row.supplier_name || '');
+    }
+  }
+
+  return out;
+}
+
 export async function enriquecerExtractedConMemoria(
   supabase: SupabaseClient,
   ocr: ExtractedCanalHeader,
 ): Promise<{ extracted: ExtractedCanalHeader; anomalias: AnomaliaFacturaCanal[] }> {
-  let rif = claveRifPerfil(ocr.supplier_rif);
+  const ocrOriginal = ocr.ocr_original ?? snapshotOcrOriginal(ocr);
+  let ocrTrabajo: ExtractedCanalHeader = { ...ocr, ocr_original: ocrOriginal };
+  const anomaliasRif: AnomaliaFacturaCanal[] = [];
+  try {
+    const registrados = await listarProveedoresRegistrados(supabase);
+    const decision = contrastarRifConProveedoresRegistrados({
+      rifLeido: ocrTrabajo.supplier_rif,
+      nombreLeido: ocrTrabajo.supplier_name,
+      proveedores: registrados,
+    });
+    if (decision.accion === 'corregir') {
+      ocrTrabajo = { ...ocrTrabajo, supplier_rif: decision.rifCanonico };
+      anomaliasRif.push(decision.anomalia);
+    } else if (decision.accion === 'advertir') {
+      anomaliasRif.push(decision.anomalia);
+    }
+  } catch (e) {
+    console.warn(
+      '[proveedorMemoria] contraste RIF:',
+      e instanceof Error ? e.message : e,
+    );
+  }
+
+  let rif = claveRifPerfil(ocrTrabajo.supplier_rif);
   const correccionesOcr = rif ? await cargarCorreccionesProveedor(supabase, rif) : [];
-  const conRif = aplicarCorreccionesExtracted(ocr, correccionesOcr.filter((c) => c.campo === 'supplier_rif'));
+  const conRif = aplicarCorreccionesExtracted(
+    ocrTrabajo,
+    correccionesOcr.filter((c) => c.campo === 'supplier_rif'),
+  );
   rif = claveRifPerfil(conRif.supplier_rif) || rif;
 
   const [perfil, correcciones] = await Promise.all([
@@ -398,7 +475,10 @@ export async function enriquecerExtractedConMemoria(
     perfil,
     correcciones: todas,
   });
-  const anomalias = extracted.anomalias ?? detectarAnomaliasFactura({ extracted, perfil });
+  const anomalias = [
+    ...anomaliasRif,
+    ...(extracted.anomalias ?? detectarAnomaliasFactura({ extracted, perfil })),
+  ];
   return { extracted: { ...extracted, anomalias }, anomalias };
 }
 

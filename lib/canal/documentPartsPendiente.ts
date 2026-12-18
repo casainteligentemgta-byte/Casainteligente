@@ -1,5 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { PROCUREMENT_DOCUMENTS_BUCKET } from '@/lib/almacen/procurementDocumentStorage';
+import {
+  mensajeAmigableErrorStorage,
+  PROCUREMENT_DOCUMENTS_BUCKET,
+} from '@/lib/almacen/procurementDocumentStorage';
 
 export type ParteDocumentoCanal = {
   orden: number;
@@ -79,6 +82,73 @@ export async function descargarArchivosPendienteCanal(
       fileName: a.fileName,
       storagePath: a.storagePath,
     });
+  }
+  return out;
+}
+
+export type ArchivoParaPersistirCanal = {
+  buffer: Buffer;
+  mimeType: string;
+  fileName: string;
+  storagePath?: string;
+};
+
+/**
+ * Sube las fotos a Storage y deja la ruta en la fila **antes** del OCR.
+ * Así, si Vercel corta la invocación, el cron de rescate no pierde el archivo.
+ */
+export async function persistirArchivosPendienteCanal(
+  supabase: SupabaseClient,
+  params: {
+    pendingId: string;
+    canal: string;
+    archivos: ArchivoParaPersistirCanal[];
+  },
+): Promise<Array<ArchivoParaPersistirCanal & { storagePath: string }>> {
+  const parts: ParteDocumentoCanal[] = [];
+  const out: Array<ArchivoParaPersistirCanal & { storagePath: string }> = [];
+  for (let i = 0; i < params.archivos.length; i++) {
+    const archivo = params.archivos[i]!;
+    const ext =
+      archivo.fileName.split('.').pop()?.toLowerCase() ||
+      (archivo.mimeType === 'application/pdf' ? 'pdf' : 'jpg');
+    let storagePath = String(archivo.storagePath ?? '').trim();
+    if (!storagePath) {
+      storagePath = `${params.canal}-pending/${params.pendingId}/${i}-${Date.now()}.${ext}`;
+      const { error: upErr } = await supabase.storage
+        .from(PROCUREMENT_DOCUMENTS_BUCKET)
+        .upload(storagePath, archivo.buffer, {
+          contentType: archivo.mimeType,
+          upsert: true,
+        });
+      if (upErr) {
+        throw new Error(mensajeAmigableErrorStorage(upErr.message, 'subir'));
+      }
+    }
+    parts.push({
+      orden: i,
+      storage_path: storagePath,
+      mime_type: archivo.mimeType,
+      file_name: archivo.fileName,
+    });
+    out.push({ ...archivo, storagePath });
+  }
+  const primario = parts[0];
+  if (!primario) return out;
+  const payloadDoc: Record<string, unknown> = {
+    document_storage_path: primario.storage_path,
+    document_file_name: primario.file_name,
+    document_mime_type: primario.mime_type,
+    document_parts: parts,
+    updated_at: new Date().toISOString(),
+  };
+  const upDoc = await supabase
+    .from('ci_facturas_canal_pendientes')
+    .update(payloadDoc)
+    .eq('id', params.pendingId);
+  if (upDoc.error && /document_parts|PGRST204|schema cache/i.test(upDoc.error.message)) {
+    delete payloadDoc.document_parts;
+    await supabase.from('ci_facturas_canal_pendientes').update(payloadDoc).eq('id', params.pendingId);
   }
   return out;
 }

@@ -11,7 +11,7 @@ import {
 import { extractPurchaseInvoiceFromFiles } from '@/lib/almacen/extractPurchaseInvoiceGemini';
 import { aplicarCorreccionAnioAExtracted } from '@/lib/almacen/corregirAnioFechaDocumento';
 import { fusionarLineasAlbum, totalesAlbumCuadran } from '@/lib/canal/fusionarLineasAlbumFactura';
-import type { ParteDocumentoCanal } from '@/lib/canal/documentPartsPendiente';
+import { persistirArchivosPendienteCanal } from '@/lib/canal/documentPartsPendiente';
 import {
   avisarErrorCargaFacturaCanal,
   clasificarErrorCargaFactura,
@@ -26,10 +26,6 @@ import {
   persistirProgresoOcr,
 } from '@/lib/canal/reintentoExtraccionFactura';
 import { encadenarReintentoOcrPronto } from '@/lib/canal/encadenarReintentoOcrPronto';
-import {
-  mensajeAmigableErrorStorage,
-  PROCUREMENT_DOCUMENTS_BUCKET,
-} from '@/lib/almacen/procurementDocumentStorage';
 import { formatTotalExtracted, type ExtractedCanalHeader } from '@/lib/contabilidad/extractedCanal';
 import { prepararExtractedNotaEntrega } from '@/lib/compras/notaEntregaCanal';
 import { textoAnomaliasParaNotificacion, textoAnomaliasTelegramHtml } from '@/lib/compras/proveedorMemoria';
@@ -167,56 +163,12 @@ async function processInvoiceFromCanalCore(
 
   await prog?.reportar(10, esAlbum ? 'Preparando las fotos del álbum…' : 'Preparando archivo…');
 
-  const parts: ParteDocumentoCanal[] = [];
-  for (let i = 0; i < archivos.length; i++) {
-    const archivo = archivos[i];
-    const ext =
-      archivo.fileName.split('.').pop()?.toLowerCase() ||
-      (archivo.mimeType === 'application/pdf' ? 'pdf' : 'jpg');
-    let storagePath = String(archivo.storagePath ?? '').trim();
-    if (!storagePath) {
-      storagePath = `${params.canal}-pending/${params.pendingId}/${i}-${Date.now()}.${ext}`;
-      const { error: upErr } = await supabase.storage
-        .from(PROCUREMENT_DOCUMENTS_BUCKET)
-        .upload(storagePath, archivo.buffer, {
-          contentType: archivo.mimeType,
-          upsert: true,
-        });
-      if (upErr) {
-        throw new Error(mensajeAmigableErrorStorage(upErr.message, 'subir'));
-      }
-    }
-    parts.push({
-      orden: i,
-      storage_path: storagePath,
-      mime_type: archivo.mimeType,
-      file_name: archivo.fileName,
-    });
-  }
-
-  const primario = parts[0];
+  await persistirArchivosPendienteCanal(supabase, {
+    pendingId: params.pendingId,
+    canal: params.canal,
+    archivos,
+  });
   await prog?.reportar(30, esAlbum ? 'Fotos guardadas. Analizando…' : 'Subiendo documento al almacén…');
-
-  {
-    const payloadDoc: Record<string, unknown> = {
-      document_storage_path: primario.storage_path,
-      document_file_name: primario.file_name,
-      document_mime_type: primario.mime_type,
-      document_parts: parts,
-      updated_at: new Date().toISOString(),
-    };
-    const upDoc = await supabase
-      .from('ci_facturas_canal_pendientes')
-      .update(payloadDoc)
-      .eq('id', params.pendingId);
-    if (upDoc.error && /document_parts|PGRST204|schema cache/i.test(upDoc.error.message)) {
-      delete payloadDoc.document_parts;
-      await supabase
-        .from('ci_facturas_canal_pendientes')
-        .update(payloadDoc)
-        .eq('id', params.pendingId);
-    }
-  }
 
   await prog?.reportar(45, 'Iniciando análisis con IA…');
 
@@ -481,7 +433,9 @@ async function processInvoiceFromCanalCore(
 
   // Otra carga ya tiene el mismo RIF y número (índice único, mig. 372): no se guarda esta.
   if (esErrorFacturaDuplicada(errGuardarExtraccion)) {
-    await marcarPendienteDuplicado(supabase, params.pendingId);
+    await marcarPendienteDuplicado(supabase, params.pendingId, {
+      extracted: payloadExtraido.extracted as Record<string, unknown>,
+    });
     const msgDuplicadaCarga = `⚠️ <b>Factura duplicada</b>\n\n${MENSAJE_FACTURA_DUPLICADA}`;
     if (prog) {
       await prog.ok('');
@@ -539,14 +493,10 @@ async function processInvoiceFromCanalCore(
   // un reenvío. Se rechaza y no se crea otra fila.
   const sinNumero = !String(facturaNum ?? '').trim() || String(facturaNum).trim().toUpperCase() === 'S/N';
   if (!purchaseInvoiceIdExistente && sinNumero && dupPendiente) {
-    await supabase
-      .from('ci_facturas_canal_pendientes')
-      .update({
-        estado: 'rechazado',
-        mensaje_error: `Duplicada de ${dupPendiente.id}: mismo proveedor, fecha y total, sin número de factura.`,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', params.pendingId);
+    await marcarPendienteDuplicado(supabase, params.pendingId, {
+      extracted: extractedGuardado as Record<string, unknown>,
+      mensaje: `Duplicada de ${dupPendiente.id}: mismo proveedor, fecha y total, sin número de factura.`,
+    });
 
     await prog?.reportar(100, 'Completado');
     const msgSinNumero =

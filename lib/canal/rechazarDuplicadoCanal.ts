@@ -73,7 +73,9 @@ export function esRechazoDuplicado(row: {
   estado?: string | null;
   mensaje_error?: string | null;
 }): boolean {
-  if (String(row.estado ?? '').toLowerCase() !== 'rechazado') return false;
+  const estado = String(row.estado ?? '').toLowerCase();
+  if (estado === 'duplicado') return true;
+  if (estado !== 'rechazado') return false;
   const msg = String(row.mensaje_error ?? '');
   return msg.startsWith(PREFIJO_RECHAZO_DUPLICADO) || /duplicad/i.test(msg);
 }

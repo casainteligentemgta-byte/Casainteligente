@@ -131,6 +131,7 @@ export async function manejarFacturaTelegram(params: {
         pendingId: reserva.pendingId,
         chatId: params.chatId,
         fileId: params.fileId,
+        encolarEnFondo: true,
       });
     } else {
       await reanudarFlujoSiPendiente();
@@ -145,6 +146,7 @@ export async function manejarFacturaTelegram(params: {
     pendingId: reserva.pendingId,
     chatId: params.chatId,
     fileId: params.fileId,
+    encolarEnFondo: true,
   });
 
   return { duplicate: false, pendingId: reserva.pendingId };
@@ -293,6 +295,7 @@ async function manejarFacturaAlbumTelegram(params: {
     chatId: params.chatId,
     archivos,
     yaReclamado: true,
+    encolarEnFondo: true,
   });
 
   return {
