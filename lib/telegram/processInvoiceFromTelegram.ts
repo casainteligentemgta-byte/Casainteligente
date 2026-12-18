@@ -3,7 +3,10 @@ import {
   type ArchivoCanalFactura,
 } from '@/lib/canal/processInvoiceFromCanal';
 import { persistirArchivosPendienteCanal } from '@/lib/canal/documentPartsPendiente';
-import { encadenarReintentoOcrPronto } from '@/lib/canal/encadenarReintentoOcrPronto';
+import {
+  encadenarReintentoOcrPronto,
+  encadenarRescateLecturasAtascadas,
+} from '@/lib/canal/encadenarReintentoOcrPronto';
 import { reclamarProcesamientoFacturaCanal, liberarProcesamientoObsoletoFacturaCanal } from '@/lib/canal/reservarFacturaCanalTelegram';
 import { telegramSupabaseAdmin } from '@/lib/telegram/supabaseAdmin';
 import { downloadTelegramFile, mimeFromTelegramPath, sendTelegramMessage } from '@/lib/telegram/botApi';
@@ -196,6 +199,7 @@ export async function processTelegramInvoicePhoto(params: {
   if (params.encolarEnFondo && admin.ok) {
     await progreso.reportar(40, 'Foto guardada. Leyendo factura…');
     encadenarReintentoOcrPronto({ pendingId: params.pendingId, esperaMs: 0 });
+    encadenarRescateLecturasAtascadas();
     return;
   }
 

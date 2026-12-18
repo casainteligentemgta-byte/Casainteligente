@@ -2,7 +2,8 @@
  * Si la invocación actual no da para el siguiente intento de OCR, dispara
  * una petición interna protegida a `/api/cron/facturas-ocr-reintentos?id=…`
  * en segundos (waitUntil / after), no al día siguiente.
- * El cron cada 5 min de vercel.json queda como red de seguridad.
+ * El cron diario de vercel.json queda como red de seguridad (Hobby no admite cada 5 min).
+ * Las filas `procesando` > 5 min también se rescatan al enviar otra foto o al abrir la cola.
  */
 
 export const ESPERA_ENCADENADO_MS = 2_000;
@@ -114,4 +115,30 @@ export function encadenarReintentoOcrPronto(opts: {
     );
   });
   (opts.continuar ?? continuarTrasResponder)(trabajo);
+}
+
+/**
+ * Recupera lecturas colgadas en `procesando` (> 5 min, foto en Storage)
+ * después de responder. No usa cron frecuente: Hobby de Vercel solo admite
+ * una ejecución al día por expresión.
+ */
+export function encadenarRescateLecturasAtascadas(opts?: {
+  continuar?: (trabajo: Promise<unknown>) => void;
+  rescatar?: () => Promise<unknown>;
+}): void {
+  const trabajo = (async () => {
+    if (opts?.rescatar) {
+      await opts.rescatar();
+      return;
+    }
+    const { createSupabaseAdminClient } = await import('@/lib/supabase/admin');
+    const { rescatarLecturasAtascadas } = await import('@/lib/canal/reintentarOcrPendientes');
+    await rescatarLecturasAtascadas(createSupabaseAdminClient());
+  })().catch((e) => {
+    console.warn(
+      '[encadenarRescateLecturasAtascadas]',
+      e instanceof Error ? e.message : 'falló el rescate',
+    );
+  });
+  (opts?.continuar ?? continuarTrasResponder)(trabajo);
 }

@@ -7,7 +7,7 @@
 -- 2) Los índices únicos de RIF+número (y nombre+número sin RIF) excluyen
 --    `duplicado` y `rechazado`, igual que `error`, para no bloquear una carga
 --    válida posterior.
--- 3) Índice parcial para rescatar filas `procesando` (cron cada 5 min).
+-- 3) Índice parcial para rescatar filas `procesando` (> 5 min: webhook, cola, cron diario).
 
 alter table public.ci_facturas_canal_pendientes
   drop constraint if exists ci_facturas_canal_pendientes_estado_check;

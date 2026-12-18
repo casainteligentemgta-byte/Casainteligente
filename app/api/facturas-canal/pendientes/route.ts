@@ -9,6 +9,7 @@ import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
 import { formatErrorMessage } from '@/lib/utils/formatErrorMessage';
 
 import { requireAlgunPermisoWeb } from '@/lib/auth/requirePermisoRoute';
+import { encadenarRescateLecturasAtascadas } from '@/lib/canal/encadenarReintentoOcrPronto';
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
@@ -56,6 +57,8 @@ export async function GET(req: Request) {
 
     const { data, error } = await q;
     if (error) throw new Error(formatErrorMessage(error));
+    // Hobby no admite cron cada 5 min: al abrir la cola se rescatan lecturas atascadas.
+    encadenarRescateLecturasAtascadas();
 
     let pendientes = (data ?? []) as PendienteCanalRecepcion[];
     if (searchParams.get('para') === 'transito_ingreso') {

@@ -10,7 +10,7 @@ export const BACKOFF_MS_POR_REINTENTO = [0, 2_000, 8_000] as const;
 /**
  * Los 2 reintentos corren en la misma invocación (backoff 2 s / 8 s).
  * Solo si un intento ya ocupó casi todo el maxDuration (180 s) se encadena
- * una invocación nueva (`error_ocr` + POST interno). El cron cada 5 min es
+ * una invocación nueva (`error_ocr` + POST interno). El cron diario es
  * red de seguridad, no el camino de esos reintentos.
  */
 export const PRESUPUESTO_MS_IN_PROCESS = 150_000;
