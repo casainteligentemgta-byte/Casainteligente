@@ -44,6 +44,17 @@ import {
   type FilaFacturaCanal,
   type FiltrosFacturaCanal,
 } from '@/lib/contabilidad/filtrosFacturaCanal';
+import {
+  ETIQUETA_COLA_LISTAS,
+  ETIQUETA_COLA_REVISION,
+  ETIQUETA_COLA_TODAS,
+  evaluacionesColaListaConfirmar,
+  filtrarPendientesColaConfirmar,
+  parseColaFiltroCanal,
+  resumirColaListaConfirmar,
+  type ColaFiltroCanal,
+  type EvaluacionListaConfirmar,
+} from '@/lib/contabilidad/facturaCanalListaConfirmar';
 import { esNotaEntregaExtracted } from '@/lib/telegram/notaEntregaRegistro';
 import FiltrosCanalChips from '@/components/contabilidad/FiltrosCanalChips';
 import RechazarFacturaCanalDialog, {
@@ -96,6 +107,7 @@ export default function FacturasCanalClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const highlightId = searchParams.get('pendiente');
+  const cola = parseColaFiltroCanal(searchParams.get('cola'));
   const [loading, setLoading] = useState(true);
   const [pendientes, setPendientes] = useState<Pendiente[]>([]);
   const [vista, setVista] = useState<'facturas' | 'lineas'>('facturas');
@@ -185,13 +197,43 @@ export default function FacturasCanalClient() {
     ],
   );
 
-  const pendientesFiltrados = useMemo(() => {
+  const pendientesTrasChips = useMemo(() => {
     let lista = pendientes;
-    if (!(vista === 'facturas' && !hayFiltrosActivos) && !(filasFiltradas.length === 0 && !hayFiltrosActivos)) {
+    if (
+      !(vista === 'facturas' && !hayFiltrosActivos) &&
+      !(filasFiltradas.length === 0 && !hayFiltrosActivos)
+    ) {
       lista = pendientes.filter((p) => idsVisibles.has(p.id));
     }
     return lista.filter((p) => filaEnBandejaCanal(p, bandeja));
   }, [pendientes, idsVisibles, vista, hayFiltrosActivos, filasFiltradas.length, bandeja]);
+
+  const evaluacionesCola = useMemo(
+    () => evaluacionesColaListaConfirmar(pendientesTrasChips),
+    [pendientesTrasChips],
+  );
+  const resumenCola = useMemo(
+    () => resumirColaListaConfirmar(pendientesTrasChips),
+    [pendientesTrasChips],
+  );
+  const pendientesFiltrados = useMemo(
+    () => filtrarPendientesColaConfirmar(pendientesTrasChips, cola),
+    [pendientesTrasChips, cola],
+  );
+  const filasVista = useMemo(() => {
+    const ids = new Set(pendientesFiltrados.map((p) => p.id));
+    return filasFiltradas.filter((row) => ids.has(row.pendienteId));
+  }, [filasFiltradas, pendientesFiltrados]);
+
+  const setCola = (next: ColaFiltroCanal) => {
+    const sp = new URLSearchParams(searchParams.toString());
+    if (next === 'todas') sp.delete('cola');
+    else sp.set('cola', next);
+    const q = sp.toString();
+    router.replace(q ? `/contabilidad/compras/canal?${q}` : '/contabilidad/compras/canal', {
+      scroll: false,
+    });
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -426,9 +468,65 @@ export default function FacturasCanalClient() {
         onCambiar={cambiarFiltro}
         hayFiltrosActivos={hayFiltrosActivos}
         onLimpiar={limpiarFiltros}
-        totalLineas={filasFiltradas.length}
+        totalLineas={filasVista.length}
         totalFacturas={pendientesFiltrados.length}
       />
+
+      <div
+        className="flex flex-wrap gap-2 mb-3"
+        role="tablist"
+        aria-label="Cola de confirmación"
+      >
+        {(
+          [
+            { id: 'todas' as const, etiqueta: ETIQUETA_COLA_TODAS, n: pendientesTrasChips.length },
+            { id: 'listas' as const, etiqueta: ETIQUETA_COLA_LISTAS, n: resumenCola.listas },
+            { id: 'revision' as const, etiqueta: ETIQUETA_COLA_REVISION, n: resumenCola.revision },
+          ] as const
+        ).map((tab) => {
+          const activo = cola === tab.id;
+          const tonoListas = tab.id === 'listas';
+          const tonoRevision = tab.id === 'revision';
+          const claseActivo = tonoListas
+            ? 'bg-emerald-500/20 text-emerald-100 border-emerald-400/50'
+            : tonoRevision
+              ? 'bg-amber-500/20 text-amber-100 border-amber-400/50'
+              : 'bg-white/15 text-white border-white/20';
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={activo}
+              onClick={() => setCola(tab.id)}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold ${
+                activo
+                  ? claseActivo
+                  : 'border-white/10 bg-black/30 text-zinc-400 hover:bg-white/5 hover:text-zinc-200'
+              }`}
+            >
+              {tab.etiqueta}
+              <span
+                className={`min-w-[1.25rem] rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                  activo
+                    ? tonoListas
+                      ? 'bg-emerald-400/25 text-emerald-50'
+                      : tonoRevision
+                        ? 'bg-amber-400/25 text-amber-50'
+                        : 'bg-white/20 text-white'
+                    : 'bg-white/10 text-zinc-300'
+                }`}
+              >
+                {tab.n}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="text-[11px] text-zinc-500 mb-3">
+        Separe las extraídas limpias de las que tienen alertas. Cada factura se confirma a mano;
+        nada se registra solo. Los duplicados viven en su bandeja y no se confirman.
+      </p>
 
       <div className="flex flex-wrap gap-2 mb-4">
         <button
@@ -478,7 +576,7 @@ export default function FacturasCanalClient() {
         </div>
       ) : vista === 'lineas' ? (
         <TablaLineas
-          filas={filasFiltradas}
+          filas={filasVista}
           highlightId={highlightId}
           onAbrir={(id) => {
             const p = pendientes.find((x) => x.id === id);
@@ -492,7 +590,13 @@ export default function FacturasCanalClient() {
           <p className="text-sm text-zinc-400">
             {pendientes.length === 0
               ? 'No hay facturas en cola todavía.'
-              : 'No hay facturas que coincidan con los filtros.'}
+              : cola === 'listas'
+                ? 'Ninguna factura extraída pasa todas las validaciones. Los duplicados no se confirman; revise las que tienen alertas.'
+                : cola === 'revision'
+                  ? 'No hay facturas extraídas con alertas o campos por corregir.'
+                  : bandeja === 'duplicados'
+                    ? 'No hay duplicados con estos filtros.'
+                    : 'No hay facturas que coincidan con los filtros.'}
           </p>
           {pendientes.length === 0 ? (
             <>
@@ -589,6 +693,10 @@ export default function FacturasCanalClient() {
                         Nota entrega · factura pendiente
                       </span>
                     ) : null}
+                    <BadgeColaFactura
+                      estado={p.estado}
+                      lista={evaluacionesCola.get(p.id)?.lista}
+                    />
                     <BadgeAlertaFactura
                       n={p.extracted?.anomalias?.length ?? 0}
                       className="ml-2"
@@ -634,7 +742,12 @@ export default function FacturasCanalClient() {
                     <div className="mt-2">
                       <AlertasAnomaliasFactura anomalias={p.extracted.anomalias} />
                     </div>
-                  ) : null}
+                  ) : (
+                    <PrimerMotivoRevision
+                      estado={p.estado}
+                      evaluacion={evaluacionesCola.get(p.id)}
+                    />
+                  )}
                   {p.mensaje_error ? (
                     <p className="text-xs text-amber-200/90 mt-1">{p.mensaje_error}</p>
                   ) : null}
@@ -733,6 +846,41 @@ export default function FacturasCanalClient() {
         onGuardar={guardarEdicion}
       />
     </div>
+  );
+}
+
+function PrimerMotivoRevision({
+  estado,
+  evaluacion,
+}: {
+  estado: string;
+  evaluacion?: EvaluacionListaConfirmar;
+}) {
+  if (estado !== 'extraido' || !evaluacion || evaluacion.lista) return null;
+  const msg = evaluacion.mensajes[0];
+  if (!msg) return null;
+  return <p className="text-xs text-amber-200/90 mt-2">{msg}</p>;
+}
+
+function BadgeColaFactura({
+  estado,
+  lista,
+}: {
+  estado: string;
+  lista?: boolean;
+}) {
+  if (estado !== 'extraido' || lista == null) return null;
+  if (lista) {
+    return (
+      <span className="ml-2 inline-flex items-center rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-200">
+        Lista para confirmar
+      </span>
+    );
+  }
+  return (
+    <span className="ml-2 inline-flex items-center rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-200">
+      Requiere revisión
+    </span>
   );
 }
 
