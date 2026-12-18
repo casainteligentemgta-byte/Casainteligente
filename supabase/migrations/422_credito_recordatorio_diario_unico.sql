@@ -1,4 +1,4 @@
--- 421 · Un recordatorio Telegram de crédito por factura y día civil (America/Caracas).
+-- 422 · Un recordatorio Telegram de crédito por factura y día civil (America/Caracas).
 -- La 405 deduplicaba por (factura, tipo, día, chat): un cron repetido volvía a avisar.
 -- Unique (purchase_invoice_id, enviado_el). Destinatarios distintos de la misma
 -- corrida siguen recibiendo el aviso; una segunda corrida el mismo día no.
