@@ -181,6 +181,28 @@ describe('evaluarFacturaListaConfirmar', () => {
     assert.ok(r.motivos.includes('duplicado'));
   });
 
+  it('el estado duplicado nunca está lista, aunque el extracted esté limpio', () => {
+    const r = evaluarFacturaListaConfirmar(
+      pendienteLimpio({ estado: 'duplicado' }),
+      { ahora: AHORA },
+    );
+    assert.equal(r.lista, false);
+    assert.ok(r.motivos.includes('duplicado'));
+    assert.equal(r.motivos.includes('no_extraido'), false);
+  });
+
+  it('un rechazo marcado como duplicado tampoco está lista', () => {
+    const r = evaluarFacturaListaConfirmar(
+      pendienteLimpio({
+        estado: 'rechazado',
+        mensaje_error: 'Duplicado: foto repetida',
+      }),
+      { ahora: AHORA },
+    );
+    assert.equal(r.lista, false);
+    assert.ok(r.motivos.includes('duplicado'));
+  });
+
   it('duplicado por misma clave en la cola exige revisión', () => {
     const r = evaluarFacturaListaConfirmar(pendienteLimpio(), {
       ahora: AHORA,
@@ -290,6 +312,11 @@ describe('cola: filtrar y contar listas vs revisión', () => {
     }),
     { id: 'error-1', estado: 'error', extracted: extractedLimpio({ invoice_number: 'E-1' }) },
     { id: 'proc-1', estado: 'procesando', extracted: null },
+    pendienteLimpio({
+      id: 'dup-estado',
+      estado: 'duplicado',
+      extracted: extractedLimpio({ invoice_number: 'F-DUPEST' }),
+    }),
   ];
 
   it('arma claves duplicadas por RIF + número', () => {
@@ -320,6 +347,13 @@ describe('cola: filtrar y contar listas vs revisión', () => {
     assert.ok(ids.includes('error-1'));
     assert.equal(ids.includes('ok-1'), false);
     assert.equal(ids.includes('proc-1'), false);
+    assert.equal(ids.includes('dup-estado'), false);
+    assert.equal(
+      filtrarPendientesColaConfirmar(mezcla, 'listas', { ahora: AHORA }).some(
+        (p) => p.id === 'dup-estado' || p.estado === 'duplicado',
+      ),
+      false,
+    );
     assert.equal(filtrarPendientesColaConfirmar(mezcla, 'todas').length, mezcla.length);
   });
 
@@ -328,6 +362,8 @@ describe('cola: filtrar y contar listas vs revisión', () => {
     assert.ok(evals.get('dup-a')?.motivos.includes('duplicado'));
     assert.ok(evals.get('dup-b')?.motivos.includes('duplicado'));
     assert.equal(evals.get('ok-1')?.lista, true);
+    assert.equal(evals.get('dup-estado')?.lista, false);
+    assert.ok(evals.get('dup-estado')?.motivos.includes('duplicado'));
   });
 });
 
@@ -338,9 +374,13 @@ describe('Facturas del canal — pestaña Listas para confirmar', () => {
   it('expone la pestaña con el contador y no auto-confirma', () => {
     assert.match(src, /Listas para confirmar|ETIQUETA_COLA_LISTAS/);
     assert.match(src, /filtrarPendientesColaConfirmar/);
+    assert.match(src, /filaEnBandejaCanal/);
+    assert.match(src, /Duplicados/);
+    assert.match(src, /En cola/);
     assert.doesNotMatch(src, /confirmarCompraDesdeCanal\(/);
     assert.doesNotMatch(src, /autoConfirmar/);
     assert.match(src, /Registrar compra/);
+    assert.match(src, /Duplicado · no crea compra/);
   });
 
   it('el módulo de decisión documenta que nunca confirma solo', () => {

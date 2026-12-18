@@ -4,6 +4,7 @@ import {
   ESPERA_ENCADENADO_MS,
   dispararReintentoOcrEncadenado,
   encadenarReintentoOcrPronto,
+  encadenarRescateLecturasAtascadas,
   originAppParaEncadenado,
   urlReintentoOcrEncadenado,
 } from './encadenarReintentoOcrPronto'
@@ -55,7 +56,7 @@ describe('dispararReintentoOcrEncadenado', () => {
 })
 
 describe('encadenarReintentoOcrPronto', () => {
-  it('no espera al cron diario: dispara en segundos vía continuar/waitUntil', async () => {
+  it('no espera al cron: dispara en segundos vía continuar/waitUntil', async () => {
     const sleeps: number[] = []
     const urls: string[] = []
     let registrado: Promise<unknown> | null = null
@@ -80,5 +81,23 @@ describe('encadenarReintentoOcrPronto', () => {
     assert.deepEqual(sleeps, [2_000])
     assert.equal(urls.length, 1)
     assert.equal(urls[0].includes('facturas-ocr-reintentos?id=p9'), true)
+  })
+})
+
+describe('encadenarRescateLecturasAtascadas', () => {
+  it('corre el rescate vía continuar/waitUntil sin bloquear la respuesta', async () => {
+    let llamadas = 0
+    let registrado: Promise<unknown> | null = null
+    encadenarRescateLecturasAtascadas({
+      rescatar: async () => {
+        llamadas += 1
+      },
+      continuar: (trabajo) => {
+        registrado = trabajo
+      },
+    })
+    assert.ok(registrado)
+    await registrado!
+    assert.equal(llamadas, 1)
   })
 })

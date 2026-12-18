@@ -2,6 +2,11 @@ import {
   processInvoiceFromCanal,
   type ArchivoCanalFactura,
 } from '@/lib/canal/processInvoiceFromCanal';
+import { persistirArchivosPendienteCanal } from '@/lib/canal/documentPartsPendiente';
+import {
+  encadenarReintentoOcrPronto,
+  encadenarRescateLecturasAtascadas,
+} from '@/lib/canal/encadenarReintentoOcrPronto';
 import { reclamarProcesamientoFacturaCanal, liberarProcesamientoObsoletoFacturaCanal } from '@/lib/canal/reservarFacturaCanalTelegram';
 import { telegramSupabaseAdmin } from '@/lib/telegram/supabaseAdmin';
 import { downloadTelegramFile, mimeFromTelegramPath, sendTelegramMessage } from '@/lib/telegram/botApi';
@@ -19,6 +24,11 @@ export async function processTelegramInvoicePhoto(params: {
   archivos?: ArchivoCanalFactura[];
   /** El álbum ya pasó a 'procesando' tras el debounce. */
   yaReclamado?: boolean;
+  /**
+   * Guarda la foto y responde; el OCR corre en una invocación nueva (waitUntil → cron).
+   * Así el webhook no se queda 180 s bloqueado en Gemini.
+   */
+  encolarEnFondo?: boolean;
 }): Promise<void> {
   const adminProgreso = telegramSupabaseAdmin();
   const progreso = crearProgresoFacturaTelegram(params.chatId, {
@@ -138,6 +148,59 @@ export async function processTelegramInvoicePhoto(params: {
       });
       return;
     }
+  }
+
+  if (admin.ok) {
+    if (!archivos?.length) {
+      await progreso.bad(textoAvisoErrorCarga('general'));
+      await avisarErrorCargaFacturaCanal({
+        pendingId: params.pendingId,
+        chatId: params.chatId,
+        tipo: 'general',
+        supabase: admin.client,
+        yaMostrado: true,
+      });
+      return;
+    }
+    try {
+      archivos = await persistirArchivosPendienteCanal(admin.client, {
+        pendingId: params.pendingId,
+        canal: 'telegram',
+        archivos,
+      });
+    } catch (e) {
+      const raw = e instanceof Error ? e.message : 'No se pudo guardar la foto';
+      await admin.client
+        .from('ci_facturas_canal_pendientes')
+        .update({
+          estado: 'error',
+          mensaje_error: raw.slice(0, 500),
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', params.pendingId);
+      let mostrado = false;
+      try {
+        await progreso.bad(textoAvisoErrorCarga(clasificarErrorCargaFactura(e)));
+        mostrado = true;
+      } catch {
+        /* aviso por mensaje nuevo */
+      }
+      await avisarErrorCargaFacturaCanal({
+        pendingId: params.pendingId,
+        chatId: params.chatId,
+        errorOriginal: e,
+        supabase: admin.client,
+        yaMostrado: mostrado,
+      });
+      return;
+    }
+  }
+
+  if (params.encolarEnFondo && admin.ok) {
+    await progreso.reportar(40, 'Foto guardada. Leyendo factura…');
+    encadenarReintentoOcrPronto({ pendingId: params.pendingId, esperaMs: 0 });
+    encadenarRescateLecturasAtascadas();
+    return;
   }
 
   try {

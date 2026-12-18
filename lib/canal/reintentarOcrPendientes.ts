@@ -245,7 +245,8 @@ async function agotarLecturaAtascada(
 /**
  * Red de seguridad para lecturas colgadas en `procesando` (p. ej. la función cayó antes del
  * primer intento: ocr_intentos 0). Cada una se reintenta una vez o se cierra con error y
- * aviso ❌ al comprador. Pensado para correr cada pocos minutos.
+ * aviso ❌ al comprador. El cron diario de Vercel (Hobby) es red de seguridad;
+ * el rescate oportunista corre al webhook y al abrir la cola.
  */
 export async function rescatarLecturasAtascadas(
   supabase: SupabaseClient,

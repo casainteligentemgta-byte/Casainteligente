@@ -9,6 +9,7 @@ import {
   corregirAnioFechaDocumento,
   esFechaIsoValida,
 } from '@/lib/almacen/corregirAnioFechaDocumento';
+import { esEstadoDuplicadoCanal } from '@/lib/canal/estadosCanalFactura';
 import { MENSAJE_FACTURA_DUPLICADA } from '@/lib/canal/facturaDuplicada';
 import { esNotaEntregaCanal } from '@/lib/compras/notaEntregaCanal';
 import {
@@ -97,7 +98,7 @@ export const MENSAJE_MOTIVO_REVISION: Record<MotivoRevisionFacturaCanal, string>
   proveedor_invalido: 'Proveedor sin identificar o mal leído.',
   rif_dudoso: 'El RIF es dudoso o no parece venezolano.',
   monto_cero: 'El monto quedó en 0.',
-  duplicado: 'Parece un duplicado (mismo RIF y número).',
+  duplicado: 'Documento duplicado: no se confirma.',
   sin_numero: 'Falta el número de factura.',
   sin_moneda: 'Falta indicar si está en bolívares o dólares.',
   sin_forma_pago: 'Falta la forma de pago (contado / crédito).',
@@ -218,7 +219,9 @@ function agregar(
 
 /**
  * Una factura está lista para confirmar solo si está en `extraido`, no está
- * vinculada a una compra y pasa las validaciones básicas. Nunca confirma sola.
+ * vinculada a una compra, no es un duplicado y pasa las validaciones básicas.
+ * Nunca confirma sola. El estado `duplicado` (y rechazos marcados como tal)
+ * nunca entra en «Listas para confirmar».
  */
 export function evaluarFacturaListaConfirmar(
   p: PendienteParaListaConfirmar,
@@ -231,6 +234,11 @@ export function evaluarFacturaListaConfirmar(
 
   if (txt(p.purchase_invoice_id)) {
     agregar(motivos, mensajes, 'ya_confirmada');
+    return { lista: false, motivos, mensajes };
+  }
+
+  if (esEstadoDuplicadoCanal(p)) {
+    agregar(motivos, mensajes, 'duplicado');
     return { lista: false, motivos, mensajes };
   }
 
@@ -299,7 +307,12 @@ export function evaluarFacturaListaConfirmar(
 
   const clave = clavePosibleDuplicado(p);
   if (mensajeSugiereDuplicado(p.mensaje_error) || (clave && opts?.clavesDuplicado?.has(clave))) {
-    agregar(motivos, mensajes, 'duplicado');
+    agregar(
+      motivos,
+      mensajes,
+      'duplicado',
+      'Parece un duplicado (mismo RIF y número).',
+    );
   }
 
   if (!txt(extracted.invoice_number)) {
@@ -352,7 +365,10 @@ export function filtrarPendientesColaConfirmar<T extends PendienteParaListaConfi
   const evals = evaluacionesColaListaConfirmar(pendientes, opts);
   return pendientes.filter((p) => {
     const ev = evals.get(p.id);
-    if (cola === 'listas') return Boolean(ev?.lista);
+    if (cola === 'listas') {
+      return Boolean(ev?.lista) && !esEstadoDuplicadoCanal(p);
+    }
+    if (esEstadoDuplicadoCanal(p)) return false;
     if (!esEstadoExtraido(p.estado) && String(p.estado ?? '').toLowerCase() !== 'error') {
       return false;
     }

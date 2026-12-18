@@ -112,6 +112,34 @@ describe('proveedorMemoriaDb', () => {
     assert.equal(perfil!.items[0]?.nombre_habitual, 'CABILLA 3/8')
   })
 
+  it('corrige un RIF con 1–2 dígitos errados si el proveedor registrado coincide por nombre', async () => {
+    const db = crearFakeSupabase({
+      ci_proveedor_perfil: [
+        {
+          rif_normalizado: claveRifPerfil('J-80145978-8'),
+          rif_etiqueta: 'J-80145978-8',
+          nombre_canonico: 'Ferretería Mundial, C.A.',
+          n_facturas: 6,
+          items: [],
+        },
+      ],
+      ci_proveedor_correcciones: [],
+      contabilidad_compras: [],
+    })
+    const { extracted, anomalias } = await enriquecerExtractedConMemoria(
+      db as unknown as SupabaseClient,
+      {
+        supplier_rif: 'J-501459789',
+        supplier_name: 'FERRETERIA MUNDIAL CA',
+        total_amount: 100,
+        items: [{ description: 'cemento', quantity: 1, unit_price: 100 }],
+      },
+    )
+    assert.equal(extracted.supplier_rif, 'J-80145978-8')
+    assert.equal(extracted.ocr_original?.supplier_rif, 'J-501459789')
+    assert.equal(anomalias.some((a) => a.tipo === 'rif_corregido'), true)
+  })
+
   it('no rompe si las tablas no existen (migración pendiente)', async () => {
     const db = crearFakeSupabase({}, { tablasAusentes: ['ci_proveedor_perfil', 'ci_proveedor_correcciones'] })
     const sb = db as unknown as SupabaseClient

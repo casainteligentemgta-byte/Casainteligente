@@ -262,6 +262,34 @@ describe('esCandidatoReintentoOcr', () => {
     )
   })
 
+  it('forzar toma la primera lectura (procesando, ocr_intentos 0, foto ya guardada)', () => {
+    assert.equal(
+      esCandidatoReintentoOcr(
+        {
+          ...base,
+          estado: 'procesando',
+          ocr_intentos: 0,
+          updated_at: new Date().toISOString(),
+        },
+        Date.now(),
+        { forzar: true },
+      ),
+      true,
+    )
+    assert.equal(
+      esCandidatoReintentoOcr(
+        {
+          ...base,
+          estado: 'procesando',
+          ocr_intentos: 0,
+          updated_at: new Date().toISOString(),
+        },
+        Date.now(),
+      ),
+      false,
+    )
+  })
+
   it('no toma error_ocr si aún no llega la hora o ya hubo 3 intentos', () => {
     assert.equal(
       esCandidatoReintentoOcr(
@@ -415,17 +443,17 @@ describe('decidirProcesandoAtascado', () => {
     assert.equal(decidirProcesandoAtascado({ ...base, ocr_intentos: 0 }, ahora), 'reintentar')
   })
 
-  it('espera a que pase la vida máxima de la función (195 s) antes de tocarla', () => {
+  it('espera 5 minutos sin movimiento antes de tocarla', () => {
     assert.equal(
       decidirProcesandoAtascado(
-        { ...base, ocr_intentos: 0, updated_at: '2026-11-26T19:57:30.000Z' },
+        { ...base, ocr_intentos: 0, updated_at: '2026-11-26T19:55:30.000Z' },
         ahora,
       ),
       'ignorar',
     )
     assert.equal(
       decidirProcesandoAtascado(
-        { ...base, ocr_intentos: 0, updated_at: '2026-11-26T19:56:30.000Z' },
+        { ...base, ocr_intentos: 0, updated_at: '2026-11-26T19:54:30.000Z' },
         ahora,
       ),
       'reintentar',

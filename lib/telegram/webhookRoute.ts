@@ -34,6 +34,7 @@ import {
 } from '@/lib/telegram/procuraConciliacionWebhook';
 import { auditarUpdateTelegramAsync } from '@/lib/telegram/logBotAuditoria';
 import { claveWebhookAceptada, validarClaveWebhook } from '@/lib/telegram/claveWebhook';
+import { encadenarRescateLecturasAtascadas } from '@/lib/canal/encadenarReintentoOcrPronto';
 import { MENSAJE_NO_DISPONIBLE_COMPRADOR, esChatComprador } from '@/lib/telegram/compradorRestricciones';
 import { MENSAJE_EMERGENCIA_NO_COMPRADOR } from '@/lib/telegram/permisosAlmacenTelegram';
 
@@ -88,6 +89,9 @@ export async function handleTelegramWebhookRoutePost(req: Request) {
   } catch {
     return respuestaWebhook({ ok: true, skipped: 'invalid_json' });
   }
+
+  // Hobby no admite cron */5: cualquier aviso del bot recupera lecturas atascadas > 5 min.
+  encadenarRescateLecturasAtascadas();
 
   const msg = update.message;
   const callback = update.callback_query;
