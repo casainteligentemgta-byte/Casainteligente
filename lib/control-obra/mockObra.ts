@@ -1,30 +1,9 @@
 import type { LineaAvanceBruto } from '@/lib/control-obra/calcularAvance';
+import type { ObraControl, PartidaControl, UnidadPartidaObra } from '@/lib/control-obra/tipos';
 
-export type UnidadPartidaObra = 'UND' | 'ML' | 'M2' | 'PTO';
-
-export type MockPartidaObra = {
-  id: string;
-  codigo: string;
-  descripcion: string;
-  unidad: UnidadPartidaObra;
-  cantidad_contratada: number;
-  precio_unitario: number;
-  cantidad_acumulada: number;
-  activa: boolean;
-  disciplina: 'CCTV' | 'Cerco eléctrico' | 'Control de acceso' | 'Domótica';
-};
-
-export type MockObra = {
-  id: string;
-  proyecto_id: string | null;
-  nombre: string;
-  ubicacion: string;
-  estado: 'planificacion' | 'en_ejecucion' | 'pausada' | 'finalizada';
-  porcentaje_retencion: number;
-  porcentaje_anticipo: number;
-  es_muestra: boolean;
-  token_publico: string;
-};
+export type { UnidadPartidaObra };
+export type MockPartidaObra = PartidaControl;
+export type MockObra = ObraControl;
 
 export type MockMedicionHoy = LineaAvanceBruto & {
   partida_id: string;
@@ -35,6 +14,7 @@ export type MockMedicionHoy = LineaAvanceBruto & {
 export const MOCK_OBRA: MockObra = {
   id: '11111111-1111-4111-8111-111111111111',
   proyecto_id: null,
+  presupuesto_id: null,
   nombre: 'Residencia Los Palos Grandes',
   ubicacion: 'Los Palos Grandes, Caracas',
   estado: 'en_ejecucion',
@@ -48,6 +28,7 @@ export const MOCK_OBRA: MockObra = {
 export const MOCK_OBRA_MUESTRA: MockObra = {
   id: '22222222-2222-4222-8222-222222222222',
   proyecto_id: null,
+  presupuesto_id: null,
   nombre: 'Muestra showroom La Castellana',
   ubicacion: 'La Castellana, Caracas',
   estado: 'planificacion',

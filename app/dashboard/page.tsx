@@ -114,6 +114,7 @@ export default async function DashboardPage() {
     { label: 'Productos', href: '/productos', desc: 'Catálogo y precios' },
     { label: 'Presupuestos', href: '/presupuestos', desc: 'Lista, nuevos y ventas' },
     { label: 'Proyectos', href: '/proyectos/modulo', desc: 'Modulo integral con visitas' },
+    { label: 'Ejecución', href: '/control-obra', desc: 'Control de obra y valuación' },
   ];
 
   return (

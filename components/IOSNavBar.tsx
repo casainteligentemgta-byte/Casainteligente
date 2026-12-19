@@ -123,6 +123,28 @@ const navItems: NavItem[] = [
     ),
   },
   {
+    id: 'control_obra',
+    href: '/control-obra',
+    label: 'Ejecución',
+    icon: (active: boolean) => (
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+        <path
+          d="M4 19V5h4l2 3h10v11a2 2 0 01-2 2H6a2 2 0 01-2-2z"
+          stroke={active ? '#34C759' : '#8E8E93'}
+          strokeWidth="2"
+          strokeLinejoin="round"
+          fill={active ? 'rgba(52,199,89,0.12)' : 'none'}
+        />
+        <path
+          d="M8 12h8M8 16h5"
+          stroke={active ? '#34C759' : '#8E8E93'}
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
+      </svg>
+    ),
+  },
+  {
     id: 'proyectos',
     href: '/proyectos/modulo',
     label: 'Proyectos',
@@ -365,6 +387,7 @@ function colorActivo(label: string): string {
   if (label === 'Almacenes') return '#FF2D55';
   if (label === 'Productos') return '#FF9500';
   if (label === 'Proyectos') return '#F59E0B';
+  if (label === 'Ejecución') return '#34C759';
   if (label === 'CCTV' || label === 'NetVision' || label === 'Cámaras') return '#06B6D4';
   if (label === 'Entidades') return '#A78BFA';
   if (label === 'Legal') return '#FBBF24';

@@ -9,6 +9,8 @@ const BUCKET_MIGRATIONS: Record<string, string> = {
   'product-media': '012_products_manual_storage.sql',
   productos: '018_storage_bucket_productos.sql',
   'reuniones-audio': '299_ci_pheme_pipeline_embeddings.sql',
+  'fotos-medicion': '423_control_obra_ejecucion.sql',
+  'muestra-control-obra': '424_control_obra_muestra.sql',
 };
 
 /**

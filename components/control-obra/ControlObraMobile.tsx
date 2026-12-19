@@ -1,12 +1,13 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   Calculator,
   Camera,
   ClipboardList,
   FileSpreadsheet,
+  FileText,
   LayoutDashboard,
   Ruler,
   Search,
@@ -24,11 +25,24 @@ import {
   porcentajeFisicoObra,
   saldoDisponible,
 } from '@/lib/control-obra/calcularAvance';
+import { descargarValuacionExcel, descargarValuacionPdf, imprimirValuacion } from '@/lib/control-obra/descargarValuacion';
 import { MOCK_MEDICIONES_HOY, MOCK_OBRA, MOCK_PARTIDAS } from '@/lib/control-obra/mockObra';
-import type { MedicionPendiente } from '@/lib/control-obra/colaMedicionesOffline';
+import type { MedicionPendiente, UpsertMedicionesClient } from '@/lib/control-obra/colaMedicionesOffline';
+import type {
+  FotoMedicion,
+  MedicionControl,
+  ObraControl,
+  ParteDiario,
+  PartidaControl,
+} from '@/lib/control-obra/tipos';
+import VistaDireccion from '@/components/control-obra/VistaDireccion';
+import VistaEstimar from '@/components/control-obra/VistaEstimar';
+import VistaFotos from '@/components/control-obra/VistaFotos';
+import VistaParteDiario from '@/components/control-obra/VistaParteDiario';
 
 export type RolControlObra = 'tecnico' | 'direccion';
 export type TabControlObra = 'mediciones' | 'fotos' | 'parte' | 'estimar' | 'direccion';
+export type ModoControlObra = 'mock' | 'live' | 'publico';
 
 type MedicionSesion = {
   client_uuid: string;
@@ -46,24 +60,109 @@ const SEED_SESION: MedicionSesion[] = MOCK_MEDICIONES_HOY.map((m, i) => ({
   origen: 'seed' as const,
 }));
 
-type Props = {
+export type ControlObraMobileProps = {
   rolInicial?: RolControlObra;
+  tabInicial?: TabControlObra;
+  modo?: ModoControlObra;
+  obra?: ObraControl;
+  partidas?: PartidaControl[];
+  mediciones?: MedicionControl[];
+  fotos?: FotoMedicion[];
+  parteHoy?: ParteDiario | null;
+  supabase?: UpsertMedicionesClient;
+  onRefresh?: () => void | Promise<void>;
+  onGuardarParte?: (parte: Omit<ParteDiario, 'id'> & { id?: string }) => Promise<void>;
+  onSubirFoto?: (args: { medicionId: string; file: File; comentario: string }) => Promise<void>;
+  onGuardarPartida?: (input: {
+    codigo: string;
+    descripcion: string;
+    unidad: PartidaControl['unidad'];
+    cantidad_contratada: number;
+    precio_unitario: number;
+    disciplina?: string;
+  }) => Promise<void>;
+  onAprobarMuestra?: () => Promise<void>;
+  enlacePublico?: string;
 };
 
-export default function ControlObraMobile({ rolInicial = 'direccion' }: Props) {
-  const obra = MOCK_OBRA;
-  const offline = useOfflineMediciones({ obraId: obra.id, mock: true });
+export default function ControlObraMobile({
+  rolInicial = 'direccion',
+  tabInicial = 'mediciones',
+  modo = 'mock',
+  obra: obraProp,
+  partidas: partidasProp,
+  mediciones: medicionesProp,
+  fotos = [],
+  parteHoy = null,
+  supabase,
+  onRefresh,
+  onGuardarParte,
+  onSubirFoto,
+  onGuardarPartida,
+  onAprobarMuestra,
+  enlacePublico,
+}: ControlObraMobileProps) {
+  const mock = modo === 'mock';
+  const readOnly = modo === 'publico';
+  const obra = obraProp ?? MOCK_OBRA;
+  const partidasBase = partidasProp ?? MOCK_PARTIDAS;
+  const medicionesBase = useMemo(() => medicionesProp ?? [], [medicionesProp]);
+
+  const offline = useOfflineMediciones({
+    obraId: obra.id,
+    mock,
+    supabase: mock ? undefined : supabase,
+  });
   const [rol, setRol] = useState<RolControlObra>(rolInicial);
-  const [tab, setTab] = useState<TabControlObra>('mediciones');
+  const [tab, setTab] = useState<TabControlObra>(tabInicial);
   const [busqueda, setBusqueda] = useState('');
-  const [partidaId, setPartidaId] = useState(MOCK_PARTIDAS[0].id);
+  const [partidaId, setPartidaId] = useState(partidasBase[0]?.id ?? '');
   const [cantidad, setCantidad] = useState('');
   const [observacion, setObservacion] = useState('');
   const [guiaAbierta, setGuiaAbierta] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
-  const [medicionesSesion, setMedicionesSesion] = useState<MedicionSesion[]>(SEED_SESION);
+  const [medicionesSesion, setMedicionesSesion] = useState<MedicionSesion[]>(mock ? SEED_SESION : []);
 
-  const activas = useMemo(() => MOCK_PARTIDAS.filter((p) => p.activa), []);
+  useEffect(() => {
+    if (!partidasBase.some((p) => p.id === partidaId) && partidasBase[0]) {
+      setPartidaId(partidasBase[0].id);
+    }
+  }, [partidasBase, partidaId]);
+
+  const pendingRef = useRef(offline.pendingCount);
+  useEffect(() => {
+    if (mock || !onRefresh) return;
+    if (offline.pendingCount < pendingRef.current) {
+      void onRefresh();
+    }
+    pendingRef.current = offline.pendingCount;
+  }, [mock, offline.pendingCount, onRefresh]);
+
+  const extraPorPartida = useCallback(
+    (id: string) => {
+      const sesion = medicionesSesion
+        .filter((m) => m.partida_id === id)
+        .reduce((acc, m) => acc + m.cantidad_medida, 0);
+      const cola = offline.queue
+        .filter((m) => m.partida_id === id && (m.status === 'pending' || m.status === 'syncing' || m.status === 'error'))
+        .reduce((acc, m) => acc + m.cantidad_medida, 0);
+      if (mock) return sesion;
+      return cola;
+    },
+    [medicionesSesion, mock, offline.queue],
+  );
+
+  const partidasConSesion = useMemo(
+    () =>
+      partidasBase.map((p) => ({
+        ...p,
+        cantidad_acumulada: p.cantidad_acumulada + extraPorPartida(p.id),
+        cantidad_medida_hoy: (p.cantidad_medida_hoy ?? 0) + extraPorPartida(p.id),
+      })),
+    [extraPorPartida, partidasBase],
+  );
+
+  const activas = useMemo(() => partidasConSesion.filter((p) => p.activa), [partidasConSesion]);
   const filtradas = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
     if (!q) return activas;
@@ -76,49 +175,68 @@ export default function ControlObraMobile({ rolInicial = 'direccion' }: Props) {
   }, [activas, busqueda]);
 
   const partida = useMemo(
-    () => MOCK_PARTIDAS.find((p) => p.id === partidaId) ?? MOCK_PARTIDAS[0],
-    [partidaId],
+    () => partidasConSesion.find((p) => p.id === partidaId) ?? partidasConSesion[0],
+    [partidasConSesion, partidaId],
   );
 
-  const extraPorPartida = useCallback(
-    (id: string) =>
-      medicionesSesion
-        .filter((m) => m.partida_id === id)
-        .reduce((acc, m) => acc + m.cantidad_medida, 0),
-    [medicionesSesion],
-  );
+  const medicionesExport = useMemo((): MedicionControl[] => {
+    if (mock) {
+      return medicionesSesion.map((m) => ({
+        client_uuid: m.client_uuid,
+        obra_id: obra.id,
+        partida_id: m.partida_id,
+        fecha: fechaCivilCaracas(),
+        cantidad_medida: m.cantidad_medida,
+        observacion: '',
+        precio_unitario: m.precio_unitario,
+      }));
+    }
+    const cola = offline.queue.map((m) => {
+      const p = partidasBase.find((x) => x.id === m.partida_id);
+      return {
+        client_uuid: m.client_uuid,
+        obra_id: m.obra_id,
+        partida_id: m.partida_id,
+        fecha: m.fecha,
+        cantidad_medida: m.cantidad_medida,
+        observacion: m.observacion,
+        precio_unitario: p?.precio_unitario ?? 0,
+      };
+    });
+    return [...medicionesBase, ...cola];
+  }, [medicionesBase, medicionesSesion, mock, obra.id, offline.queue, partidasBase]);
 
-  const partidasConSesion = useMemo(
-    () =>
-      MOCK_PARTIDAS.map((p) => ({
-        ...p,
-        cantidad_acumulada: p.cantidad_acumulada + extraPorPartida(p.id),
-      })),
-    [extraPorPartida],
-  );
-
-  const partidaViva = useMemo(
-    () => partidasConSesion.find((p) => p.id === partida.id) ?? partidasConSesion[0],
-    [partidasConSesion, partida.id],
-  );
-
-  const medidoHoy = extraPorPartida(partida.id);
-  const saldo = saldoDisponible(partidaViva.cantidad_contratada, partidaViva.cantidad_acumulada);
-  const pctContrato = porcentajeContrato(partidaViva.cantidad_contratada, partidaViva.cantidad_acumulada);
-
-  const lineasHoy = useMemo(
-    () =>
-      medicionesSesion.map((m) => ({
+  const lineasHoy = useMemo(() => {
+    const hoy = fechaCivilCaracas();
+    if (mock) {
+      return medicionesSesion.map((m) => ({
         cantidad_medida: m.cantidad_medida,
         precio_unitario: m.precio_unitario,
-      })),
-    [medicionesSesion],
-  );
+      }));
+    }
+    return medicionesExport
+      .filter((m) => m.fecha === hoy)
+      .map((m) => ({ cantidad_medida: m.cantidad_medida, precio_unitario: m.precio_unitario }));
+  }, [medicionesExport, medicionesSesion, mock]);
+
   const brutoHoy = avanceBrutoDia(lineasHoy);
   const netoHoy = avanceNetoDia(brutoHoy, obra.porcentaje_retencion, obra.porcentaje_anticipo);
   const pctFisico = porcentajeFisicoObra(partidasConSesion);
 
+  const medidoHoyMostrar = partida
+    ? mock
+      ? extraPorPartida(partida.id)
+      : (partida.cantidad_medida_hoy ?? extraPorPartida(partida.id))
+    : 0;
+  const saldo = partida
+    ? saldoDisponible(partida.cantidad_contratada, partida.cantidad_acumulada)
+    : 0;
+  const pctContrato = partida
+    ? porcentajeContrato(partida.cantidad_contratada, partida.cantidad_acumulada)
+    : 0;
+
   const registrar = useCallback(() => {
+    if (readOnly || !partida) return;
     const n = Number(String(cantidad).replace(',', '.'));
     if (!Number.isFinite(n) || n === 0) {
       setAviso('Indique una cantidad distinta de cero.');
@@ -131,16 +249,18 @@ export default function ControlObraMobile({ rolInicial = 'direccion' }: Props) {
       cantidad_medida: n,
       observacion,
     });
-    setMedicionesSesion((prev) => [
-      ...prev,
-      {
-        client_uuid: item.client_uuid,
-        partida_id: partida.id,
-        cantidad_medida: n,
-        precio_unitario: partida.precio_unitario,
-        origen: 'sesion',
-      },
-    ]);
+    if (mock) {
+      setMedicionesSesion((prev) => [
+        ...prev,
+        {
+          client_uuid: item.client_uuid,
+          partida_id: partida.id,
+          cantidad_medida: n,
+          precio_unitario: partida.precio_unitario,
+          origen: 'sesion',
+        },
+      ]);
+    }
     setCantidad('');
     setObservacion('');
     setAviso(
@@ -148,27 +268,28 @@ export default function ControlObraMobile({ rolInicial = 'direccion' }: Props) {
         ? `Registrado. La cantidad supera el saldo (${formatCantidad(saldo, partida.unidad)}).`
         : `Medición de ${formatCantidad(n, partida.unidad)} en ${partida.codigo}.`,
     );
-  }, [cantidad, observacion, offline, obra.id, partida, saldo]);
+  }, [cantidad, mock, observacion, offline, obra.id, partida, readOnly, saldo]);
 
-  const exportarExcel = useCallback(async () => {
-    const XLSX = await import('xlsx');
-    const filas = partidasConSesion.map((p) => ({
-      Código: p.codigo,
-      Descripción: p.descripcion,
-      Unidad: p.unidad,
-      Disciplina: p.disciplina,
-      Contratado: p.cantidad_contratada,
-      Acumulado: p.cantidad_acumulada,
-      'Saldo disp.': saldoDisponible(p.cantidad_contratada, p.cantidad_acumulada),
-      '% contrato': porcentajeContrato(p.cantidad_contratada, p.cantidad_acumulada),
-      'P.U. USD': p.precio_unitario,
-      Activa: p.activa ? 'sí' : 'no',
-    }));
-    const ws = XLSX.utils.json_to_sheet(filas);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Partidas');
-    XLSX.writeFile(wb, `control-obra-${obra.nombre.replace(/\s+/g, '-').toLowerCase()}.xlsx`);
-  }, [obra.nombre, partidasConSesion]);
+  const exportInput = useMemo(
+    () => ({ obra, partidas: partidasConSesion, mediciones: medicionesExport }),
+    [medicionesExport, obra, partidasConSesion],
+  );
+
+  const exportarExcel = useCallback(() => {
+    void descargarValuacionExcel(exportInput).catch((err: unknown) => {
+      setAviso(err instanceof Error ? err.message : 'No se pudo generar el Excel.');
+    });
+  }, [exportInput]);
+
+  const exportarPdf = useCallback(() => {
+    void descargarValuacionPdf(exportInput).catch(() => {
+      try {
+        imprimirValuacion(exportInput, enlacePublico);
+      } catch (err: unknown) {
+        setAviso(err instanceof Error ? err.message : 'No se pudo generar el PDF.');
+      }
+    });
+  }, [enlacePublico, exportInput]);
 
   const tabs: { id: TabControlObra; label: string; icon: typeof Ruler; soloDireccion?: boolean }[] = [
     { id: 'mediciones', label: 'Mediciones', icon: Ruler },
@@ -191,9 +312,7 @@ export default function ControlObraMobile({ rolInicial = 'direccion' }: Props) {
             height={28}
             className="h-7 w-7 shrink-0 rounded-md object-cover"
           />
-          <h1 className="min-w-0 flex-1 truncate text-[13px] font-semibold leading-tight">
-            {obra.nombre}
-          </h1>
+          <h1 className="min-w-0 flex-1 truncate text-[13px] font-semibold leading-tight">{obra.nombre}</h1>
           <StatusBadge online={offline.online} pendingCount={offline.pendingCount} />
         </div>
         <div className="mt-2 flex min-w-0 items-center gap-2">
@@ -205,34 +324,38 @@ export default function ControlObraMobile({ rolInicial = 'direccion' }: Props) {
             <BookOpen className="h-3.5 w-3.5" aria-hidden />
             Guía
           </button>
-          <div
-            className="grid min-w-0 flex-1 grid-cols-2 rounded-full bg-[var(--bg-tertiary)] p-0.5"
-            role="tablist"
-            aria-label="Rol"
-          >
-            {(['tecnico', 'direccion'] as const).map((r) => (
-              <button
-                key={r}
-                type="button"
-                role="tab"
-                data-testid={`rol-${r}`}
-                aria-selected={rol === r}
-                onClick={() => {
-                  setRol(r);
-                  if (r === 'tecnico' && (tab === 'estimar' || tab === 'direccion')) {
-                    setTab('mediciones');
-                  }
-                }}
-                className={`truncate rounded-full px-2 py-1 text-[12px] font-medium ${
-                  rol === r
-                    ? 'bg-[var(--ios-blue)] text-white'
-                    : 'text-[var(--label-secondary)]'
-                }`}
-              >
-                {r === 'tecnico' ? 'Técnico' : 'Dirección'}
-              </button>
-            ))}
-          </div>
+          {readOnly ? (
+            <span className="min-w-0 flex-1 truncate rounded-full bg-[var(--bg-tertiary)] px-3 py-1 text-center text-[12px] text-[var(--label-secondary)]">
+              Solo lectura
+            </span>
+          ) : (
+            <div
+              className="grid min-w-0 flex-1 grid-cols-2 rounded-full bg-[var(--bg-tertiary)] p-0.5"
+              role="tablist"
+              aria-label="Rol"
+            >
+              {(['tecnico', 'direccion'] as const).map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  role="tab"
+                  data-testid={`rol-${r}`}
+                  aria-selected={rol === r}
+                  onClick={() => {
+                    setRol(r);
+                    if (r === 'tecnico' && (tab === 'estimar' || tab === 'direccion')) {
+                      setTab('mediciones');
+                    }
+                  }}
+                  className={`truncate rounded-full px-2 py-1 text-[12px] font-medium ${
+                    rol === r ? 'bg-[var(--ios-blue)] text-white' : 'text-[var(--label-secondary)]'
+                  }`}
+                >
+                  {r === 'tecnico' ? 'Técnico' : 'Dirección'}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </header>
 
@@ -265,23 +388,29 @@ export default function ControlObraMobile({ rolInicial = 'direccion' }: Props) {
           </section>
         ) : null}
 
-        {tab === 'mediciones' ? (
+        {tab === 'mediciones' && partida ? (
           <>
             <section className="min-w-0 overflow-x-hidden">
               <div className="flex min-w-0 items-center gap-2">
-                <h2 className="min-w-0 flex-1 truncate text-[13px] font-semibold">
-                  1. Seleccionar Partida
-                </h2>
+                <h2 className="min-w-0 flex-1 truncate text-[13px] font-semibold">1. Seleccionar Partida</h2>
                 <span className="shrink-0 rounded-full bg-[var(--bg-tertiary)] px-2 py-0.5 text-[10px] font-medium text-[var(--label-secondary)]">
                   {activas.length} activas
                 </span>
                 <button
                   type="button"
-                  onClick={() => void exportarExcel()}
+                  onClick={exportarExcel}
                   className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg bg-[var(--ios-green)]/15 px-2 text-[11px] font-medium text-[var(--ios-green)]"
                 >
                   <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden />
                   Excel (.xlsx)
+                </button>
+                <button
+                  type="button"
+                  onClick={exportarPdf}
+                  className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg bg-[var(--ios-blue)]/15 px-2 text-[11px] font-medium text-[var(--ios-blue)]"
+                >
+                  <FileText className="h-3.5 w-3.5" aria-hidden />
+                  PDF
                 </button>
               </div>
               <label className="relative mt-2 block">
@@ -321,91 +450,107 @@ export default function ControlObraMobile({ rolInicial = 'direccion' }: Props) {
               <div className="flex min-w-0 items-start gap-2">
                 <div className="min-w-0 flex-1">
                   <div className="flex min-w-0 items-center gap-2">
-                    <p className="truncate font-mono text-sm font-semibold">{partidaViva.codigo}</p>
-                    <span className="shrink-0 text-[11px] text-[var(--label-tertiary)]">
-                      {partidaViva.unidad}
-                    </span>
+                    <p className="truncate font-mono text-sm font-semibold">{partida.codigo}</p>
+                    <span className="shrink-0 text-[11px] text-[var(--label-tertiary)]">{partida.unidad}</span>
                     <span className="shrink-0 rounded-full bg-[var(--ios-blue)]/15 px-2 py-0.5 text-[10px] font-medium text-[var(--ios-blue)]">
                       {formatPorcentaje(pctContrato)} contrato
                     </span>
                   </div>
                   <p className="mt-1 line-clamp-2 text-[12px] leading-snug text-[var(--label-secondary)]">
-                    {partidaViva.descripcion}
+                    {partida.descripcion}
                   </p>
                 </div>
               </div>
               <div className="mt-3 grid grid-cols-3 gap-2">
-                <Kpi label="Contratado" value={formatCantidad(partidaViva.cantidad_contratada, partidaViva.unidad)} />
-                <Kpi label="Saldo disp." value={formatCantidad(saldo, partidaViva.unidad)} />
-                <Kpi label="Medido hoy" value={formatCantidad(medidoHoy, partidaViva.unidad)} />
+                <Kpi label="Contratado" value={formatCantidad(partida.cantidad_contratada, partida.unidad)} />
+                <Kpi label="Saldo disp." value={formatCantidad(saldo, partida.unidad)} />
+                <Kpi label="Medido hoy" value={formatCantidad(medidoHoyMostrar, partida.unidad)} />
               </div>
             </section>
 
-            <section className="mt-3 rounded-2xl border border-[var(--glass-border)] bg-[var(--bg-secondary)] p-3">
-              <h3 className="text-[13px] font-semibold">Registrar medición</h3>
-              <div className="mt-2 flex min-w-0 items-end gap-2">
-                <label className="min-w-0 flex-1">
-                  <span className="text-[10px] uppercase tracking-wide text-[var(--label-tertiary)]">
-                    Cantidad ({partida.unidad})
-                  </span>
-                  <input
-                    data-testid="cantidad-medida"
-                    inputMode="decimal"
-                    value={cantidad}
-                    onChange={(e) => setCantidad(e.target.value)}
-                    placeholder="ej. 1"
-                    className="mt-1 h-10 w-full min-w-0 rounded-xl border border-[var(--separator)] bg-[var(--bg-tertiary)] px-3 text-[15px] outline-none placeholder:text-[var(--label-tertiary)]"
-                  />
-                </label>
-                <button
-                  type="button"
-                  data-testid="registrar-medicion"
-                  onClick={registrar}
-                  className="h-10 shrink-0 rounded-xl bg-[var(--ios-blue)] px-4 text-[13px] font-semibold text-white"
-                >
-                  Registrar
-                </button>
-              </div>
-              <input
-                value={observacion}
-                onChange={(e) => setObservacion(e.target.value)}
-                placeholder="Observación (opcional)"
-                className="mt-2 h-9 w-full min-w-0 rounded-xl border border-[var(--separator)] bg-[var(--bg-tertiary)] px-3 text-[13px] outline-none placeholder:text-[var(--label-tertiary)]"
-              />
-              {aviso ? (
-                <p className="mt-2 text-[11px] leading-snug text-[var(--ios-teal)]">{aviso}</p>
-              ) : (
-                <p className="mt-2 text-[11px] text-[var(--label-tertiary)]">
-                  Se guarda en el dispositivo y se sincroniza al volver la señal.
-                </p>
-              )}
-              <ColaOffline queue={offline.queue} onRetry={offline.retry} onRemove={offline.remove} />
-            </section>
+            {readOnly ? null : (
+              <section className="mt-3 rounded-2xl border border-[var(--glass-border)] bg-[var(--bg-secondary)] p-3">
+                <h3 className="text-[13px] font-semibold">Registrar medición</h3>
+                <div className="mt-2 flex min-w-0 items-end gap-2">
+                  <label className="min-w-0 flex-1">
+                    <span className="text-[10px] uppercase tracking-wide text-[var(--label-tertiary)]">
+                      Cantidad ({partida.unidad})
+                    </span>
+                    <input
+                      data-testid="cantidad-medida"
+                      inputMode="decimal"
+                      value={cantidad}
+                      onChange={(e) => setCantidad(e.target.value)}
+                      placeholder="ej. 1"
+                      className="mt-1 h-10 w-full min-w-0 rounded-xl border border-[var(--separator)] bg-[var(--bg-tertiary)] px-3 text-[15px] outline-none placeholder:text-[var(--label-tertiary)]"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    data-testid="registrar-medicion"
+                    onClick={registrar}
+                    className="h-10 shrink-0 rounded-xl bg-[var(--ios-blue)] px-4 text-[13px] font-semibold text-white"
+                  >
+                    Registrar
+                  </button>
+                </div>
+                <input
+                  value={observacion}
+                  onChange={(e) => setObservacion(e.target.value)}
+                  placeholder="Observación (opcional)"
+                  className="mt-2 h-9 w-full min-w-0 rounded-xl border border-[var(--separator)] bg-[var(--bg-tertiary)] px-3 text-[13px] outline-none placeholder:text-[var(--label-tertiary)]"
+                />
+                {aviso ? (
+                  <p className="mt-2 text-[11px] leading-snug text-[var(--ios-teal)]">{aviso}</p>
+                ) : (
+                  <p className="mt-2 text-[11px] text-[var(--label-tertiary)]">
+                    Se guarda en el dispositivo y se sincroniza al volver la señal.
+                  </p>
+                )}
+                <ColaOffline queue={offline.queue} onRetry={offline.retry} onRemove={offline.remove} />
+              </section>
+            )}
           </>
         ) : null}
 
         {tab === 'fotos' ? (
-          <Placeholder
-            titulo="Fotos de medición"
-            texto="Adjunte evidencia por medición. El bucket fotos-medicion queda listo en la migración 423."
+          <VistaFotos
+            readOnly={readOnly}
+            mediciones={medicionesExport}
+            partidas={partidasConSesion}
+            fotos={fotos}
+            onSubir={onSubirFoto}
           />
         ) : null}
         {tab === 'parte' ? (
-          <Placeholder
-            titulo="Parte diario"
-            texto="Resumen técnico, incidencias y cierre (borrador → enviado → aprobado)."
+          <VistaParteDiario
+            readOnly={readOnly}
+            obraId={obra.id}
+            parteHoy={parteHoy}
+            brutoHoy={brutoHoy}
+            netoHoy={netoHoy}
+            onGuardar={onGuardarParte}
           />
         ) : null}
         {tab === 'estimar' ? (
-          <Placeholder
-            titulo="Estimar"
-            texto="Valuación neta del día con retención y anticipo. Paso siguiente del módulo."
+          <VistaEstimar
+            obra={obra}
+            partidas={partidasConSesion}
+            mediciones={medicionesExport}
+            onExcel={exportarExcel}
+            onPdf={exportarPdf}
           />
         ) : null}
         {tab === 'direccion' ? (
-          <Placeholder
-            titulo="Tablero de dirección"
-            texto={`Bruto ${formatUsd(brutoHoy)} · Neto ${formatUsd(netoHoy)} · ${formatPorcentaje(pctFisico)} físico.`}
+          <VistaDireccion
+            obra={obra}
+            partidas={partidasConSesion}
+            mediciones={medicionesExport}
+            readOnly={readOnly}
+            onExcel={exportarExcel}
+            onPdf={exportarPdf}
+            onGuardarPartida={onGuardarPartida}
+            onAprobarMuestra={onAprobarMuestra}
           />
         ) : null}
       </main>
@@ -457,6 +602,7 @@ export default function ControlObraMobile({ rolInicial = 'direccion' }: Props) {
               <li>Elija la partida (CAM, cerco, acceso, domótica).</li>
               <li>Registre la cantidad. Queda en el teléfono si no hay señal.</li>
               <li>Dirección ve bruto, neto (retención + anticipo) y % físico.</li>
+              <li>Exporte Excel o PDF para compartir la valuación.</li>
             </ol>
           </div>
         </div>
@@ -491,15 +637,6 @@ function Kpi({ label, value }: { label: string; value: string }) {
       <p className="truncate text-[10px] text-[var(--label-tertiary)]">{label}</p>
       <p className="truncate text-[12px] font-semibold tabular-nums">{value}</p>
     </div>
-  );
-}
-
-function Placeholder({ titulo, texto }: { titulo: string; texto: string }) {
-  return (
-    <section className="rounded-2xl border border-[var(--glass-border)] bg-[var(--bg-secondary)] p-4">
-      <h2 className="text-sm font-semibold">{titulo}</h2>
-      <p className="mt-1 text-[12px] leading-snug text-[var(--label-secondary)]">{texto}</p>
-    </section>
   );
 }
 

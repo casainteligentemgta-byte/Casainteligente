@@ -37,8 +37,16 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
   /** Postulación pública: sin dock CRM (evita «Inicio» y otros módulos). */
   const isPublicRegistro = path.startsWith('/registro');
   const isLogin = path === '/login' || path.startsWith('/auth');
-  /** Demo / ficha pública de Ejecución y Control de Obra: nav propia, sin dock CRM. */
-  const isControlObra = path === '/control-obra' || path.startsWith('/control-obra/');
+  /** Demo, ficha móvil y vistas públicas de Ejecución: nav propia, sin dock CRM. */
+  const isControlObraImmersive =
+    path === '/control-obra/demo' ||
+    path.startsWith('/control-obra/demo/') ||
+    path.startsWith('/control-obra/publico/') ||
+    path === '/muestra-control-obra' ||
+    path.startsWith('/muestra-control-obra/') ||
+    (path.startsWith('/control-obra/') &&
+      !path.startsWith('/control-obra/muestras') &&
+      path !== '/control-obra/demo');
 
   const chromeMinimal =
     isNexus ||
@@ -48,7 +56,7 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
     isRecruitment ||
     isPublicRegistro ||
     isLogin ||
-    isControlObra;
+    isControlObraImmersive;
 
   return (
     <>
