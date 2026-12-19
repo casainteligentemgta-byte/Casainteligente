@@ -23,8 +23,10 @@ export const RUTAS_PUBLICAS = [
   '/presupuestos/documento',
   // Mini App del depositario: valida la firma de Telegram (no pide sesión).
   '/movimientos-deposito',
-  // Demo y enlace público (token_publico) de Ejecución y Control de Obra.
-  '/control-obra',
+  // Demo, enlace público (token) y lead magnet de Ejecución y Control de Obra.
+  '/control-obra/demo',
+  '/control-obra/publico',
+  '/muestra-control-obra',
 ];
 
 /** Piden sesión: sin ella se redirige a /login. */
@@ -58,6 +60,8 @@ export const RUTAS_PROTEGIDAS = [
   '/personas',
   // Lista de obras y su rentabilidad: la tabla de obras solo responde con sesión.
   '/operaciones',
+  // Listado CRM y fichas de Ejecución y Control de Obra (demo/público siguen abiertos).
+  '/control-obra',
   // Presupuestos, contratos, evaluaciones y ajustes: pantallas del personal.
   '/presupuestos',
   '/contratos',

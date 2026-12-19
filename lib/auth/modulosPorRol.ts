@@ -19,7 +19,8 @@ export type ModuloNavId =
   | 'contabilidad'
   | 'cco'
   | 'agenda'
-  | 'flota';
+  | 'flota'
+  | 'control_obra';
 
 export type ModuloNavDef = {
   id: ModuloNavId;
@@ -37,6 +38,7 @@ export const MODULOS_NAV: ModuloNavDef[] = [
   /** Equipo vive en cada proyecto (Control de obra → Equipo); el id se mantiene por roles. */
   { id: 'equipo', href: '/proyectos/modulo', label: 'Equipo' },
   { id: 'proyectos', href: '/proyectos/modulo', label: 'Proyectos' },
+  { id: 'control_obra', href: '/control-obra', label: 'Ejecución' },
   { id: 'domotica', href: '/nexus/vision', label: 'CCTV' },
   { id: 'nexus', href: '/nexus', label: 'NetVision' },
   { id: 'legal', href: '/legal', label: 'Legal' },
@@ -57,6 +59,7 @@ const MODULOS_POR_ROL: Record<RolEmpresa, ModuloNavId[]> = {
     'ventas',
     'entidades',
     'proyectos',
+    'control_obra',
     'domotica',
     'nexus',
     'rrhh',
@@ -72,6 +75,7 @@ const MODULOS_POR_ROL: Record<RolEmpresa, ModuloNavId[]> = {
     /** Decisión del dueño (15-oct-2026): el PM arma, edita, imprime y cobra presupuestos, con costos. */
     'ventas',
     'proyectos',
+    'control_obra',
     'domotica',
     'nexus',
     'almacen',
@@ -165,6 +169,14 @@ const GATES_POR_RUTA: Array<{ modulo: ModuloNavId; match: (pathname: string) => 
   {
     modulo: 'proyectos',
     match: (p) => p === '/proyectos' || p.startsWith('/proyectos/'),
+  },
+  {
+    modulo: 'control_obra',
+    match: (p) =>
+      (p === '/control-obra' || p.startsWith('/control-obra/')) &&
+      p !== '/control-obra/demo' &&
+      !p.startsWith('/control-obra/demo/') &&
+      !p.startsWith('/control-obra/publico/'),
   },
   {
     modulo: 'entidades',

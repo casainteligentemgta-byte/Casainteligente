@@ -19,6 +19,14 @@ describe('rutas que piden sesión', () => {
     assert.equal(requiereSesion('/control-obra/demo'), false)
   })
 
+  it('el listado de control de obra pide sesión; el público y el lead magnet no', () => {
+    assert.equal(requiereSesion('/control-obra'), true)
+    assert.equal(requiereSesion('/control-obra/muestras'), true)
+    assert.equal(requiereSesion('/control-obra/abc'), true)
+    assert.equal(requiereSesion('/control-obra/publico/abc'), false)
+    assert.equal(requiereSesion('/muestra-control-obra'), false)
+  })
+
   it('lo público sigue público', () => {
     for (const ruta of [
       '/',
@@ -29,6 +37,8 @@ describe('rutas que piden sesión', () => {
       '/talento/examen/abc',
       '/presupuesto/demo',
       '/control-obra/demo',
+      '/control-obra/publico/token',
+      '/muestra-control-obra',
     ]) {
       assert.equal(requiereSesion(ruta), false, ruta)
     }

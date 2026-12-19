@@ -159,6 +159,12 @@ export default function DashboardPage() {
           >
             Nexus
           </Link>
+          <Link
+            href="/control-obra"
+            className="rounded-full px-3 py-1.5 landscape:px-2.5 landscape:py-1 text-[10px] font-bold uppercase tracking-tighter text-[var(--ios-green)] ring-1 ring-[rgba(52,199,89,0.45)] bg-[rgba(52,199,89,0.08)] hover:bg-[rgba(52,199,89,0.16)] transition-all"
+          >
+            Ejecución
+          </Link>
           {clientReady && !user ? (
             <Link
               href="/login"
