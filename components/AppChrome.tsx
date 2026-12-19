@@ -37,6 +37,8 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
   /** Postulación pública: sin dock CRM (evita «Inicio» y otros módulos). */
   const isPublicRegistro = path.startsWith('/registro');
   const isLogin = path === '/login' || path.startsWith('/auth');
+  /** Demo / ficha pública de Ejecución y Control de Obra: nav propia, sin dock CRM. */
+  const isControlObra = path === '/control-obra' || path.startsWith('/control-obra/');
 
   const chromeMinimal =
     isNexus ||
@@ -45,7 +47,8 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
     isPresupuestoPreview ||
     isRecruitment ||
     isPublicRegistro ||
-    isLogin;
+    isLogin ||
+    isControlObra;
 
   return (
     <>

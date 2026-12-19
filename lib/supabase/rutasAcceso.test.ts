@@ -15,6 +15,10 @@ describe('rutas que piden sesión', () => {
     assert.equal(requiereSesion('/ventas/preview'), false)
   })
 
+  it('la demostración de control de obra sigue abierta', () => {
+    assert.equal(requiereSesion('/control-obra/demo'), false)
+  })
+
   it('lo público sigue público', () => {
     for (const ruta of [
       '/',
@@ -24,6 +28,7 @@ describe('rutas que piden sesión', () => {
       '/nexus/vision/cliente',
       '/talento/examen/abc',
       '/presupuesto/demo',
+      '/control-obra/demo',
     ]) {
       assert.equal(requiereSesion(ruta), false, ruta)
     }

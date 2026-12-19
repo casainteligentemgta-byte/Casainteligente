@@ -23,6 +23,8 @@ export const RUTAS_PUBLICAS = [
   '/presupuestos/documento',
   // Mini App del depositario: valida la firma de Telegram (no pide sesión).
   '/movimientos-deposito',
+  // Demo y enlace público (token_publico) de Ejecución y Control de Obra.
+  '/control-obra',
 ];
 
 /** Piden sesión: sin ella se redirige a /login. */
