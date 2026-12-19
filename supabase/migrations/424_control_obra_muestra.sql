@@ -38,7 +38,10 @@ alter table public.partidas_obra alter column disciplina set not null;
 comment on column public.partidas_obra.disciplina is
   'Disciplina de instalación (CCTV, cerco, acceso, domótica). Vacío si no aplica.';
 
-create or replace view public.v_partidas_resumen
+-- CREATE OR REPLACE no puede insertar columnas en medio (42P16: obra_nombre → disciplina).
+drop view if exists public.v_partidas_resumen;
+
+create view public.v_partidas_resumen
 with (security_invoker = true) as
 select
   p.id as partida_id,
