@@ -1,11 +1,29 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
 
+export type ReciboNominaFila = {
+  id: string;
+  periodo_id: string;
+  empleado_id: string;
+  item_id?: string | null;
+  estado: string;
+  token: string;
+  token_expires_at?: string | null;
+  snapshot?: unknown;
+  neto_usd?: number;
+  neto_ves?: number;
+  pdf_path?: string | null;
+  pdf_firmado_path?: string | null;
+  firma_png_path?: string | null;
+  firma_at?: string | null;
+  observacion_nota?: string | null;
+};
+
 export async function reciboPorEnlace(req: Request): Promise<
   | {
       ok: true;
       admin: ReturnType<typeof supabaseAdminForRoute> & { ok: true };
-      recibo: Record<string, unknown>;
+      recibo: ReciboNominaFila;
       token: string;
     }
   | { ok: false; response: NextResponse }
@@ -37,7 +55,7 @@ export async function reciboPorEnlace(req: Request): Promise<
     .maybeSingle();
   if (error) return { ok: false, response: NextResponse.json({ error: error.message }, { status: 500 }) };
   if (!data) return { ok: false, response: NextResponse.json({ error: 'Recibo no encontrado' }, { status: 404 }) };
-  const row = data as Record<string, unknown>;
+  const row = data as ReciboNominaFila;
   if (String(row.token ?? '') !== token) {
     return { ok: false, response: NextResponse.json({ error: 'Token inválido' }, { status: 403 }) };
   }

@@ -187,7 +187,7 @@ async function cargarRecibosFicha(db: SupabaseClient, empleadoId: string) {
       const { data: p } = await db
         .from('ci_nomina_obra_periodos')
         .select('semana_inicio, semana_fin')
-        .eq('id', row.periodo_id)
+        .eq('id', String(row.periodo_id))
         .maybeSingle();
       semana = (p as { semana_inicio?: string } | null)?.semana_inicio ?? null;
     }

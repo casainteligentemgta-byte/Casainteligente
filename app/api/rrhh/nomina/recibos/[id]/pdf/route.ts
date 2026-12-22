@@ -46,13 +46,13 @@ export async function GET(req: Request, ctx: Ctx) {
   const { data: per } = await admin.client
     .from('ci_nomina_obra_periodos')
     .select('proyecto_id, semana_inicio, semana_fin, tasa_bcv_fecha, forma_pago')
-    .eq('id', row.periodo_id)
+    .eq('id', String(row.periodo_id))
     .maybeSingle();
   const p = (per ?? {}) as Record<string, unknown>;
   const { data: emp } = await admin.client
     .from('ci_empleados')
     .select('nombre_completo, cedula, documento, cargo_nombre, cargo_codigo, cargo_nivel')
-    .eq('id', row.empleado_id)
+    .eq('id', String(row.empleado_id))
     .maybeSingle();
   const e = (emp ?? {}) as Record<string, unknown>;
   const obra = p.proyecto_id ? await cargarObra(admin.client, String(p.proyecto_id)) : null;

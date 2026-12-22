@@ -59,7 +59,7 @@ export async function POST(req: Request) {
     const { data: emp } = await admin.client
       .from('ci_empleados')
       .select('nombre_completo, cedula, documento, cargo_nombre, cargo_codigo')
-      .eq('id', rec.empleado_id)
+      .eq('id', String(rec.empleado_id))
       .maybeSingle();
     const e = (emp ?? {}) as Record<string, unknown>;
     const snap = rec.snapshot as ResultadoSemanaObra | null;
