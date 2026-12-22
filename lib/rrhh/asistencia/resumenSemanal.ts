@@ -150,7 +150,7 @@ export function resumirSemanaEmpleado(
 }
 
 export function resumirSemanaObra(semanaInicio: string, marcas: MarcaResumen[]): ResumenSemanalEmpleado[] {
-  const ids = [...new Set(marcas.map((m) => m.empleado_id).filter(Boolean))];
+  const ids = Array.from(new Set(marcas.map((m) => m.empleado_id).filter(Boolean)));
   return ids.map((id) => resumirSemanaEmpleado(id, semanaInicio, marcas));
 }
 

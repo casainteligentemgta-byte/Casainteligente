@@ -144,7 +144,21 @@ export default function AsistenciaDiariaMobile(props: {
       feriado: esFeriadoBancarioVE(fecha),
     });
     setTrabajadores((prev) =>
-      prev.map((x) => (x.id === t.id ? { ...x, marca: { ...x.marca, estado, ...extra } } : x)),
+      prev.map((x) =>
+        x.id === t.id
+          ? {
+              ...x,
+              marca: {
+                estado,
+                horas_extra: extra?.horas_extra ?? x.marca?.horas_extra,
+                nocturno: extra?.nocturno ?? x.marca?.nocturno,
+                nota: extra?.nota ?? x.marca?.nota,
+                primera_entrada: extra?.primera_entrada ?? x.marca?.primera_entrada,
+                ultima_salida: extra?.ultima_salida ?? x.marca?.ultima_salida,
+              },
+            }
+          : x,
+      ),
     );
   };
 

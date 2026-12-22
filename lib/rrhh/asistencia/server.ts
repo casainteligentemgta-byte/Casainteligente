@@ -110,7 +110,7 @@ export async function listarTrabajadoresActivosSitio(
   const { data } = await db
     .from('ci_empleados')
     .select('id,nombre_completo,cedula,documento,cargo_nombre,cargo_codigo,estado,estatus')
-    .in('id', [...ids])
+    .in('id', Array.from(ids))
     .order('nombre_completo', { ascending: true })
     .limit(800);
 
