@@ -1,0 +1,129 @@
+import { NextResponse } from 'next/server';
+import { requireAlgunPermisoWeb } from '@/lib/auth/requirePermisoRoute';
+import { etapaDesdeEstadoProceso, esEtapaCandidato, type EtapaCandidato } from '@/lib/rrhh/captacion/etapas';
+import { claveDedupeCedula } from '@/lib/rrhh/captacion/dedupeCedula';
+import { esErrorTablaCaptacion, HINT_MIGRACION_425, ordenarEntidadesDimaquinasPrimero } from '@/lib/rrhh/captacion/server';
+import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
+
+export const dynamic = 'force-dynamic';
+
+const EMP_SELECT =
+  'id,nombre_completo,cedula,documento,celular,telefono,cargo_codigo,cargo_nombre,estado_proceso,estado,estatus_evaluacion,semaforo,entidad_id,proyecto_modulo_id,recruitment_need_id,token_registro,created_at';
+
+type Emp = {
+  id: string;
+  nombre_completo: string | null;
+  cedula: string | null;
+  documento: string | null;
+  celular: string | null;
+  telefono: string | null;
+  cargo_codigo: string | null;
+  cargo_nombre: string | null;
+  estado_proceso: string | null;
+  estado: string | null;
+  estatus_evaluacion: string | null;
+  semaforo: string | null;
+  entidad_id: string | null;
+  proyecto_modulo_id: string | null;
+  recruitment_need_id: string | null;
+  token_registro: string | null;
+  created_at: string;
+};
+
+export async function GET(req: Request) {
+  const acceso = await requireAlgunPermisoWeb(['equipo.gestionar']);
+  if (!acceso.ok) return acceso.response;
+  const admin = supabaseAdminForRoute();
+  if (!admin.ok) return admin.response;
+  const db = admin.client;
+
+  const q = new URL(req.url).searchParams;
+  const entidadId = (q.get('entidad_id') ?? '').trim();
+  const proyectoId = (q.get('proyecto_id') ?? q.get('proyecto_modulo') ?? '').trim();
+  const oficio = (q.get('oficio') ?? '').trim();
+  const etapaFiltro = (q.get('etapa') ?? '').trim();
+  const texto = (q.get('q') ?? '').trim().toLowerCase();
+
+  let query = db.from('ci_empleados').select(EMP_SELECT).order('created_at', { ascending: false }).limit(800);
+  if (entidadId) query = query.eq('entidad_id', entidadId);
+  if (proyectoId) query = query.eq('proyecto_modulo_id', proyectoId);
+
+  const { data, error } = await query;
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  const empleados = (data ?? []) as Emp[];
+  const ids = empleados.map((e) => e.id);
+
+  const etapasMap = new Map<string, EtapaCandidato>();
+  if (ids.length) {
+    const { data: etapas, error: eEt } = await db
+      .from('rrhh_candidato_etapas')
+      .select('empleado_id,etapa,created_at')
+      .in('empleado_id', ids)
+      .order('created_at', { ascending: false });
+    if (eEt && esErrorTablaCaptacion(eEt.message)) {
+      return NextResponse.json({ error: eEt.message, hint: HINT_MIGRACION_425 }, { status: 503 });
+    }
+    for (const r of (etapas ?? []) as Array<{ empleado_id: string; etapa: string }>) {
+      if (!etapasMap.has(r.empleado_id) && esEtapaCandidato(r.etapa)) {
+        etapasMap.set(r.empleado_id, r.etapa);
+      }
+    }
+  }
+
+  const grupos = new Map<string, Emp[]>();
+  for (const e of empleados) {
+    const k = claveDedupeCedula(e);
+    const arr = grupos.get(k);
+    if (arr) arr.push(e);
+    else grupos.set(k, [e]);
+  }
+
+  const candidatos = [];
+  const gruposList: Emp[][] = Array.from(grupos.values());
+  for (let i = 0; i < gruposList.length; i++) {
+    const grupo = gruposList[i]!;
+    const principal = grupo[0]!;
+    const etapa = etapasMap.get(principal.id) ?? etapaDesdeEstadoProceso(principal.estado_proceso);
+    if (etapaFiltro && etapa !== etapaFiltro) continue;
+    if (oficio) {
+      const needle = oficio.replace(',', '.').toLowerCase();
+      const blob = `${principal.cargo_codigo ?? ''} ${principal.cargo_nombre ?? ''}`.toLowerCase();
+      if (!blob.includes(needle)) continue;
+    }
+    if (texto) {
+      const blob = `${principal.nombre_completo ?? ''} ${principal.cedula ?? ''} ${principal.cargo_nombre ?? ''}`.toLowerCase();
+      if (!blob.includes(texto)) continue;
+    }
+    const idsObras: string[] = [];
+    const obras: string[] = [];
+    for (let j = 0; j < grupo.length; j++) {
+      idsObras.push(grupo[j]!.id);
+      const pid = grupo[j]!.proyecto_modulo_id;
+      if (pid) obras.push(pid);
+    }
+    candidatos.push({
+      id: principal.id,
+      ids_obras: idsObras,
+      nombre: principal.nombre_completo ?? '',
+      cedula: principal.cedula ?? principal.documento ?? '',
+      oficio: [principal.cargo_codigo, principal.cargo_nombre].filter(Boolean).join(' '),
+      cargo_codigo: principal.cargo_codigo,
+      etapa,
+      evaluacion: principal.estatus_evaluacion === 'completado' ? 'hecha' : principal.semaforo ?? '',
+      entidad_id: principal.entidad_id,
+      obras,
+      whatsapp: principal.celular && !/pendiente/i.test(principal.celular) ? principal.celular : principal.telefono,
+      created_at: principal.created_at,
+    });
+  }
+
+  const { data: ents } = await db.from('ci_entidades').select('id,nombre').limit(200);
+  const entidades = ordenarEntidadesDimaquinasPrimero(
+    ((ents ?? []) as Array<{ id: string; nombre: string | null }>).map((e) => ({
+      id: e.id,
+      nombre: e.nombre,
+    })),
+  );
+
+  return NextResponse.json({ candidatos, entidades });
+}

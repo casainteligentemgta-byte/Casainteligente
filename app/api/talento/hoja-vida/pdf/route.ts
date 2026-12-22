@@ -3,7 +3,8 @@ import { pdf } from '@react-pdf/renderer';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { hojaVidaDesdeRow, nombreCompletoDesde } from '@/lib/talento/hojaVidaObreroCompleta';
-import { firmaTrabajadorMetaDesdeRow, HojaDeVidaObreroLegalPdfDoc } from '@/lib/talento/hojaVidaPdfLegal';
+import { HojaDeVidaObreroLegalPdfDoc } from '@/lib/talento/hojaVidaPdfLegal';
+import { resolverMediosHojaLegalParaPdf } from '@/lib/talento/resolverMediosHojaPdf';
 import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
 
 import { requireAlgunPermisoWeb } from '@/lib/auth/requirePermisoRoute';
@@ -60,10 +61,12 @@ export async function GET(req: Request) {
     timeStyle: 'short',
   });
 
-  const completa = hojaVidaDesdeRow(row);
+  const { data: completa, firmaTrabajador } = await resolverMediosHojaLegalParaPdf(
+    admin.client,
+    row,
+    hojaVidaDesdeRow(row),
+  );
   const nombrePdf = nombreCompletoDesde(completa) || str('nombre_completo') || 'candidato';
-
-  const firmaTrabajador = firmaTrabajadorMetaDesdeRow(row);
 
   const pdfNode = createElement(HojaDeVidaObreroLegalPdfDoc, {
     data: completa,

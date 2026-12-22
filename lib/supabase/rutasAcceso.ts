@@ -156,6 +156,7 @@ export const APIS_DEL_CANDIDATO = [
   '/api/reclutamiento/captacion-iniciar',
   '/api/registro/finalizar',
   '/api/registro/subir-firma',
+  '/api/registro/media-firmada',
   // Entrevista guiada de la vacante
   '/api/recruitment/session',
   '/api/recruitment/session-cv',

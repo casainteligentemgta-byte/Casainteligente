@@ -183,7 +183,7 @@ export default function RrhhHojasVidaClient() {
     <div className="mx-auto max-w-6xl px-4 pb-28 pt-6">
       <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-500">Casa Inteligente</p>
       <h1 className="text-2xl font-bold tracking-tight text-white">RRHH</h1>
-      <p className="mt-1 text-sm text-zinc-500">Solicitar · Candidatos · Contratos · Nómina</p>
+      <p className="mt-1 text-sm text-zinc-500">Solicitar · Captación · Candidatos · Contratos · Nómina</p>
 
       <header className="mb-6 mt-6">
         <RrhhSubnavEnlaces proyectoModuloId={proyectoModuloIdFiltroEnlaces || null} />

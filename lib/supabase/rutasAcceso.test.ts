@@ -112,9 +112,12 @@ describe('formularios públicos de reclutamiento', () => {
       '/api/reclutamiento/patrono',
       '/api/reclutamiento/captacion-meta',
       '/api/talento/examen/submit',
+      '/api/registro/media-firmada',
     ]) {
       assert.equal(apiRequiereSesion(ruta), false, ruta)
     }
+    assert.equal(apiRequiereSesion('/api/rrhh/captacion/pipeline'), true)
+    assert.equal(apiRequiereSesion('/api/rrhh/captacion/media'), true)
   })
 })
 
@@ -273,6 +276,7 @@ describe('APIs de RRHH: cerradas salvo las del candidato', () => {
       '/api/reclutamiento/firma-resumen',
       '/api/registro/finalizar',
       '/api/registro/subir-firma',
+      '/api/registro/media-firmada',
       '/api/registro/contrato-laboral/pdf',
       '/api/registro/contrato-laboral/visto',
       '/api/registro/contrato-laboral/datos',
@@ -374,6 +378,7 @@ describe('toda ruta abierta del proyecto está revisada', () => {
       '/api/registro/contrato-laboral/pdf',
       '/api/registro/contrato-laboral/visto',
       '/api/registro/finalizar',
+      '/api/registro/media-firmada',
       '/api/registro/subir-firma',
       '/api/talento/contratos/firmar',
       '/api/talento/examen/evaluar',

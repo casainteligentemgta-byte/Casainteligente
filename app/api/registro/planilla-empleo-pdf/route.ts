@@ -3,7 +3,8 @@ import { pdf } from '@react-pdf/renderer';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { cedulaAuthCoincide, cedulaEfectivaDesdeEmpleado } from '@/lib/talento/cedulaAuth';
-import { firmaTrabajadorMetaDesdeRow, HojaDeVidaObreroLegalPdfDoc } from '@/lib/talento/hojaVidaPdfLegal';
+import { HojaDeVidaObreroLegalPdfDoc } from '@/lib/talento/hojaVidaPdfLegal';
+import { resolverMediosHojaLegalParaPdf } from '@/lib/talento/resolverMediosHojaPdf';
 import { hojaVidaDesdeRow, nombreCompletoDesde } from '@/lib/talento/hojaVidaObreroCompleta';
 import { resolvePlanillaPatronoParaEmpleado } from '@/lib/talento/resolvePlanillaPatronoPdf';
 import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
@@ -57,8 +58,8 @@ export async function GET(req: Request) {
   const row = emp as Record<string, unknown>;
   const str = (k: string) => String(row[k] ?? '').trim();
 
-  const completa = hojaVidaDesdeRow(row);
-  const dbCedula = cedulaEfectivaDesdeEmpleado(row, completa);
+  const completaRaw = hojaVidaDesdeRow(row);
+  const dbCedula = cedulaEfectivaDesdeEmpleado(row, completaRaw);
   if (!cedulaAuthCoincide(dbCedula, cedula)) {
     return NextResponse.json(
       { error: 'No autorizado', hint: 'La cédula en la URL no coincide con el expediente (revisa mayúsculas, puntos o prefijo V/E).' },
@@ -70,10 +71,10 @@ export async function GET(req: Request) {
     dateStyle: 'long',
     timeStyle: 'short',
   });
+  const { data: completa, firmaTrabajador } = await resolverMediosHojaLegalParaPdf(admin.client, row, completaRaw);
   const nombrePdf = nombreCompletoDesde(completa) || str('nombre_completo') || 'candidato';
   const planillaPatrono =
     documentVariant === 'hoja_empleo' ? await resolvePlanillaPatronoParaEmpleado(admin.client, row) : {};
-  const firmaTrabajador = firmaTrabajadorMetaDesdeRow(row);
 
   const pdfNode = createElement(HojaDeVidaObreroLegalPdfDoc, {
     data: completa,

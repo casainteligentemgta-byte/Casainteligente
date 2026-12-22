@@ -2,10 +2,10 @@
 
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { ClipboardList, FileText, UserRound, Wallet } from 'lucide-react';
+import { ClipboardList, FileText, QrCode, UserRound, Wallet } from 'lucide-react';
 import { hrefListaContratosExpress } from '@/lib/talento/hrefListaContratosExpress';
 import { leerProyectoRrhhContexto } from '@/lib/rrhh/proyectoRrhhContexto';
-import { hrefRrhhHub, hrefSolicitudPersonalObrero } from '@/lib/rrhh/hrefSolicitudPersonal';
+import { hrefCaptacion, hrefRrhhHub, hrefSolicitudPersonalObrero } from '@/lib/rrhh/hrefSolicitudPersonal';
 
 type Props = {
   proyectoModuloId?: string | null;
@@ -19,7 +19,7 @@ function btnActivo(activo: boolean, base: string, on: string) {
   return `${rrhhSubnavBtnClass} ${activo ? on : base}`;
 }
 
-/** Cuatro acciones del flujo RRHH de obra. */
+/** Acciones del flujo RRHH de obra (solicitud, captación, candidatos, contratos, nómina). */
 export default function RrhhSubnavEnlaces({ proyectoModuloId = null, className = '' }: Props) {
   const path = usePathname();
   const search = useSearchParams();
@@ -30,6 +30,7 @@ export default function RrhhSubnavEnlaces({ proyectoModuloId = null, className =
   const hrefNomina = mod
     ? `/rrhh/nomina?proyecto_modulo=${encodeURIComponent(mod)}`
     : '/rrhh/nomina';
+  const hrefCapt = hrefCaptacion({ proyectoModuloId: mod });
 
   const enHub = path.startsWith('/rrhh/hojas-vida') && !path.includes('/archivo');
   const vista = (search.get('vista') ?? '').trim();
@@ -38,9 +39,10 @@ export default function RrhhSubnavEnlaces({ proyectoModuloId = null, className =
   const activoContratos =
     path.startsWith('/rrhh/contrato-trabajo-obrero') || path.startsWith('/rrhh/contratos-obra');
   const activoNomina = path.startsWith('/rrhh/nomina');
+  const activoCaptacion = path.startsWith('/rrhh/captacion');
 
   return (
-    <nav className={`grid grid-cols-2 gap-2 sm:grid-cols-4 ${className}`.trim()} aria-label="Acciones RRHH">
+    <nav className={`grid grid-cols-2 gap-2 sm:grid-cols-5 ${className}`.trim()} aria-label="Acciones RRHH">
       <Link
         href={hrefSolicitar}
         className={btnActivo(
@@ -51,6 +53,17 @@ export default function RrhhSubnavEnlaces({ proyectoModuloId = null, className =
       >
         <ClipboardList className="h-3.5 w-3.5 shrink-0" aria-hidden />
         Solicitar
+      </Link>
+      <Link
+        href={hrefCapt}
+        className={btnActivo(
+          activoCaptacion,
+          'border-fuchsia-400/40 bg-fuchsia-950/35 text-fuchsia-100 hover:bg-fuchsia-900/50',
+          'border-fuchsia-300/70 bg-fuchsia-600/45 text-white',
+        )}
+      >
+        <QrCode className="h-3.5 w-3.5 shrink-0" aria-hidden />
+        Captación
       </Link>
       <Link
         href={hrefCandidatos}
