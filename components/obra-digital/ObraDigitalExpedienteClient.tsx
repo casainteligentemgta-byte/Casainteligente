@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
+import { apiUrl } from '@/lib/http/apiUrl';
 import { Button } from '@/components/ui/button';
 import { createClient } from '@/lib/supabase/client';
 import {
@@ -81,9 +82,16 @@ type Props = {
   advanceDiagnostics: Record<string, AdvanceDiagnostic>;
 };
 
-function bucketPublicUrl(path: string) {
-  const base = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, '') ?? '';
-  return `${base}/storage/v1/object/public/worker-docs/${encodeURI(path)}`;
+async function abrirWorkerDocFirmado(path: string) {
+  const res = await fetch(
+    apiUrl(`/api/rrhh/captacion/media?bucket=worker-docs&path=${encodeURIComponent(path)}`),
+  );
+  const j = (await res.json()) as { url?: string; error?: string };
+  if (!res.ok || !j.url) {
+    toast.error(j.error ?? 'No se pudo abrir el archivo');
+    return;
+  }
+  window.open(j.url, '_blank', 'noopener,noreferrer');
 }
 
 function DocumentoCotejoCard({
@@ -139,14 +147,13 @@ function DocumentoCotejoCard({
           </p>
         ) : null}
         <p className="truncate text-xs text-zinc-500">{doc.storage_path}</p>
-        <a
-          href={bucketPublicUrl(doc.storage_path)}
-          target="_blank"
-          rel="noreferrer"
+        <button
+          type="button"
+          onClick={() => void abrirWorkerDocFirmado(doc.storage_path)}
           className="text-xs text-sky-400 underline"
         >
-          Ver objeto en Storage (bucket público)
-        </a>
+          Ver archivo (enlace firmado)
+        </button>
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <label className="flex items-center gap-1 text-xs">

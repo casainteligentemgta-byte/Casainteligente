@@ -2,11 +2,8 @@ import { createElement } from 'react';
 import { pdf } from '@react-pdf/renderer';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { hojaVidaDesdeRow, nombreCompletoDesde } from '@/lib/talento/hojaVidaObreroCompleta';
-import {
-  firmaTrabajadorMetaDesdeRow,
-  HojaDeVidaObreroLegalPdfDoc,
-  type HojaVidaLegalPdfMeta,
-} from '@/lib/talento/hojaVidaPdfLegal';
+import { HojaDeVidaObreroLegalPdfDoc, type HojaVidaLegalPdfMeta } from '@/lib/talento/hojaVidaPdfLegal';
+import { resolverMediosHojaLegalParaPdf } from '@/lib/talento/resolverMediosHojaPdf';
 import { resolvePlanillaPatronoParaEmpleado } from '@/lib/talento/resolvePlanillaPatronoPdf';
 import { friendlyStorageError } from '@/lib/supabase/friendlyStorageError';
 
@@ -37,7 +34,8 @@ export async function persistirPdfHojaLegalEmpleado(
 
   const row = emp as Record<string, unknown>;
   const str = (k: string) => String(row[k] ?? '').trim();
-  const completa = hojaVidaDesdeRow(row);
+  const completaRaw = hojaVidaDesdeRow(row);
+  const { data: completa, firmaTrabajador } = await resolverMediosHojaLegalParaPdf(admin, row, completaRaw);
   const nombre = nombreCompletoDesde(completa) || str('nombre_completo') || 'candidato';
   const emitidoEn = new Date().toLocaleString('es-VE', { dateStyle: 'long', timeStyle: 'short' });
 
@@ -47,7 +45,7 @@ export async function persistirPdfHojaLegalEmpleado(
     rolBuscadoSistema: str('rol_buscado'),
     cargoCodigo: str('cargo_codigo'),
     cargoNombre: str('cargo_nombre'),
-    firmaTrabajador: firmaTrabajadorMetaDesdeRow(row),
+    firmaTrabajador,
     documentVariant: variante,
   };
 

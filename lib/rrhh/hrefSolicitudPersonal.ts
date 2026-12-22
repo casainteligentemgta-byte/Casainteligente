@@ -3,6 +3,15 @@ export type HrefSolicitudPersonalOpts = {
   proyectoObraId?: string | null;
 };
 
+/** Pipeline de captación y contratación (Etapa 1). */
+export function hrefCaptacion(opts?: { proyectoModuloId?: string | null; candidatoId?: string | null }): string {
+  const mod = opts?.proyectoModuloId?.trim();
+  const id = opts?.candidatoId?.trim();
+  const base = id ? `/rrhh/captacion/${encodeURIComponent(id)}` : '/rrhh/captacion';
+  if (!mod) return base;
+  return `${base}?proyecto_modulo=${encodeURIComponent(mod)}`;
+}
+
 /** RRHH unificado (menú inferior + obra): vacantes, cuadro, reclutamiento y nómina. */
 export function hrefRrhhHub(opts?: { proyectoModuloId?: string | null; vista?: string | null }): string {
   const params = new URLSearchParams();

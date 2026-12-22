@@ -16,6 +16,7 @@ import { alinearRolExamenConTipoVacante } from '@/lib/talento/rolesExamenCatalog
 import { snapshotPsiqueRecomendacion } from '@/lib/talento/psique/snapshotRecomendacion';
 import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
 import { friendlyStorageError } from '@/lib/supabase/friendlyStorageError';
+import { refStorageATexto } from '@/lib/storage/signedUrlRrhh';
 
 export const runtime = 'nodejs';
 
@@ -286,18 +287,14 @@ export async function POST(req: Request) {
           console.error('[captacion-completar] talento-firmas', friendlyStorageError('talento-firmas', upF.message));
         }
         if (!upF) {
-          const { data: pub } = admin.client.storage.from('talento-firmas').getPublicUrl(fpath);
-          const publicUrl = pub?.publicUrl;
-          if (publicUrl) {
-            await admin.client
-              .from('ci_empleados')
-              .update({
-                firma_electronica_url: publicUrl,
-                firma_electronica_id: firma.eventId,
-                firma_electronica_at: firma.capturedAtIso,
-              } as never)
-              .eq('id', empleadoId);
-          }
+          await admin.client
+            .from('ci_empleados')
+            .update({
+              firma_electronica_url: refStorageATexto({ bucket: 'talento-firmas', path: fpath }),
+              firma_electronica_id: firma.eventId,
+              firma_electronica_at: firma.capturedAtIso,
+            } as never)
+            .eq('id', empleadoId);
         }
       } catch (e) {
         console.error('[captacion-completar] firma', e);

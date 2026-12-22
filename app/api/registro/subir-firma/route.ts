@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { friendlyStorageError } from '@/lib/supabase/friendlyStorageError';
+import { refStorageATexto, signedUrlRrhh } from '@/lib/storage/signedUrlRrhh';
 import { cedulaAuthCoincide, cedulaEfectivaDesdeEmpleado } from '@/lib/talento/cedulaAuth';
 import { hojaVidaDesdeRow } from '@/lib/talento/hojaVidaObreroCompleta';
 import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
@@ -86,16 +87,14 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: friendlyStorageError('talento-firmas', upErr.message) }, { status: 500 });
   }
 
-  const { data: pub } = admin.client.storage.from('talento-firmas').getPublicUrl(path);
-  const publicUrl = pub?.publicUrl;
-  if (!publicUrl) {
-    return NextResponse.json({ error: 'No se obtuvo URL pública de la firma' }, { status: 500 });
-  }
+  const storageRef = refStorageATexto({ bucket: 'talento-firmas', path });
+  const signed = await signedUrlRrhh(admin.client, storageRef, 120);
+  const publicUrl = 'url' in signed ? signed.url : storageRef;
 
   const { error: upEmp } = await admin.client
     .from('ci_empleados')
     .update({
-      firma_electronica_url: publicUrl,
+      firma_electronica_url: storageRef,
       firma_electronica_id: eventId,
       firma_electronica_at: capturedAtIso,
     } as never)

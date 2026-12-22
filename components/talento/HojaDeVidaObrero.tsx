@@ -20,6 +20,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useMemo } from 'react';
+import SignedStorageImg from '@/components/storage/SignedStorageImg';
 import {
   hojaVidaDesdeRow,
   nombreCompletoDesde,
@@ -246,7 +247,7 @@ export default function HojaDeVidaObrero({ empleado, situacionLaboral, className
               style={{ borderColor: ACCENT }}
             >
               {foto ? (
-                <img src={foto} alt="" className="h-full w-full object-cover" />
+                <SignedStorageImg src={foto} alt="" className="h-full w-full object-cover" />
               ) : (
                 <div className="flex h-full w-full items-center justify-center bg-white/5 text-zinc-500">
                   <User className="h-10 w-10" strokeWidth={1.25} />
