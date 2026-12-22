@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { requireAlgunPermisoWebO503 } from '@/lib/rrhh/asistencia/accesoWeb';
 import { resumirSemanaEmpleado, type MarcaResumen } from '@/lib/rrhh/asistencia/resumenSemanal';
 import { clasificarEstadoFicha } from '@/lib/rrhh/asistencia/clasificarEstado';
@@ -179,9 +180,44 @@ export async function GET(_req: Request, ctx: Ctx) {
       semana_actual: semanaActual,
       ultimas_4: ultimas4,
     },
+    recibos: await cargarRecibosFicha(db, id),
     hints: {
       captacion: HINT_MIGRACION_425,
       asistencia: HINT_MIGRACION_427,
     },
   });
+}
+
+async function cargarRecibosFicha(db: SupabaseClient, empleadoId: string) {
+  const { data, error } = await db
+    .from('ci_nomina_obra_recibos')
+    .select('id, periodo_id, estado, neto_usd, neto_ves, firma_at, observacion_nota, created_at')
+    .eq('empleado_id', empleadoId)
+    .order('created_at', { ascending: false })
+    .limit(24);
+  if (error) return [];
+  const out = [];
+  for (const r of data ?? []) {
+    const row = r as Record<string, unknown>;
+    let semana: string | null = null;
+    if (row.periodo_id) {
+      const { data: p } = await db
+        .from('ci_nomina_obra_periodos')
+        .select('semana_inicio, semana_fin')
+        .eq('id', String(row.periodo_id))
+        .maybeSingle();
+      semana = (p as { semana_inicio?: string } | null)?.semana_inicio ?? null;
+    }
+    out.push({
+      id: String(row.id),
+      estado: String(row.estado ?? ''),
+      neto_usd: Number(row.neto_usd ?? 0),
+      neto_ves: Number(row.neto_ves ?? 0),
+      firma_at: row.firma_at ?? null,
+      observacion_nota: row.observacion_nota ?? null,
+      semana_inicio: semana,
+      pdf_url: `/api/rrhh/nomina/recibos/${row.id}/pdf`,
+    });
+  }
+  return out;
 }

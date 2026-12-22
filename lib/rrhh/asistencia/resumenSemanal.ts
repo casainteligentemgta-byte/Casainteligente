@@ -34,6 +34,10 @@ export type ResumenSemanalEmpleado = {
   horas_nocturnas: number;
   dias_nocturnos: number;
   dias_feriado: number;
+  /** Feriados con marca de presente (art. 120). */
+  dias_feriado_trabajados: number;
+  /** Sábado/domingo trabajados que no son feriado (art. 120). */
+  dias_descanso_trabajado: number;
   por_fecha: Record<string, EstadoAsistencia>;
 };
 
@@ -83,6 +87,8 @@ export function resumirSemanaEmpleado(
   let horasNocturnas = 0;
   let diasNocturnos = 0;
   let diasFeriado = 0;
+  let diasFeriadoTrabajados = 0;
+  let diasDescansoTrabajado = 0;
 
   const porDia = new Map<string, MarcaResumen>();
   for (const m of marcas) {
@@ -113,6 +119,10 @@ export function resumirSemanaEmpleado(
 
     if (estadoCuentaComoLaborado(estado)) {
       diasTrabajados += 1;
+      if (feriadoCal) diasFeriadoTrabajados += 1;
+      const dt = utcDesdeIso(fecha);
+      const dow = dt?.getUTCDay();
+      if ((dow === 0 || dow === 6) && !feriadoCal) diasDescansoTrabajado += 1;
       if (esDiaLaborableObra(fecha) && !feriadoCal) {
         diasLaborables += 1;
       }
@@ -145,6 +155,8 @@ export function resumirSemanaEmpleado(
     horas_nocturnas: Math.round(horasNocturnas * 100) / 100,
     dias_nocturnos: diasNocturnos,
     dias_feriado: diasFeriado,
+    dias_feriado_trabajados: diasFeriadoTrabajados,
+    dias_descanso_trabajado: diasDescansoTrabajado,
     por_fecha: porFecha,
   };
 }

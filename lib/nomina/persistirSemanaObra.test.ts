@@ -116,6 +116,18 @@ test('un ítem histórico de semana adicional no se borra al volver a guardar', 
   assert.ok(tablas.ci_nomina_obra_items!.some((i) => i.id === 'hist-adelanto'))
 })
 
+test('un periodo aprobado no se puede volver a calcular', async () => {
+  const { db, tablas } = baseFalsa()
+  const primera = await guardar(db, SEMANA(1), ['a'])
+  const per = tablas.ci_nomina_obra_periodos!.find((p) => p.id === primera.periodo_id)
+  assert.ok(per)
+  per.estado = 'aprobado'
+  await assert.rejects(
+    () => guardar(db, SEMANA(1), ['a']),
+    /congelad/i,
+  )
+})
+
 test('al guardar, la quinta necesita 4 semanas seguidas y cuenta las de otra obra', async () => {
   const { db } = baseFalsa()
   const guardarEn = (obra: string, semana: string, dias: number) =>

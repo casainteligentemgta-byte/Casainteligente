@@ -137,6 +137,17 @@ export function muestraFichaTrabajador(empleadoId: string) {
     ],
     tabulador: { cargo_nombre: 'Ayudante', nivel_salarial: 2, salario_base_mensual: 0 },
     asistencia: { semana_actual, ultimas_4: [semana_actual] },
+    recibos: [
+      {
+        id: 'muestra-recibo',
+        estado: 'generado',
+        neto_usd: 120,
+        neto_ves: 24000,
+        semana_inicio: lunes,
+        pdf_url: '#',
+        observacion_nota: null,
+      },
+    ],
     muestra: true,
   };
 }
@@ -191,6 +202,8 @@ export function muestraCierreSemanal() {
           horas_extra: r1.horas_extra,
           horas_nocturnas: r1.horas_nocturnas,
           dias_feriado: r1.dias_feriado,
+          dias_feriado_trabajados: r1.dias_feriado_trabajados,
+          dias_descanso_trabajado: r1.dias_descanso_trabajado,
           fuente: 'asistencia' as const,
         },
       },
@@ -205,6 +218,8 @@ export function muestraCierreSemanal() {
           horas_extra: r2.horas_extra,
           horas_nocturnas: r2.horas_nocturnas,
           dias_feriado: r2.dias_feriado,
+          dias_feriado_trabajados: r2.dias_feriado_trabajados,
+          dias_descanso_trabajado: r2.dias_descanso_trabajado,
           fuente: 'asistencia' as const,
         },
       },

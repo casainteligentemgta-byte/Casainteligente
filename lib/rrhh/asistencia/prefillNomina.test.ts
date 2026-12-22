@@ -29,8 +29,8 @@ describe('prefill nómina desde asistencia', () => {
       { empleadoId: 'e2', dias: 5 },
     ];
     const next = aplicarPrefillAFilas(filas, [
-      { empleado_id: 'e1', dias_laborados: 3, horas_extra: 0, horas_nocturnas: 0, dias_feriado: 0, fuente: 'asistencia' },
-      { empleado_id: 'e2', dias_laborados: 5, horas_extra: 0, horas_nocturnas: 0, dias_feriado: 0, fuente: 'default' },
+      { empleado_id: 'e1', dias_laborados: 3, horas_extra: 0, horas_nocturnas: 0, dias_feriado: 0, dias_feriado_trabajados: 0, dias_descanso_trabajado: 0, fuente: 'asistencia' },
+      { empleado_id: 'e2', dias_laborados: 5, horas_extra: 0, horas_nocturnas: 0, dias_feriado: 0, dias_feriado_trabajados: 0, dias_descanso_trabajado: 0, fuente: 'default' },
     ]);
     assert.equal(next[0].dias, 3);
     assert.equal(next[1].dias, 5);

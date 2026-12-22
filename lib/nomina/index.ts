@@ -32,6 +32,11 @@ export {
   type CalcularSemanaObraInput,
   type ResultadoSemanaObra,
 } from '@/lib/nomina/calcularSemanaObra';
+export { calcularNominaCompleta, type ResultadoNominaCompleta } from '@/lib/nomina/calcularNominaCompleta';
+export { calcularDeducciones } from '@/lib/nomina/calcularDeducciones';
+export { calcularRecargos } from '@/lib/nomina/calcularRecargos';
+export { CONFIG_NOMINA_LEGAL_2026, type ConfigNominaLegal } from '@/lib/nomina/configNominaLegal';
+export { roundHalfUp2 } from '@/lib/nomina/redondeoBcv';
 export {
   inferirClasePagoObra,
   oficioReciboLegal,

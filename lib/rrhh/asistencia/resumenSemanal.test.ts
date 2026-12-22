@@ -30,6 +30,7 @@ describe('resumen semanal de asistencia', () => {
     const r = resumirSemanaEmpleado('e1', LUNES, marcas);
     assert.equal(r.dias_trabajados, 3);
     assert.equal(r.dias_laborables, 2, 'lun y mar; sáb no cuenta para nómina');
+    assert.equal(r.dias_descanso_trabajado, 1, 'sábado presente');
     assert.equal(r.dias_permiso, 1);
     assert.equal(r.dias_reposo, 1);
     assert.equal(r.dias_falta_injustificada, 1);
@@ -48,6 +49,7 @@ describe('resumen semanal de asistencia', () => {
       { empleado_id: 'e1', fecha: '2026-12-24', estado: 'presente', feriado: true },
     ]);
     assert.ok(r.dias_feriado >= 1);
+    assert.equal(r.dias_feriado_trabajados, 1);
     assert.equal(r.dias_laborables, 1, 'el feriado presente no suma día laborable de nómina');
   });
 

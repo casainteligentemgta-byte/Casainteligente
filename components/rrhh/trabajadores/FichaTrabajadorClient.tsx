@@ -69,6 +69,15 @@ type Detalle = {
     salario_base_mensual?: number;
   } | null;
   asistencia: { semana_actual: Resumen; ultimas_4: Resumen[] };
+  recibos?: Array<{
+    id: string;
+    estado: string;
+    neto_usd: number;
+    neto_ves: number;
+    semana_inicio?: string | null;
+    pdf_url?: string;
+    observacion_nota?: string | null;
+  }>;
   muestra?: boolean;
 };
 
@@ -400,6 +409,29 @@ export default function FichaTrabajadorClient({ empleadoId }: Props) {
               </div>
             ))}
           </div>
+        </section>
+
+        <section className={`${card} mb-3`} data-ficha-recibos>
+          <p className="text-[10px] font-bold uppercase tracking-wide text-zinc-500">Recibos de pago</p>
+          {(d.recibos ?? []).length === 0 ? (
+            <p className="mt-2 text-xs text-zinc-600">Sin recibos generados (se emiten al aprobar la nómina).</p>
+          ) : (
+            <ul className="mt-2 space-y-1.5 text-xs">
+              {(d.recibos ?? []).map((r) => (
+                <li key={r.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-black/30 px-2 py-1.5">
+                  <span className="text-zinc-400">{r.semana_inicio ?? '—'}</span>
+                  <span className="uppercase text-[10px] text-zinc-300">{r.estado}</span>
+                  <span className="font-mono text-emerald-300">USD {Number(r.neto_usd).toFixed(2)}</span>
+                  {r.pdf_url ? (
+                    <a href={r.pdf_url} className="text-sky-300 underline" target="_blank" rel="noreferrer">
+                      PDF
+                    </a>
+                  ) : null}
+                  {r.observacion_nota ? <span className="text-amber-300">Obs.</span> : null}
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
 
         <section className={`${card}`}>

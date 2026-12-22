@@ -6,6 +6,8 @@ export type PrefillNominaFila = {
   horas_extra: number;
   horas_nocturnas: number;
   dias_feriado: number;
+  dias_feriado_trabajados: number;
+  dias_descanso_trabajado: number;
   fuente: 'asistencia' | 'default';
 };
 
@@ -30,6 +32,8 @@ export function prefillDiasNominaDesdeAsistencia(args: {
         horas_extra: 0,
         horas_nocturnas: 0,
         dias_feriado: 0,
+        dias_feriado_trabajados: 0,
+        dias_descanso_trabajado: 0,
         fuente: 'default',
       };
     }
@@ -39,19 +43,34 @@ export function prefillDiasNominaDesdeAsistencia(args: {
       horas_extra: r.horas_extra,
       horas_nocturnas: r.horas_nocturnas,
       dias_feriado: r.dias_feriado,
+      dias_feriado_trabajados: r.dias_feriado_trabajados,
+      dias_descanso_trabajado: r.dias_descanso_trabajado,
       fuente: 'asistencia',
     };
   });
 }
 
-export function aplicarPrefillAFilas<T extends { empleadoId: string; dias: number }>(
-  filas: T[],
-  prefill: PrefillNominaFila[],
-): T[] {
+export function aplicarPrefillAFilas<
+  T extends {
+    empleadoId: string;
+    dias: number;
+    horasExtra?: number;
+    horasNocturnas?: number;
+    diasFeriadoTrabajados?: number;
+    diasDescansoTrabajado?: number;
+  },
+>(filas: T[], prefill: PrefillNominaFila[]): T[] {
   const byId = new Map(prefill.map((p) => [p.empleado_id, p]));
   return filas.map((f) => {
     const p = byId.get(f.empleadoId);
     if (!p || p.fuente !== 'asistencia') return f;
-    return { ...f, dias: p.dias_laborados };
+    return {
+      ...f,
+      dias: p.dias_laborados,
+      horasExtra: p.horas_extra,
+      horasNocturnas: p.horas_nocturnas,
+      diasFeriadoTrabajados: p.dias_feriado_trabajados,
+      diasDescansoTrabajado: p.dias_descanso_trabajado,
+    };
   });
 }

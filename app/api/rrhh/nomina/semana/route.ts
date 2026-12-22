@@ -18,6 +18,7 @@ import {
 } from '@/lib/nomina/reglasPagoObra';
 import { domingoDeSemanaIso, esMigracionNomina333Pendiente, lunesDeSemanaIso } from '@/lib/nomina/semanaIsoNomina';
 import { cargarArreglosPagoPorEmpleado } from '@/lib/nomina/arreglosPagoContrato';
+import { cargarConfigNominaLegal } from '@/lib/nomina/cargarConfigLegal';
 
 import { requireAlgunPermisoWeb } from '@/lib/auth/requirePermisoRoute';
 export const dynamic = 'force-dynamic';
@@ -47,6 +48,10 @@ function parseItems(raw: unknown): ItemEntradaNomina[] {
       cargo_nombre: o.cargo_nombre != null ? String(o.cargo_nombre) : null,
       incluir_adelanto: o.incluir_adelanto !== false,
       otorgar_bono: o.otorgar_bono !== false,
+      horas_extra: Number(o.horas_extra ?? 0) || 0,
+      horas_nocturnas: Number(o.horas_nocturnas ?? 0) || 0,
+      dias_feriado_trabajados: Number(o.dias_feriado_trabajados ?? 0) || 0,
+      dias_descanso_trabajado: Number(o.dias_descanso_trabajado ?? 0) || 0,
     });
   }
   return out;
@@ -67,12 +72,22 @@ export async function GET(req: Request) {
   const admin = supabaseAdminForRoute();
   const db = admin.ok ? admin.client : await createClient();
 
-  const { data, error } = await db
+  let { data, error } = await db
     .from('ci_nomina_obra_periodos')
-    .select('id, semana_inicio, semana_fin, tasa_bcv_pago, tasa_ancla_cesta_bcv, estado, ci_nomina_obra_items(*)')
+    .select('id, semana_inicio, semana_fin, tasa_bcv_pago, tasa_ancla_cesta_bcv, tasa_bcv_fecha, estado, forma_pago, ci_nomina_obra_items(*)')
     .eq('proyecto_id', proyectoId)
     .eq('semana_inicio', semana)
     .maybeSingle();
+  if (error && /tasa_bcv_fecha|forma_pago|schema cache|column/i.test(error.message)) {
+    const retry = await db
+      .from('ci_nomina_obra_periodos')
+      .select('id, semana_inicio, semana_fin, tasa_bcv_pago, tasa_ancla_cesta_bcv, estado, ci_nomina_obra_items(*)')
+      .eq('proyecto_id', proyectoId)
+      .eq('semana_inicio', semana)
+      .maybeSingle();
+    data = retry.data as typeof data;
+    error = retry.error;
+  }
   if (error && esMigracionNomina333Pendiente(error.message)) {
     return NextResponse.json(
       { error: 'Migración 333 pendiente en Supabase (nómina semanal de obra).', code: 'MIGRATION_333' },
@@ -134,9 +149,11 @@ export async function POST(req: Request) {
   }
   // Cesta ticket fijado en dólares en el contrato: siempre la tasa BCV del día de la firma del acuerdo.
   const tasaAncla = TASA_ANCLA_CESTA_BCV;
+  const tasaFecha = String(body.tasa_bcv_fecha ?? '').slice(0, 10) || new Date().toISOString().slice(0, 10);
 
   const admin = supabaseAdminForRoute();
   const db = admin.ok ? admin.client : await createClient();
+  const configLegal = await cargarConfigNominaLegal(db, tasaFecha);
 
   // El monto de cada trabajador sale de su contrato, no de lo que envíe la pantalla.
   const arreglos = await cargarArreglosPagoPorEmpleado(
@@ -163,6 +180,8 @@ export async function POST(req: Request) {
         semanaInicio: semana,
         tasaBcvPago: tasaBcv,
         tasaAnclaCestaBcv: tasaAncla,
+        tasaBcvFecha: tasaFecha,
+        configLegal,
       });
       return NextResponse.json({
         preview: true,
@@ -170,6 +189,7 @@ export async function POST(req: Request) {
         semana_fin: domingoDeSemanaIso(semana),
         tasa_bcv_pago: tasaBcv,
         tasa_ancla_cesta_bcv: tasaAncla,
+        tasa_bcv_fecha: tasaFecha,
         items: previews,
       });
     }
@@ -179,9 +199,11 @@ export async function POST(req: Request) {
       semanaInicio: semana,
       tasaBcvPago: tasaBcv,
       tasaAnclaCestaBcv: tasaAncla,
+      tasaBcvFecha: tasaFecha,
       items,
       marcarPagado: body.marcar_pagado === true,
       reabrir: body.reabrir === true,
+      configLegal,
     });
     return NextResponse.json({
       ok: true,
@@ -189,11 +211,12 @@ export async function POST(req: Request) {
       semana_fin: domingoDeSemanaIso(semana),
       tasa_bcv_pago: tasaBcv,
       tasa_ancla_cesta_bcv: tasaAncla,
+      tasa_bcv_fecha: tasaFecha,
       ...saved,
     });
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'No se pudo calcular la semana.';
-    const status = msg.includes('Migración 333') ? 503 : msg === SEMANA_PAGADA_MSG ? 409 : 400;
+    const status = msg.includes('Migración 333') ? 503 : msg === SEMANA_PAGADA_MSG || /congelad/i.test(msg) ? 409 : 400;
     return NextResponse.json(
       { error: msg, code: status === 503 ? 'MIGRATION_333' : undefined },
       { status },

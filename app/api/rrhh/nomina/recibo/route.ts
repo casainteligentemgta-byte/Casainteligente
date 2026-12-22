@@ -33,7 +33,12 @@ export async function POST(req: Request) {
   const meta: MetaReciboNomina = {
     cara,
     empresa: String(body.meta.empresa ?? 'Entidad de trabajo'),
+    empresaRif: body.meta.empresaRif != null ? String(body.meta.empresaRif) : undefined,
     obra: String(body.meta.obra ?? ''),
+    cargoOficio: body.meta.cargoOficio != null ? String(body.meta.cargoOficio) : undefined,
+    nivelTabulador: body.meta.nivelTabulador ?? undefined,
+    formaPago: body.meta.formaPago != null ? String(body.meta.formaPago) : undefined,
+    tasaBcvFecha: body.meta.tasaBcvFecha != null ? String(body.meta.tasaBcvFecha) : undefined,
     trabajadorNombre: String(body.meta.trabajadorNombre ?? ''),
     trabajadorCedula: String(body.meta.trabajadorCedula ?? ''),
     semanaInicio: String(body.meta.semanaInicio ?? ''),
