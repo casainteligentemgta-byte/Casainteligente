@@ -16,6 +16,8 @@ import {
   TASA_ANCLA_CESTA_BCV,
 } from '@/lib/nomina/reglasPagoObra';
 import { domingoDeSemanaIso, lunesDeSemanaIso } from '@/lib/nomina/semanaIsoNomina';
+import { aplicarPrefillAFilas, type PrefillNominaFila } from '@/lib/rrhh/asistencia/prefillNomina';
+import { hrefCierreSemanal } from '@/lib/rrhh/hrefTrabajadores';
 import { useTasaBcvHoy } from '@/lib/contabilidad/useTasaBcvHoy';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -271,6 +273,31 @@ export default function NominaSemanalObra({ proyectoModuloId, nombreObra }: Prop
         /* sin semana guardada: se arma desde cero */
       }
 
+      if (!estadoGuardado) {
+        try {
+          const asis = await fetch(
+            apiUrl(
+              `/api/rrhh/asistencia/semana?proyecto_id=${encodeURIComponent(proyectoModuloId)}&semana=${encodeURIComponent(semana)}`,
+            ),
+            { credentials: 'include', cache: 'no-store' },
+          );
+          const aj = (await asis.json().catch(() => ({}))) as {
+            trabajadores?: Array<{ id: string; prefill?: PrefillNominaFila }>;
+          };
+          if (asis.ok && Array.isArray(aj.trabajadores)) {
+            const prefill: PrefillNominaFila[] = aj.trabajadores
+              .map((t) => t.prefill)
+              .filter((p): p is PrefillNominaFila => Boolean(p));
+            if (prefill.some((p) => p.fuente === 'asistencia')) {
+              const conPrefill = aplicarPrefillAFilas(next, prefill);
+              next.splice(0, next.length, ...conPrefill);
+            }
+          }
+        } catch {
+          /* asistencia opcional: se queda en 5 días */
+        }
+      }
+
       setFilas(next);
       setGuardada(estadoGuardado);
       setPreviews(previosGuardados && previosGuardados.length > 0 ? previosGuardados : null);
@@ -435,7 +462,14 @@ export default function NominaSemanalObra({ proyectoModuloId, nombreObra }: Prop
             Cl. SEXTA: salario del oficio + cesta ticket + complemento de alimentación. Cl. SÉPTIMA:
             cada 4 semanas seguidas trabajadas nace una semana adicional (90 USD ayudante / 115 USD clasificado), y así
             cada cuatro; se acumulan por trabajador y se pagan al finiquito. Una semana con menos de 3 días corta la racha.
+            Los días se prefijan desde asistencia (se pueden cambiar a mano).
           </p>
+          <a
+            href={hrefCierreSemanal({ proyectoId: proyectoModuloId, semana })}
+            className="mt-2 inline-block text-xs font-semibold text-emerald-300 underline"
+          >
+            Ver cierre semanal de asistencia
+          </a>
         </div>
       </div>
 

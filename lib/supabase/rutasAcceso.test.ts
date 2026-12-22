@@ -118,6 +118,9 @@ describe('formularios públicos de reclutamiento', () => {
     }
     assert.equal(apiRequiereSesion('/api/rrhh/captacion/pipeline'), true)
     assert.equal(apiRequiereSesion('/api/rrhh/captacion/media'), true)
+    assert.equal(apiRequiereSesion('/api/rrhh/trabajadores'), true)
+    assert.equal(apiRequiereSesion('/api/rrhh/asistencia/dia'), true)
+    assert.equal(apiRequiereSesion('/api/rrhh/asistencia/semana'), true)
   })
 })
 

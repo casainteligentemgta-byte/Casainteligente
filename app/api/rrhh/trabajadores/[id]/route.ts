@@ -1,0 +1,170 @@
+import { NextResponse } from 'next/server';
+import { requireAlgunPermisoWebO503 } from '@/lib/rrhh/asistencia/accesoWeb';
+import { resumirSemanaEmpleado, type MarcaResumen } from '@/lib/rrhh/asistencia/resumenSemanal';
+import { clasificarEstadoFicha } from '@/lib/rrhh/asistencia/clasificarEstado';
+import { esEstadoAsistencia, HINT_MIGRACION_427 } from '@/lib/rrhh/asistencia/estados';
+import { resumenChecklist } from '@/lib/rrhh/captacion/checklist';
+import { HINT_MIGRACION_425, ultimaEtapaEmpleado } from '@/lib/rrhh/captacion/server';
+import { lunesDeSemanaIso } from '@/lib/nomina/semanaIsoNomina';
+import { normalizarEstadoContrato } from '@/lib/contratos/rrhhContratoEstados';
+import { urlPdfContratoEmpleadoRrhh } from '@/lib/rrhh/contratoPdfEnlace';
+import { resolverSrcMediaRrhh, signedUrlRrhh } from '@/lib/storage/signedUrlRrhh';
+import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
+
+export const dynamic = 'force-dynamic';
+
+type Ctx = { params: { id: string } };
+
+function lunesHaceSemanas(n: number): string {
+  const t = new Date();
+  t.setUTCDate(t.getUTCDate() - n * 7);
+  return lunesDeSemanaIso(t.toISOString().slice(0, 10));
+}
+
+export async function GET(_req: Request, ctx: Ctx) {
+  const acceso = await requireAlgunPermisoWebO503(['equipo.gestionar']);
+  if (!acceso.ok) return acceso.response;
+  const admin = supabaseAdminForRoute();
+  if (!admin.ok) return admin.response;
+  const db = admin.client;
+  const id = (ctx.params.id ?? '').trim();
+  if (!id) return NextResponse.json({ error: 'Falta el trabajador' }, { status: 400 });
+
+  const { data: emp, error } = await db.from('ci_empleados').select('*').eq('id', id).maybeSingle();
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (!emp) return NextResponse.json({ error: 'Trabajador no encontrado' }, { status: 404 });
+  const row = emp as Record<string, unknown>;
+
+  const etapa = await ultimaEtapaEmpleado(db, id, String(row.estado_proceso ?? ''));
+
+  const [{ data: docs }, { data: hist }, { data: contrs }, { data: paraf }, { data: asistencias }] =
+    await Promise.all([
+      db.from('rrhh_candidato_documentos_check').select('*').eq('empleado_id', id),
+      db.from('rrhh_candidato_etapas').select('id,etapa,nota,actor_id,created_at').eq('empleado_id', id).order('created_at', { ascending: false }).limit(40),
+      db.from('ci_contratos_empleado_obra').select('*').eq('empleado_id', id).order('created_at', { ascending: false }).limit(20),
+      db.from('rrhh_inscripciones_parafiscales').select('*').eq('empleado_id', id),
+      db
+        .from('rrhh_asistencias_diarias')
+        .select('empleado_id,fecha,estado,horas_extra,horas_nocturnas,nocturno,feriado')
+        .eq('empleado_id', id)
+        .gte('fecha', lunesHaceSemanas(4))
+        .order('fecha', { ascending: true }),
+    ]);
+
+  const documentos = [];
+  for (const d of (docs ?? []) as Array<{ storage_path?: string | null; [k: string]: unknown }>) {
+    let url: string | null = null;
+    if (d.storage_path) {
+      const signed = await signedUrlRrhh(db, String(d.storage_path));
+      url = 'url' in signed ? signed.url : null;
+    }
+    documentos.push({ ...d, url });
+  }
+
+  const parafiscales = [];
+  for (const p of (paraf ?? []) as Array<{ soporte_path?: string | null; [k: string]: unknown }>) {
+    let soporte_url: string | null = null;
+    if (p.soporte_path) {
+      const signed = await signedUrlRrhh(db, String(p.soporte_path));
+      soporte_url = 'url' in signed ? signed.url : null;
+    }
+    parafiscales.push({ ...p, soporte_url });
+  }
+
+  const fotoUrl = await resolverSrcMediaRrhh(db, String(row.foto_perfil_url ?? ''));
+  const proyectoId = String(row.proyecto_modulo_id ?? '').trim();
+  const entidadId = String(row.entidad_id ?? '').trim();
+  let obraNombre: string | null = null;
+  let entidadNombre: string | null = null;
+  if (proyectoId) {
+    const { data: pr } = await db.from('ci_proyectos').select('nombre,entidad_id').eq('id', proyectoId).maybeSingle();
+    obraNombre = (pr as { nombre?: string } | null)?.nombre ?? null;
+  }
+  if (entidadId) {
+    const { data: en } = await db.from('ci_entidades').select('nombre').eq('id', entidadId).maybeSingle();
+    entidadNombre = (en as { nombre?: string } | null)?.nombre ?? null;
+  }
+
+  let tabulador: Record<string, unknown> | null = null;
+  const cargoCodigo = String(row.cargo_codigo ?? '').trim();
+  if (cargoCodigo) {
+    const { data: tab } = await db
+      .from('ci_config_nomina')
+      .select('cargo_codigo,cargo_nombre,nivel_salarial,salario_base_mensual,cestaticket_mensual')
+      .eq('cargo_codigo', cargoCodigo)
+      .maybeSingle();
+    tabulador = (tab as Record<string, unknown> | null) ?? null;
+  }
+
+  const contratos = ((contrs ?? []) as Array<Record<string, unknown>>).map((c) => {
+    const estado = normalizarEstadoContrato(String(c.estado_contrato ?? ''));
+    return {
+      id: String(c.id ?? ''),
+      estado,
+      estado_raw: c.estado_contrato ?? null,
+      obra_id: c.obra_id ?? null,
+      categoria: c.categoria ?? c.tipo_contrato ?? null,
+      fecha_ingreso: c.fecha_ingreso ?? c.fecha_inicio ?? null,
+      pdf_url: urlPdfContratoEmpleadoRrhh(id),
+    };
+  });
+
+  const marcas: MarcaResumen[] = ((asistencias ?? []) as Array<Record<string, unknown>>).map((m) => ({
+    empleado_id: id,
+    fecha: String(m.fecha ?? '').slice(0, 10),
+    estado: esEstadoAsistencia(String(m.estado)) ? String(m.estado) : 'ausente',
+    horas_extra: Number(m.horas_extra) || 0,
+    horas_nocturnas: Number(m.horas_nocturnas) || 0,
+    nocturno: Boolean(m.nocturno),
+    feriado: Boolean(m.feriado),
+  }));
+
+  const semanaActual = resumirSemanaEmpleado(id, lunesHaceSemanas(0), marcas);
+  const ultimas4 = [0, 1, 2, 3].map((n) => resumirSemanaEmpleado(id, lunesHaceSemanas(n), marcas));
+
+  const estadoFicha = clasificarEstadoFicha({
+    estado: String(row.estado ?? ''),
+    estatus: String(row.estatus ?? ''),
+    estado_proceso: String(row.estado_proceso ?? ''),
+    etapa,
+    tiene_contrato: contratos.length > 0,
+  });
+
+  const items = documentos as Array<{ tipo: string; estado: string; storage_path?: string | null }>;
+
+  return NextResponse.json({
+    trabajador: {
+      id,
+      nombre: String(row.nombre_completo ?? ''),
+      cedula: String(row.cedula ?? row.documento ?? ''),
+      whatsapp: String(row.celular ?? row.telefono ?? ''),
+      email: String(row.email ?? ''),
+      oficio: [row.cargo_codigo, row.cargo_nombre].filter(Boolean).join(' '),
+      cargo_codigo: row.cargo_codigo,
+      cargo_nivel: row.cargo_nivel,
+      categoria: row.categoria ?? null,
+      estatus_cuadrilla: row.estatus,
+      estado: estadoFicha,
+      entidad_id: entidadId || null,
+      entidad_nombre: entidadNombre,
+      proyecto_id: proyectoId || null,
+      obra_nombre: obraNombre,
+      foto_url: fotoUrl,
+    },
+    etapa,
+    checklist: resumenChecklist(items as never),
+    documentos,
+    historial: hist ?? [],
+    contratos,
+    parafiscales,
+    tabulador,
+    asistencia: {
+      semana_actual: semanaActual,
+      ultimas_4: ultimas4,
+    },
+    hints: {
+      captacion: HINT_MIGRACION_425,
+      asistencia: HINT_MIGRACION_427,
+    },
+  });
+}

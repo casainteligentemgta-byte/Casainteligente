@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import {
   BookOpen,
   Calculator,
@@ -11,8 +12,10 @@ import {
   LayoutDashboard,
   Ruler,
   Search,
+  Users,
   X,
 } from 'lucide-react';
+import { hrefAsistenciaDiaria } from '@/lib/rrhh/hrefTrabajadores';
 import { useOfflineMediciones } from '@/hooks/useOfflineMediciones';
 import {
   avanceBrutoDia,
@@ -316,6 +319,19 @@ export default function ControlObraMobile({
           <StatusBadge online={offline.online} pendingCount={offline.pendingCount} />
         </div>
         <div className="mt-2 flex min-w-0 items-center gap-2">
+          {readOnly ? null : (
+            <Link
+              href={hrefAsistenciaDiaria({
+                obraId: obra.id,
+                proyectoId: obra.proyecto_id,
+                fecha: fechaCivilCaracas(),
+              })}
+              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-[var(--bg-tertiary)] px-3 text-[12px] font-medium text-[var(--ios-green)]"
+            >
+              <Users className="h-3.5 w-3.5" aria-hidden />
+              Asistencia
+            </Link>
+          )}
           <button
             type="button"
             onClick={() => setGuiaAbierta(true)}
