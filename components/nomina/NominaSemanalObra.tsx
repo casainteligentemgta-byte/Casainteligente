@@ -19,6 +19,8 @@ import { domingoDeSemanaIso, lunesDeSemanaIso } from '@/lib/nomina/semanaIsoNomi
 import { aplicarPrefillAFilas, type PrefillNominaFila } from '@/lib/rrhh/asistencia/prefillNomina';
 import { hrefCierreSemanal } from '@/lib/rrhh/hrefTrabajadores';
 import { useTasaBcvHoy } from '@/lib/contabilidad/useTasaBcvHoy';
+import { periodoEditable } from '@/lib/nomina/cicloPeriodoNomina';
+import RecibosPeriodoPanel from '@/components/nomina/RecibosPeriodoPanel';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -47,6 +49,10 @@ type FilaUi = {
   mensualUsd?: number | null;
   /** `false`: el contrato firmado aún no se cargó. */
   contratoCargado?: boolean;
+  horasExtra?: number;
+  horasNocturnas?: number;
+  diasFeriadoTrabajados?: number;
+  diasDescansoTrabajado?: number;
 };
 
 type ItemGuardado = {
@@ -55,6 +61,10 @@ type ItemGuardado = {
   tipo: string;
   clase?: string | null;
   dias_laborados?: number | null;
+  horas_extra?: number | null;
+  horas_nocturnas?: number | null;
+  dias_feriado_trabajados?: number | null;
+  dias_descanso_trabajado?: number | null;
   snapshot?: unknown;
 };
 
@@ -62,6 +72,7 @@ type PeriodoGuardado = {
   id: string;
   estado?: string | null;
   tasa_bcv_pago?: number | string | null;
+  tasa_bcv_fecha?: string | null;
   ci_nomina_obra_items?: ItemGuardado[] | null;
 };
 
@@ -162,7 +173,7 @@ export default function NominaSemanalObra({ proyectoModuloId, nombreObra }: Prop
   const [trabajando, setTrabajando] = useState(false);
   const [avisoMigracion, setAvisoMigracion] = useState<string | null>(null);
   /** Semana ya guardada: se reabre con lo cargado (días, clase, tasa y recibos). */
-  const [guardada, setGuardada] = useState<{ estado: 'abierto' | 'pagado' } | null>(null);
+  const [guardada, setGuardada] = useState<{ estado: string; id: string } | null>(null);
 
   useEffect(() => {
     if (tasaHoy && !tasaBcv) setTasaBcv(String(tasaHoy));
@@ -210,7 +221,7 @@ export default function NominaSemanalObra({ proyectoModuloId, nombreObra }: Prop
       // Si la semana ya se guardó, se reabre tal como quedó.
       let previosGuardados: PreviewItemNomina[] | null = null;
       let idsGuardados: Record<string, string> = {};
-      let estadoGuardado: { estado: 'abierto' | 'pagado' } | null = null;
+      let estadoGuardado: { estado: string; id: string } | null = null;
       try {
         const res = await fetch(
           apiUrl(
@@ -226,7 +237,7 @@ export default function NominaSemanalObra({ proyectoModuloId, nombreObra }: Prop
         const periodo = res.ok ? j.periodo ?? null : null;
         if (periodo) {
           const items = periodo.ci_nomina_obra_items ?? [];
-          estadoGuardado = { estado: periodo.estado === 'pagado' ? 'pagado' : 'abierto' };
+          estadoGuardado = { estado: String(periodo.estado ?? 'abierto'), id: String(periodo.id) };
           const tasaGuardada = Number(periodo.tasa_bcv_pago);
           if (Number.isFinite(tasaGuardada) && tasaGuardada > 0) setTasaBcv(String(tasaGuardada));
           const porEmpleado: Record<string, { semanal?: ItemGuardado; adelanto?: ItemGuardado }> = {};
@@ -245,6 +256,10 @@ export default function NominaSemanalObra({ proyectoModuloId, nombreObra }: Prop
             if (claseGuardada === 'ayudante' || claseGuardada === 'clasificado') f.clase = claseGuardada;
             f.incluirAdelanto = Boolean(g.adelanto);
             f.otorgarBono = (g.semanal.snapshot as { bonoOtorgado?: boolean } | undefined)?.bonoOtorgado !== false;
+            f.horasExtra = Number(g.semanal.horas_extra) || 0;
+            f.horasNocturnas = Number(g.semanal.horas_nocturnas) || 0;
+            f.diasFeriadoTrabajados = Number(g.semanal.dias_feriado_trabajados) || 0;
+            f.diasDescansoTrabajado = Number(g.semanal.dias_descanso_trabajado) || 0;
           }
           previosGuardados = next
             .filter((f) => porEmpleado[f.empleadoId]?.semanal?.snapshot)
@@ -320,6 +335,7 @@ export default function NominaSemanalObra({ proyectoModuloId, nombreObra }: Prop
   }, [loadContratados, semana]);
 
   const tasaNum = Number(String(tasaBcv).replace(',', '.'));
+  const editable = periodoEditable(guardada?.estado);
 
   function previewLocal(): PreviewItemNomina[] {
     return previewItemsNomina({
@@ -333,10 +349,15 @@ export default function NominaSemanalObra({ proyectoModuloId, nombreObra }: Prop
         otorgar_bono: f.otorgarBono !== false,
         sobre_usd: f.sobreUsd,
         mensual_usd: f.mensualUsd,
+        horas_extra: f.horasExtra ?? 0,
+        horas_nocturnas: f.horasNocturnas ?? 0,
+        dias_feriado_trabajados: f.diasFeriadoTrabajados ?? 0,
+        dias_descanso_trabajado: f.diasDescansoTrabajado ?? 0,
       })),
       previasPorEmpleado: {},
       tasaBcvPago: tasaNum,
       tasaAnclaCestaBcv: TASA_ANCLA_CESTA_BCV,
+      tasaBcvFecha: hoyIso,
     });
   }
 
@@ -377,6 +398,10 @@ export default function NominaSemanalObra({ proyectoModuloId, nombreObra }: Prop
             cargo_nombre: f.cargoNombre,
             incluir_adelanto: f.incluirAdelanto,
             otorgar_bono: f.otorgarBono !== false,
+            horas_extra: f.horasExtra ?? 0,
+            horas_nocturnas: f.horasNocturnas ?? 0,
+            dias_feriado_trabajados: f.diasFeriadoTrabajados ?? 0,
+            dias_descanso_trabajado: f.diasDescansoTrabajado ?? 0,
           })),
         }),
       });
@@ -386,6 +411,7 @@ export default function NominaSemanalObra({ proyectoModuloId, nombreObra }: Prop
         items?: PreviewItemNomina[];
         previews?: PreviewItemNomina[];
         item_ids?: Record<string, string>;
+        periodo_id?: string;
       };
       if (!res.ok) {
         const mig = j.code === 'MIGRATION_333' || /migración 333/i.test(j.error ?? '');
@@ -403,9 +429,12 @@ export default function NominaSemanalObra({ proyectoModuloId, nombreObra }: Prop
       setPreviews(list);
       if (j.item_ids) setItemIds(j.item_ids);
       if (guardar) {
-        setGuardada({ estado: marcarPagado || reabrir ? 'pagado' : 'abierto' });
-        toast.success(marcarPagado ? 'Semana guardada y marcada como pagada.' : 'Semana guardada.');
-      } else if (list) toast.success('Cálculo listo. Revisa los dos recibos.');
+        setGuardada({
+          estado: marcarPagado || reabrir ? 'pagado' : 'calculado',
+          id: j.periodo_id ?? guardada?.id ?? '',
+        });
+        toast.success(marcarPagado ? 'Semana guardada y marcada como pagada.' : 'Semana calculada y guardada.');
+      } else if (list) toast.success('Cálculo listo. Revise asignaciones, recargos y deducciones.');
     } catch (e) {
       if (guardar) {
         toast.error(e instanceof Error ? `No se pudo guardar: ${e.message}` : 'No se pudo guardar la semana.');
@@ -433,10 +462,12 @@ export default function NominaSemanalObra({ proyectoModuloId, nombreObra }: Prop
           cara,
           meta: {
             cara,
-            empresa: 'Casa Inteligente',
+            empresa: 'DIMAQUINAS / Casa Inteligente C.A.',
             obra: nombreObra ?? '',
             trabajadorNombre: `${fila.nombres} ${fila.apellidos}`.trim(),
             trabajadorCedula: fila.cedula,
+            cargoOficio: [fila.cargoCodigo, fila.cargoNombre].filter(Boolean).join(' '),
+            formaPago: 'transferencia_bs',
             semanaInicio: semana,
             semanaFin: domingoDeSemanaIso(semana),
             firmanteNombre: `${fila.nombres} ${fila.apellidos}`.trim(),
@@ -459,10 +490,10 @@ export default function NominaSemanalObra({ proyectoModuloId, nombreObra }: Prop
         <div>
           <h2 className="text-sm font-bold uppercase tracking-wide text-emerald-100">Nómina semanal</h2>
           <p className="mt-0.5 text-xs text-zinc-500">
-            Cl. SEXTA: salario del oficio + cesta ticket + complemento de alimentación. Cl. SÉPTIMA:
-            cada 4 semanas seguidas trabajadas nace una semana adicional (90 USD ayudante / 115 USD clasificado), y así
-            cada cuatro; se acumulan por trabajador y se pagan al finiquito. Una semana con menos de 3 días corta la racha.
-            Los días se prefijan desde asistencia (se pueden cambiar a mano).
+            Cl. SEXTA: salario del oficio + cesta ticket + complemento de alimentación. Recargos LOTTT/CCT
+            (extra, nocturno, feriado/descanso) y deducciones IVSS/RPE/FAOV se calculan al pulsar Calcular.
+            Un admin aprueba para congelar montos y tasa BCV y emitir recibos. Cl. SÉPTIMA: cada 4 semanas
+            seguidas nace una quinta (se paga al finiquito). Días prefijados desde asistencia.
           </p>
           <a
             href={hrefCierreSemanal({ proyectoId: proyectoModuloId, semana })}
@@ -488,29 +519,91 @@ export default function NominaSemanalObra({ proyectoModuloId, nombreObra }: Prop
           <Input
             inputMode="decimal"
             value={tasaBcv}
+            disabled={!editable}
             onChange={(e) => setTasaBcv(e.target.value)}
             placeholder="Ej. 200,00"
             className="mt-1 border-white/15 bg-zinc-950 text-white"
           />
         </label>
         <div className="flex items-end gap-2">
-          <Button type="button" variant="outline" disabled={trabajando || cargando} onClick={() => void calcular(false)}>
+          <Button type="button" variant="outline" disabled={trabajando || cargando || !editable} onClick={() => void calcular(false)}>
             Calcular
           </Button>
-          <Button type="button" disabled={trabajando || cargando} onClick={() => void calcular(true)}>
+          <Button type="button" disabled={trabajando || cargando || !editable} onClick={() => void calcular(true)}>
             Guardar semana
           </Button>
           <Button
             type="button"
             variant="outline"
-            disabled={trabajando || cargando || guardada?.estado === 'pagado'}
+            disabled={trabajando || cargando || guardada?.estado !== 'aprobado' || !guardada.id}
             onClick={() => {
-              if (window.confirm('¿Guardar la semana y marcarla como pagada? Después solo se podrá cambiar confirmándolo.')) {
-                void calcular(true, true);
+              if (
+                !window.confirm(
+                  '¿Marcar esta semana como pagada? Solo después de aprobar. Los montos no cambian.',
+                )
+              ) {
+                return;
               }
+              void (async () => {
+                setTrabajando(true);
+                try {
+                  const res = await fetch(apiUrl('/api/rrhh/nomina/periodo/estado'), {
+                    method: 'POST',
+                    credentials: 'include',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ periodo_id: guardada?.id, hacia: 'pagado' }),
+                  });
+                  const j = (await res.json().catch(() => ({}))) as { error?: string };
+                  if (!res.ok) {
+                    toast.error(j.error ?? 'No se pudo marcar como pagada.');
+                    return;
+                  }
+                  setGuardada((g) => (g ? { ...g, estado: 'pagado' } : g));
+                  toast.success('Semana marcada como pagada.');
+                } finally {
+                  setTrabajando(false);
+                }
+              })();
             }}
           >
             Marcar pagada
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={trabajando || cargando || guardada?.estado !== 'calculado' || !guardada.id}
+            onClick={() => {
+              if (
+                !window.confirm(
+                  '¿Aprobar esta nómina? Solo admin/super_admin. Los montos y la tasa BCV quedan congelados y se generan los recibos.',
+                )
+              ) {
+                return;
+              }
+              void (async () => {
+                setTrabajando(true);
+                try {
+                  const res = await fetch(apiUrl('/api/rrhh/nomina/periodo/estado'), {
+                    method: 'POST',
+                    credentials: 'include',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ periodo_id: guardada?.id, hacia: 'aprobado' }),
+                  });
+                  const j = (await res.json().catch(() => ({}))) as { error?: string; warning?: string };
+                  if (!res.ok) {
+                    toast.error(j.error ?? 'No se pudo aprobar.');
+                    return;
+                  }
+                  if (j.warning) toast.message(j.warning);
+                  setGuardada((g) => (g ? { ...g, estado: 'aprobado' } : g));
+                  toast.success('Nómina aprobada. Recibos generados.');
+                } finally {
+                  setTrabajando(false);
+                }
+              })();
+            }}
+          >
+            Aprobar (admin)
           </Button>
         </div>
       </div>
@@ -518,14 +611,18 @@ export default function NominaSemanalObra({ proyectoModuloId, nombreObra }: Prop
       {guardada ? (
         <p
           className={`mt-3 rounded-lg border px-3 py-2 text-sm ${
-            guardada.estado === 'pagado'
+            guardada.estado === 'pagado' || guardada.estado === 'aprobado'
               ? 'border-emerald-500/30 bg-emerald-950/30 text-emerald-100'
               : 'border-sky-500/30 bg-sky-950/30 text-sky-100'
           }`}
         >
           {guardada.estado === 'pagado'
-            ? 'Semana guardada y pagada. Se muestra tal como quedó; para corregirla hay que confirmarlo al guardar.'
-            : 'Semana guardada (abierta). Se muestra lo que se guardó; puede corregir y volver a guardar.'}
+            ? 'Semana pagada. Montos congelados.'
+            : guardada.estado === 'aprobado'
+              ? 'Semana aprobada: montos y tasa BCV congelados. Recibos listos para enviar a mano.'
+              : guardada.estado === 'calculado'
+                ? 'Semana calculada. Revise recargos y deducciones; un admin debe aprobar para congelar y emitir recibos.'
+                : 'Semana en borrador. Calcule y guarde.'}
         </p>
       ) : null}
 
@@ -618,6 +715,7 @@ export default function NominaSemanalObra({ proyectoModuloId, nombreObra }: Prop
                       <select
                         className="rounded-lg border border-white/15 bg-zinc-950 px-2 py-1.5 text-sm text-white"
                         value={f.clase}
+                        disabled={!editable}
                         onChange={(e) =>
                           setFilas((prev) =>
                             prev.map((x) =>
@@ -639,6 +737,7 @@ export default function NominaSemanalObra({ proyectoModuloId, nombreObra }: Prop
                         max={5}
                         step={1}
                         value={f.dias}
+                        disabled={!editable}
                         onChange={(e) =>
                           setFilas((prev) =>
                             prev.map((x) =>
@@ -657,6 +756,7 @@ export default function NominaSemanalObra({ proyectoModuloId, nombreObra }: Prop
                         <input
                           type="checkbox"
                           checked={f.otorgarBono !== false}
+                          disabled={!editable}
                           onChange={(e) =>
                             setFilas((prev) =>
                               prev.map((x) =>
@@ -667,18 +767,107 @@ export default function NominaSemanalObra({ proyectoModuloId, nombreObra }: Prop
                         />
                         Complemento alimentación
                       </label>
+                      <div className="mt-1.5 grid grid-cols-2 gap-1 text-[10px] text-zinc-500">
+                        <label>
+                          H. extra
+                          <Input
+                            type="number"
+                            min={0}
+                            step={0.5}
+                            value={f.horasExtra ?? 0}
+                            disabled={!editable}
+                            onChange={(e) =>
+                              setFilas((prev) =>
+                                prev.map((x) =>
+                                  x.empleadoId === f.empleadoId
+                                    ? { ...x, horasExtra: Math.max(0, Number(e.target.value) || 0) }
+                                    : x,
+                                ),
+                              )
+                            }
+                            className="mt-0.5 h-7 w-16 border-white/15 bg-zinc-950 px-1 text-xs text-white"
+                          />
+                        </label>
+                        <label>
+                          H. noche
+                          <Input
+                            type="number"
+                            min={0}
+                            step={0.5}
+                            value={f.horasNocturnas ?? 0}
+                            disabled={!editable}
+                            onChange={(e) =>
+                              setFilas((prev) =>
+                                prev.map((x) =>
+                                  x.empleadoId === f.empleadoId
+                                    ? { ...x, horasNocturnas: Math.max(0, Number(e.target.value) || 0) }
+                                    : x,
+                                ),
+                              )
+                            }
+                            className="mt-0.5 h-7 w-16 border-white/15 bg-zinc-950 px-1 text-xs text-white"
+                          />
+                        </label>
+                        <label>
+                          Fer. trab.
+                          <Input
+                            type="number"
+                            min={0}
+                            max={7}
+                            step={1}
+                            value={f.diasFeriadoTrabajados ?? 0}
+                            disabled={!editable}
+                            onChange={(e) =>
+                              setFilas((prev) =>
+                                prev.map((x) =>
+                                  x.empleadoId === f.empleadoId
+                                    ? { ...x, diasFeriadoTrabajados: Math.max(0, Number(e.target.value) || 0) }
+                                    : x,
+                                ),
+                              )
+                            }
+                            className="mt-0.5 h-7 w-16 border-white/15 bg-zinc-950 px-1 text-xs text-white"
+                          />
+                        </label>
+                        <label>
+                          Desc. trab.
+                          <Input
+                            type="number"
+                            min={0}
+                            max={2}
+                            step={1}
+                            value={f.diasDescansoTrabajado ?? 0}
+                            disabled={!editable}
+                            onChange={(e) =>
+                              setFilas((prev) =>
+                                prev.map((x) =>
+                                  x.empleadoId === f.empleadoId
+                                    ? { ...x, diasDescansoTrabajado: Math.max(0, Number(e.target.value) || 0) }
+                                    : x,
+                                ),
+                              )
+                            }
+                            className="mt-0.5 h-7 w-16 border-white/15 bg-zinc-950 px-1 text-xs text-white"
+                          />
+                        </label>
+                      </div>
                     </TableCell>
                     <TableCell className="text-right font-mono text-xs text-zinc-300">
                       {p ? (
                         <>
-                          {p.semanal.oficio.codigo} · {fmtVes(p.semanal.totalVes)}
+                          {p.semanal.oficio.codigo} · {fmtVes(('netoVes' in p.semanal ? p.semanal.netoVes : p.semanal.totalVes) as number)}
+                          {'netoUsd' in p.semanal && p.semanal.deducciones ? (
+                            <div className="text-[10px] text-zinc-500">
+                              Ded. {fmtUsd(p.semanal.deducciones.totalTrabajadorUsd)}
+                            </div>
+                          ) : null}
                         </>
                       ) : (
                         '—'
                       )}
                     </TableCell>
                     <TableCell className="text-right font-mono text-sm text-emerald-300">
-                      {p ? fmtUsd(p.semanal.totalUsd) : '—'}
+                      {p ? fmtUsd(('netoUsd' in p.semanal ? p.semanal.netoUsd : p.semanal.totalUsd) as number) : '—'}
                     </TableCell>
                     <TableCell>
                       {p ? (
@@ -714,6 +903,8 @@ export default function NominaSemanalObra({ proyectoModuloId, nombreObra }: Prop
           </Table>
         </div>
       )}
+
+      <RecibosPeriodoPanel periodoId={guardada?.id ?? null} estadoPeriodo={guardada?.estado} />
     </section>
   );
 }

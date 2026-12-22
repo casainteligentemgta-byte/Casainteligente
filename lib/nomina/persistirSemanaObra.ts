@@ -1,5 +1,15 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { calcularSemanaObra, type ResultadoSemanaObra } from '@/lib/nomina/calcularSemanaObra';
+import { type ResultadoSemanaObra } from '@/lib/nomina/calcularSemanaObra';
+import {
+  calcularNominaCompleta,
+  type ResultadoNominaCompleta,
+} from '@/lib/nomina/calcularNominaCompleta';
+import {
+  estadoAlGuardarCalculo,
+  MENSAJE_PERIODO_CONGELADO,
+  periodoCongelado,
+} from '@/lib/nomina/cicloPeriodoNomina';
+import { type ConfigNominaLegal, CONFIG_NOMINA_LEGAL_2026 } from '@/lib/nomina/configNominaLegal';
 import {
   type ClasePagoObra,
   esClasePagoObra,
@@ -24,6 +34,11 @@ export type ItemEntradaNomina = {
   sobre_usd?: number | null;
   /** Reservado. La Cl. SÉPTIMA es monto fijo y se paga al finiquito, no en la semana. */
   mensual_usd?: number | null;
+  horas_extra?: number;
+  horas_nocturnas?: number;
+  dias_feriado_trabajados?: number;
+  dias_descanso_trabajado?: number;
+  adelantos_ves?: number;
 };
 
 export const SEMANA_PAGADA_MSG =
@@ -41,7 +56,7 @@ export type PreviewItemNomina = {
   faltan_para_quinta?: number;
   /** Quintas causadas hasta esta semana (incluida), pendientes de pago al finiquito. */
   quintas_acumuladas?: number;
-  semanal: ResultadoSemanaObra;
+  semanal: ResultadoNominaCompleta;
   adelanto: ResultadoSemanaObra | null;
 };
 
@@ -108,7 +123,10 @@ export function previewItemsNomina(args: {
   semanaInicio?: string;
   tasaBcvPago: number;
   tasaAnclaCestaBcv: number;
+  tasaBcvFecha?: string | null;
+  configLegal?: ConfigNominaLegal;
 }): PreviewItemNomina[] {
+  const cfg = args.configLegal ?? CONFIG_NOMINA_LEGAL_2026;
   return args.items.map((it) => {
     if (!esClasePagoObra(it.clase)) {
       throw new Error('Clase de pago inválida (ayudante o clasificado).');
@@ -128,16 +146,23 @@ export function previewItemsNomina(args: {
     }
     const prev = racha > 0 ? racha - 1 : 0;
     const toca = racha > 0 && racha % SEMANAS_TRABAJADAS_PARA_ADELANTO === 0;
-    const semanal = calcularSemanaObra({
+    const semanal = calcularNominaCompleta({
       clase: it.clase,
       tipo: 'semanal',
       diasLaborados: it.dias_laborados,
       tasaBcvPago: args.tasaBcvPago,
       tasaAnclaCestaBcv: args.tasaAnclaCestaBcv,
+      tasaBcvFecha: args.tasaBcvFecha ?? null,
       cargoCodigo: it.cargo_codigo,
       cargoNombre: it.cargo_nombre,
       sobreUsd: it.sobre_usd,
       otorgarBono: it.otorgar_bono,
+      horasExtra: it.horas_extra,
+      horasNocturnas: it.horas_nocturnas,
+      diasFeriadoTrabajados: it.dias_feriado_trabajados,
+      diasDescansoTrabajado: it.dias_descanso_trabajado,
+      adelantosVes: it.adelantos_ves,
+      configLegal: cfg,
     });
     /** Cl. SÉPTIMA: el derecho nace cada 4 semanas, pero el pago es al finiquito. */
     const adelanto = null;
@@ -157,7 +182,8 @@ export function previewItemsNomina(args: {
 function filaItem(
   periodoId: string,
   empleadoId: string,
-  calc: ResultadoSemanaObra,
+  calc: ResultadoNominaCompleta,
+  entrada?: ItemEntradaNomina,
 ): Record<string, unknown> {
   return {
     periodo_id: periodoId,
@@ -175,8 +201,16 @@ function filaItem(
     cesta_usd: calc.cestaUsdAnclada,
     cesta_ves: calc.cestaVesDelDia,
     complemento_usd: calc.complementoUsd,
-    total_usd: calc.totalUsd,
-    total_ves: calc.totalVes,
+    total_usd: calc.netoUsd,
+    total_ves: calc.netoVes,
+    horas_extra: entrada?.horas_extra ?? calc.recargos.lineas.find((l) => l.codigo === 'HE')?.horasODias ?? 0,
+    horas_nocturnas: entrada?.horas_nocturnas ?? 0,
+    dias_feriado_trabajados: entrada?.dias_feriado_trabajados ?? 0,
+    dias_descanso_trabajado: entrada?.dias_descanso_trabajado ?? 0,
+    bruto_usd: calc.brutoUsd,
+    bruto_ves: calc.brutoVes,
+    neto_usd: calc.netoUsd,
+    neto_ves: calc.netoVes,
     snapshot: calc,
   };
 }
@@ -188,14 +222,19 @@ export async function guardarPeriodoNomina(
     semanaInicio: string;
     tasaBcvPago: number;
     tasaAnclaCestaBcv: number;
+    tasaBcvFecha?: string | null;
     items: ItemEntradaNomina[];
     marcarPagado?: boolean;
     /** Volver a guardar una semana ya marcada como pagada (lo confirma quien la edita). */
     reabrir?: boolean;
+    configLegal?: ConfigNominaLegal;
+    formaPago?: string;
   },
 ): Promise<{ periodo_id: string; previews: PreviewItemNomina[]; item_ids: Record<string, string> }> {
   const lunes = lunesDeSemanaIso(args.semanaInicio);
   const domingo = domingoDeSemanaIso(lunes);
+  const tasaFecha = (args.tasaBcvFecha ?? new Date().toISOString()).slice(0, 10);
+  const cfg = args.configLegal ?? CONFIG_NOMINA_LEGAL_2026;
 
   const historialPorEmpleado = await historialesSemanas(
     db,
@@ -208,6 +247,8 @@ export async function guardarPeriodoNomina(
     semanaInicio: lunes,
     tasaBcvPago: args.tasaBcvPago,
     tasaAnclaCestaBcv: args.tasaAnclaCestaBcv,
+    tasaBcvFecha: tasaFecha,
+    configLegal: cfg,
   });
 
   const { data: existente, error: eExist } = await db
@@ -218,26 +259,48 @@ export async function guardarPeriodoNomina(
     .maybeSingle();
   const migExist = errMigracion(eExist);
   if (migExist) throw migExist;
-  if ((existente as { estado?: string } | null)?.estado === 'pagado' && !args.reabrir && !args.marcarPagado) {
+  const estadoActual = String((existente as { estado?: string } | null)?.estado ?? 'borrador');
+  if (estadoActual === 'aprobado') {
+    throw new Error(MENSAJE_PERIODO_CONGELADO);
+  }
+  if (estadoActual === 'pagado' && !args.reabrir && !args.marcarPagado) {
     throw new Error(SEMANA_PAGADA_MSG);
   }
 
-  const { data: periodo, error: ePer } = await db
+  const estadoNuevo = estadoAlGuardarCalculo(estadoActual, Boolean(args.marcarPagado) || estadoActual === 'pagado');
+  const congelarTasa = periodoCongelado(estadoNuevo);
+  const basePeriodo = {
+    proyecto_id: args.proyectoId,
+    semana_inicio: lunes,
+    semana_fin: domingo,
+    tasa_bcv_pago: args.tasaBcvPago,
+    tasa_ancla_cesta_bcv: args.tasaAnclaCestaBcv,
+  };
+  let periodoRes = await db
     .from('ci_nomina_obra_periodos')
     .upsert(
       {
-        proyecto_id: args.proyectoId,
-        semana_inicio: lunes,
-        semana_fin: domingo,
-        tasa_bcv_pago: args.tasaBcvPago,
-        tasa_ancla_cesta_bcv: args.tasaAnclaCestaBcv,
-        // Corregir una semana pagada no la reabre: sigue pagada.
-        estado: args.marcarPagado || (existente as { estado?: string } | null)?.estado === 'pagado' ? 'pagado' : 'abierto',
+        ...basePeriodo,
+        tasa_bcv_fecha: tasaFecha,
+        tasa_congelada: congelarTasa,
+        config_legal_snapshot: cfg,
+        forma_pago: args.formaPago ?? 'transferencia_bs',
+        estado: estadoNuevo,
       },
       { onConflict: 'proyecto_id,semana_inicio' },
     )
     .select('id')
     .single();
+  if (periodoRes.error) {
+    const legadoEstado = estadoNuevo === 'pagado' ? 'pagado' : 'abierto';
+    periodoRes = await db
+      .from('ci_nomina_obra_periodos')
+      .upsert({ ...basePeriodo, estado: legadoEstado }, { onConflict: 'proyecto_id,semana_inicio' })
+      .select('id')
+      .single();
+  }
+  const ePer = periodoRes.error;
+  const periodo = periodoRes.data;
   const mig = errMigracion(ePer);
   if (mig) throw mig;
   if (ePer || !periodo) throw new Error(ePer?.message ?? 'No se pudo guardar el periodo.');
@@ -252,14 +315,36 @@ export async function guardarPeriodoNomina(
   if (ePrev) throw errMigracion(ePrev) ?? new Error(ePrev.message);
 
   const filas: Record<string, unknown>[] = [];
+  const entradaPorEmp = new Map(args.items.map((it) => [it.empleado_id, it]));
   for (const p of previews) {
-    filas.push(filaItem(periodoId, p.empleado_id, p.semanal));
-    if (p.adelanto) filas.push(filaItem(periodoId, p.empleado_id, p.adelanto));
+    filas.push(filaItem(periodoId, p.empleado_id, p.semanal, entradaPorEmp.get(p.empleado_id)));
   }
-  const { data: saved, error: eIt } = await db
+  let savedRes = await db
     .from('ci_nomina_obra_items')
     .upsert(filas, { onConflict: 'periodo_id,empleado_id,tipo' })
     .select('id, empleado_id, tipo');
+  if (savedRes.error) {
+    const filas333 = filas.map((f) => {
+      const {
+        horas_extra: _he,
+        horas_nocturnas: _hn,
+        dias_feriado_trabajados: _df,
+        dias_descanso_trabajado: _dd,
+        bruto_usd: _bu,
+        bruto_ves: _bv,
+        neto_usd: _nu,
+        neto_ves: _nv,
+        ...rest
+      } = f;
+      return rest;
+    });
+    savedRes = await db
+      .from('ci_nomina_obra_items')
+      .upsert(filas333, { onConflict: 'periodo_id,empleado_id,tipo' })
+      .select('id, empleado_id, tipo');
+  }
+  const saved = savedRes.data;
+  const eIt = savedRes.error;
   if (eIt) throw errMigracion(eIt) ?? new Error(eIt.message);
 
   // Lo que ya no está en la semana se quita. La semana adicional (Cl. SÉPTIMA) no se paga

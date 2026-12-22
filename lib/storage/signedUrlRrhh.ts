@@ -7,6 +7,7 @@ export const BUCKETS_RRHH_PRIVADOS = [
   'documentos_rrhh',
   'ci-talento-media',
   'worker-docs',
+  'nomina-recibos',
 ] as const;
 
 export type BucketRrhhPrivado = (typeof BUCKETS_RRHH_PRIVADOS)[number];
