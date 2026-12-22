@@ -84,7 +84,7 @@ export async function POST(req: Request) {
 
   if (!files.length) return NextResponse.json({ error: 'No hay PDF para empaquetar.' }, { status: 404 });
   const zip = zipArchivos(files);
-  return new NextResponse(zip, {
+  return new NextResponse(new Uint8Array(zip), {
     status: 200,
     headers: {
       'Content-Type': 'application/zip',

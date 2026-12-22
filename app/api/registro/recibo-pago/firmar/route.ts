@@ -106,7 +106,7 @@ export async function POST(req: Request) {
       firma_user_agent: ua?.slice(0, 500) ?? null,
       cedula_confirmacion: conf,
       consentimiento_at: ahora,
-    })
+    } as never)
     .eq('id', reciboId);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ ok: true, firmado_en: ahora });

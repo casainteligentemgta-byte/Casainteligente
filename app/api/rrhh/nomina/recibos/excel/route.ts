@@ -75,7 +75,7 @@ export async function POST(req: Request) {
     semanaInicio: String(p.semana_inicio ?? ''),
     semanaFin: String(p.semana_fin ?? ''),
   });
-  return new NextResponse(buf, {
+  return new NextResponse(new Uint8Array(buf), {
     status: 200,
     headers: {
       'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

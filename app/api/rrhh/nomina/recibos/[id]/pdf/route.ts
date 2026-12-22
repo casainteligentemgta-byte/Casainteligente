@@ -34,7 +34,7 @@ export async function GET(req: Request, ctx: Ctx) {
     const dl = await admin.client.storage.from(BUCKET_NOMINA_RECIBOS).download(path);
     if (dl.data) {
       const buf = Buffer.from(await dl.data.arrayBuffer());
-      return new NextResponse(buf, {
+      return new NextResponse(new Uint8Array(buf), {
         headers: {
           'Content-Type': 'application/pdf',
           'Content-Disposition': `inline; filename="recibo-${id.slice(0, 8)}.pdf"`,
@@ -74,7 +74,7 @@ export async function GET(req: Request, ctx: Ctx) {
     tasaBcvFecha: p.tasa_bcv_fecha ? String(p.tasa_bcv_fecha) : null,
   };
   const buf = await bufferPdfReciboNomina(meta, snap);
-  return new NextResponse(buf, {
+  return new NextResponse(new Uint8Array(buf), {
     headers: {
       'Content-Type': 'application/pdf',
       'Content-Disposition': `inline; filename="recibo-${id.slice(0, 8)}.pdf"`,

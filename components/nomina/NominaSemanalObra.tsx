@@ -273,8 +273,8 @@ export default function NominaSemanalObra({ proyectoModuloId, nombreObra }: Prop
                 racha: r?.racha,
                 faltan_para_quinta: r?.faltan,
                 quintas_acumuladas: r?.quintasAcumuladas,
-                semanal: g.semanal!.snapshot as ResultadoSemanaObra,
-                adelanto: (g.adelanto?.snapshot as ResultadoSemanaObra | undefined) ?? null,
+                semanal: g.semanal!.snapshot as PreviewItemNomina['semanal'],
+                adelanto: (g.adelanto?.snapshot as PreviewItemNomina['semanal'] | undefined) ?? null,
               };
             });
           const sinFila = Object.keys(porEmpleado).filter((id) => !next.some((f) => f.empleadoId === id));
@@ -855,7 +855,7 @@ export default function NominaSemanalObra({ proyectoModuloId, nombreObra }: Prop
                     <TableCell className="text-right font-mono text-xs text-zinc-300">
                       {p ? (
                         <>
-                          {p.semanal.oficio.codigo} · {fmtVes(('netoVes' in p.semanal ? p.semanal.netoVes : p.semanal.totalVes) as number)}
+                          {p.semanal.oficio.codigo} · {fmtVes((p.semanal.netoVes ?? p.semanal.totalVes) as number)}
                           {'netoUsd' in p.semanal && p.semanal.deducciones ? (
                             <div className="text-[10px] text-zinc-500">
                               Ded. {fmtUsd(p.semanal.deducciones.totalTrabajadorUsd)}
@@ -867,7 +867,7 @@ export default function NominaSemanalObra({ proyectoModuloId, nombreObra }: Prop
                       )}
                     </TableCell>
                     <TableCell className="text-right font-mono text-sm text-emerald-300">
-                      {p ? fmtUsd(('netoUsd' in p.semanal ? p.semanal.netoUsd : p.semanal.totalUsd) as number) : '—'}
+                      {p ? fmtUsd((p.semanal.netoUsd ?? p.semanal.totalUsd) as number) : '—'}
                     </TableCell>
                     <TableCell>
                       {p ? (

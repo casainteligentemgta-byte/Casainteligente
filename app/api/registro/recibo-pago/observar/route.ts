@@ -25,7 +25,7 @@ export async function POST(req: Request) {
       estado: 'observado',
       observacion_nota: nota.slice(0, 2000),
       observado_at: new Date().toISOString(),
-    })
+    } as never)
     .eq('id', v.recibo.id);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ ok: true, estado: 'observado' });

@@ -85,7 +85,7 @@ export async function GET(req: Request) {
       .eq('proyecto_id', proyectoId)
       .eq('semana_inicio', semana)
       .maybeSingle();
-    data = retry.data;
+    data = retry.data as typeof data;
     error = retry.error;
   }
   if (error && esMigracionNomina333Pendiente(error.message)) {

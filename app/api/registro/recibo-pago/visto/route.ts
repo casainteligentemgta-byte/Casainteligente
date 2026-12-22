@@ -15,7 +15,7 @@ export async function POST(req: Request) {
     .update({
       estado: estado === 'generado' || estado === 'enviado' ? 'visto' : estado,
       visto_at: new Date().toISOString(),
-    })
+    } as never)
     .eq('id', v.recibo.id);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ ok: true, estado: 'visto' });

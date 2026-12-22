@@ -91,7 +91,7 @@ export async function POST(req: Request) {
     if (body.canal_whatsapp) patch.enviado_at = ahora;
     if (body.canal_email && emailRes === 'enviado') patch.email_enviado_at = ahora;
     if (Object.keys(patch).length) {
-      await admin.client.from('ci_nomina_obra_recibos').update(patch).eq('id', row.id);
+      await admin.client.from('ci_nomina_obra_recibos').update(patch as never).eq('id', row.id);
     }
     salidas.push({ id: row.id, nombre, wa_me: wa, email: email || null, email_resultado: emailRes });
   }

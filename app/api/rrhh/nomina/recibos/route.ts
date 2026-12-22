@@ -42,7 +42,7 @@ export async function GET(req: Request) {
     );
   }
 
-  const ids = [...new Set(((data ?? []) as Array<{ empleado_id: string }>).map((r) => r.empleado_id))];
+  const ids = Array.from(new Set(((data ?? []) as Array<{ empleado_id: string }>).map((r) => r.empleado_id)));
   const emps: Record<string, { nombre: string; cedula: string; whatsapp: string; email: string }> = {};
   if (ids.length) {
     const { data: rows } = await db
