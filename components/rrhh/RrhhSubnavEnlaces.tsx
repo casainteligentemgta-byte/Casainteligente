@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { ClipboardList, FileText, QrCode, UserRound, Wallet } from 'lucide-react';
+import { ClipboardList, FileText, QrCode, UserRound, Users, CalendarCheck, Wallet } from 'lucide-react';
 import { hrefListaContratosExpress } from '@/lib/talento/hrefListaContratosExpress';
 import { leerProyectoRrhhContexto } from '@/lib/rrhh/proyectoRrhhContexto';
 import { hrefCaptacion, hrefRrhhHub, hrefSolicitudPersonalObrero } from '@/lib/rrhh/hrefSolicitudPersonal';
@@ -31,6 +31,12 @@ export default function RrhhSubnavEnlaces({ proyectoModuloId = null, className =
     ? `/rrhh/nomina?proyecto_modulo=${encodeURIComponent(mod)}`
     : '/rrhh/nomina';
   const hrefCapt = hrefCaptacion({ proyectoModuloId: mod });
+  const hrefTrabajadores = mod
+    ? `/rrhh/trabajadores?proyecto=${encodeURIComponent(mod)}`
+    : '/rrhh/trabajadores';
+  const hrefAsistencia = mod
+    ? `/rrhh/asistencia?proyecto_id=${encodeURIComponent(mod)}`
+    : '/rrhh/asistencia';
 
   const enHub = path.startsWith('/rrhh/hojas-vida') && !path.includes('/archivo');
   const vista = (search.get('vista') ?? '').trim();
@@ -40,9 +46,11 @@ export default function RrhhSubnavEnlaces({ proyectoModuloId = null, className =
     path.startsWith('/rrhh/contrato-trabajo-obrero') || path.startsWith('/rrhh/contratos-obra');
   const activoNomina = path.startsWith('/rrhh/nomina');
   const activoCaptacion = path.startsWith('/rrhh/captacion');
+  const activoTrabajadores = path.startsWith('/rrhh/trabajadores');
+  const activoAsistencia = path.startsWith('/rrhh/asistencia');
 
   return (
-    <nav className={`grid grid-cols-2 gap-2 sm:grid-cols-5 ${className}`.trim()} aria-label="Acciones RRHH">
+    <nav className={`grid grid-cols-3 gap-2 sm:grid-cols-7 ${className}`.trim()} aria-label="Acciones RRHH">
       <Link
         href={hrefSolicitar}
         className={btnActivo(
@@ -97,6 +105,28 @@ export default function RrhhSubnavEnlaces({ proyectoModuloId = null, className =
       >
         <Wallet className="h-3.5 w-3.5 shrink-0" aria-hidden />
         Nómina
+      </Link>
+      <Link
+        href={hrefTrabajadores}
+        className={btnActivo(
+          activoTrabajadores,
+          'border-zinc-500/40 bg-zinc-900/50 text-zinc-100 hover:bg-zinc-800/60',
+          'border-zinc-300/70 bg-zinc-600/40 text-white',
+        )}
+      >
+        <Users className="h-3.5 w-3.5 shrink-0" aria-hidden />
+        Fichas
+      </Link>
+      <Link
+        href={hrefAsistencia}
+        className={btnActivo(
+          activoAsistencia,
+          'border-teal-500/40 bg-teal-950/35 text-teal-100 hover:bg-teal-900/50',
+          'border-teal-300/70 bg-teal-600/40 text-white',
+        )}
+      >
+        <CalendarCheck className="h-3.5 w-3.5 shrink-0" aria-hidden />
+        Asistencia
       </Link>
     </nav>
   );

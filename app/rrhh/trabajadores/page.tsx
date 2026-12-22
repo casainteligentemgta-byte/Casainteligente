@@ -1,19 +1,15 @@
 import { Suspense } from 'react';
-import TrabajadoresTodosProyectosClient from '@/components/rrhh/trabajadores/TrabajadoresTodosProyectosClient';
+import TrabajadoresListaClient from '@/components/rrhh/trabajadores/TrabajadoresListaClient';
 
 export const metadata = {
-  title: 'Trabajadores por proyecto | RRHH',
-  description: 'Listado de todos los trabajadores con filtro por proyecto u obra.',
+  title: 'Trabajadores | RRHH',
+  description: 'Listado de trabajadores con filtros por entidad, obra, estado y oficio.',
 };
 
 export default function RrhhTrabajadoresPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="mx-auto max-w-6xl px-4 py-12 text-sm text-zinc-500">Cargando trabajadores…</div>
-      }
-    >
-      <TrabajadoresTodosProyectosClient />
+    <Suspense fallback={<p className="p-8 text-sm text-zinc-500">Cargando trabajadores…</p>}>
+      <TrabajadoresListaClient />
     </Suspense>
   );
 }
