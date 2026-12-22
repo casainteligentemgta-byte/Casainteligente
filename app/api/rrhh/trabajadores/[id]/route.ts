@@ -1,16 +1,21 @@
 import { NextResponse } from 'next/server';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { requireAlgunPermisoWebO503 } from '@/lib/rrhh/asistencia/accesoWeb';
 import { resumirSemanaEmpleado, type MarcaResumen } from '@/lib/rrhh/asistencia/resumenSemanal';
 import { clasificarEstadoFicha } from '@/lib/rrhh/asistencia/clasificarEstado';
 import { esEstadoAsistencia, HINT_MIGRACION_427 } from '@/lib/rrhh/asistencia/estados';
-import { resumenChecklist } from '@/lib/rrhh/captacion/checklist';
+import {
+  esEstadoDocumentoCaptacion,
+  esTipoDocumentoCaptacion,
+  resumenChecklist,
+  type ItemChecklistCaptacion,
+} from '@/lib/rrhh/captacion/checklist';
 import { HINT_MIGRACION_425, ultimaEtapaEmpleado } from '@/lib/rrhh/captacion/server';
 import { lunesDeSemanaIso } from '@/lib/nomina/semanaIsoNomina';
 import { normalizarEstadoContrato } from '@/lib/contratos/rrhhContratoEstados';
 import { urlPdfContratoEmpleadoRrhh } from '@/lib/rrhh/contratoPdfEnlace';
 import { resolverSrcMediaRrhh, signedUrlRrhh } from '@/lib/storage/signedUrlRrhh';
 import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
-import type { SupabaseClient } from '@supabase/supabase-js';
 
 export const dynamic = 'force-dynamic';
 
@@ -52,14 +57,25 @@ export async function GET(_req: Request, ctx: Ctx) {
         .order('fecha', { ascending: true }),
     ]);
 
-  const documentos = [];
-  for (const d of (docs ?? []) as Array<{ storage_path?: string | null; [k: string]: unknown }>) {
+  const documentos: Array<{
+    tipo: string;
+    estado: string;
+    storage_path: string | null;
+    url: string | null;
+  }> = [];
+  const checklistItems: ItemChecklistCaptacion[] = [];
+  for (const d of (docs ?? []) as Array<{ tipo?: string; estado?: string; storage_path?: string | null }>) {
     let url: string | null = null;
     if (d.storage_path) {
       const signed = await signedUrlRrhh(db, String(d.storage_path));
       url = 'url' in signed ? signed.url : null;
     }
-    documentos.push({ ...d, url });
+    const tipo = String(d.tipo ?? '');
+    const estado = String(d.estado ?? 'pendiente');
+    documentos.push({ tipo, estado, storage_path: d.storage_path ?? null, url });
+    if (esTipoDocumentoCaptacion(tipo) && esEstadoDocumentoCaptacion(estado)) {
+      checklistItems.push({ tipo, estado, storage_path: d.storage_path ?? null });
+    }
   }
 
   const parafiscales = [];
@@ -110,15 +126,18 @@ export async function GET(_req: Request, ctx: Ctx) {
     };
   });
 
-  const marcas: MarcaResumen[] = ((asistencias ?? []) as Array<Record<string, unknown>>).map((m) => ({
-    empleado_id: id,
-    fecha: String(m.fecha ?? '').slice(0, 10),
-    estado: esEstadoAsistencia(String(m.estado)) ? String(m.estado) : 'ausente',
-    horas_extra: Number(m.horas_extra) || 0,
-    horas_nocturnas: Number(m.horas_nocturnas) || 0,
-    nocturno: Boolean(m.nocturno),
-    feriado: Boolean(m.feriado),
-  }));
+  const marcas: MarcaResumen[] = ((asistencias ?? []) as Array<Record<string, unknown>>).map((m) => {
+    const estadoRaw = String(m.estado);
+    return {
+      empleado_id: id,
+      fecha: String(m.fecha ?? '').slice(0, 10),
+      estado: esEstadoAsistencia(estadoRaw) ? estadoRaw : 'ausente',
+      horas_extra: Number(m.horas_extra) || 0,
+      horas_nocturnas: Number(m.horas_nocturnas) || 0,
+      nocturno: Boolean(m.nocturno),
+      feriado: Boolean(m.feriado),
+    };
+  });
 
   const semanaActual = resumirSemanaEmpleado(id, lunesHaceSemanas(0), marcas);
   const ultimas4 = [0, 1, 2, 3].map((n) => resumirSemanaEmpleado(id, lunesHaceSemanas(n), marcas));
@@ -130,8 +149,6 @@ export async function GET(_req: Request, ctx: Ctx) {
     etapa,
     tiene_contrato: contratos.length > 0,
   });
-
-  const items = documentos as Array<{ tipo: string; estado: string; storage_path?: string | null }>;
 
   return NextResponse.json({
     trabajador: {
@@ -153,7 +170,7 @@ export async function GET(_req: Request, ctx: Ctx) {
       foto_url: fotoUrl,
     },
     etapa,
-    checklist: resumenChecklist(items as never),
+    checklist: resumenChecklist(checklistItems),
     documentos,
     historial: hist ?? [],
     contratos,

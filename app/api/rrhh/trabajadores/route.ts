@@ -122,7 +122,9 @@ export async function GET(req: Request) {
       return true;
     });
 
-  const oficios = [...new Set(filas.map((f) => f.oficio).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+  const oficios = Array.from(new Set(filas.map((f) => f.oficio).filter(Boolean))).sort((a, b) =>
+    a.localeCompare(b, 'es'),
+  );
 
   return NextResponse.json({
     trabajadores: filas,

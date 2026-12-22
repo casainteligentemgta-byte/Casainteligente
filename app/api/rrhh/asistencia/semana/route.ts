@@ -56,15 +56,18 @@ export async function GET(req: Request) {
   }
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
-  const marcas: MarcaResumen[] = ((data ?? []) as Array<Record<string, unknown>>).map((m) => ({
-    empleado_id: String(m.empleado_id),
-    fecha: String(m.fecha).slice(0, 10),
-    estado: esEstadoAsistencia(String(m.estado)) ? String(m.estado) : 'ausente',
-    horas_extra: Number(m.horas_extra) || 0,
-    horas_nocturnas: Number(m.horas_nocturnas) || 0,
-    nocturno: Boolean(m.nocturno),
-    feriado: Boolean(m.feriado),
-  }));
+  const marcas: MarcaResumen[] = ((data ?? []) as Array<Record<string, unknown>>).map((m) => {
+    const estadoRaw = String(m.estado);
+    return {
+      empleado_id: String(m.empleado_id),
+      fecha: String(m.fecha).slice(0, 10),
+      estado: esEstadoAsistencia(estadoRaw) ? estadoRaw : 'ausente',
+      horas_extra: Number(m.horas_extra) || 0,
+      horas_nocturnas: Number(m.horas_nocturnas) || 0,
+      nocturno: Boolean(m.nocturno),
+      feriado: Boolean(m.feriado),
+    };
+  });
 
   const resumenes = trabajadores.map((t) => resumirSemanaEmpleado(t.id, lunes, marcas));
   const prefill = prefillDiasNominaDesdeAsistencia({
