@@ -197,6 +197,10 @@ export default function RecibosPeriodoPanel({ periodoId, estadoPeriodo }: Props)
           <div>Asignaciones {fmtUsd(resumen.asignacionesUsd)}</div>
           <div>Deducciones {fmtUsd(resumen.deduccionesUsd)}</div>
           <div>Aportes patronales {fmtUsd(resumen.aportesPatronalesUsd)}</div>
+          {resumen.pensionesPatronalUsd != null ? (
+            <div>Pensiones 9% {fmtUsd(resumen.pensionesPatronalUsd)}</div>
+          ) : null}
+          {resumen.lopcymatPatronalUsd != null ? <div>LOPCYMAT {fmtUsd(resumen.lopcymatPatronalUsd)}</div> : null}
           <div className="font-semibold text-emerald-300">Neto {fmtUsd(resumen.netoUsd)}</div>
           <div>Asig. Bs {fmtVes(resumen.asignacionesVes)}</div>
           <div>Ded. Bs {fmtVes(resumen.deduccionesVes)}</div>
