@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, Search, Users } from 'lucide-react';
+import { ArrowLeft, FileSpreadsheet, Search, UserPlus, Users } from 'lucide-react';
+import SelectorCargoBuscable, { type CargoOpcion } from '@/components/rrhh/trabajadores/SelectorCargoBuscable';
 import { AVISO_CARGO_SIN_CODIGO } from '@/lib/constants/cargosObreros';
 import RrhhSubnavEnlaces from '@/components/rrhh/RrhhSubnavEnlaces';
 import { ETIQUETA_ESTADO_FICHA, type EstadoFicha } from '@/lib/rrhh/asistencia/clasificarEstado';
@@ -19,6 +20,8 @@ type Fila = {
   cedula: string;
   oficio: string;
   cargo_sin_codigo?: boolean;
+  cargo_codigo?: string | null;
+  tipo?: 'obrero' | 'oficina';
   estado: EstadoFicha;
   entidad_id: string | null;
   entidad_nombre: string | null;
@@ -42,6 +45,12 @@ export default function TrabajadoresListaClient() {
   const [cargando, setCargando] = useState(true);
   const [muestra, setMuestra] = useState(false);
   const [q, setQ] = useState('');
+  const [soloSinCodigo, setSoloSinCodigo] = useState(false);
+  const [asignando, setAsignando] = useState<string | null>(null);
+  const [cargoAsignar, setCargoAsignar] = useState('');
+  const [msgAsignar, setMsgAsignar] = useState<string | null>(null);
+  const [guardandoAsignar, setGuardandoAsignar] = useState(false);
+  const [cargosCatalogo, setCargosCatalogo] = useState<CargoOpcion[]>([]);
 
   const entidad = (search.get('entidad') ?? '').trim();
   const proyecto = (search.get('proyecto') ?? '').trim();
@@ -58,6 +67,7 @@ export default function TrabajadoresListaClient() {
     },
     [router, search],
   );
+
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -96,6 +106,91 @@ export default function TrabajadoresListaClient() {
     void cargar();
   }, [cargar]);
 
+  useEffect(() => {
+    if (!asignando || cargosCatalogo.length) return;
+    (async () => {
+      try {
+        const r = await fetch(apiUrl('/api/rrhh/trabajadores/registro'), { credentials: 'include' });
+        const j = await r.json();
+        if (r.ok) setCargosCatalogo((j.cargos ?? []) as CargoOpcion[]);
+      } catch {
+        /* se reintenta al abrir de nuevo */
+      }
+    })();
+  }, [asignando, cargosCatalogo.length]);
+
+  const guardarCodigo = useCallback(
+    async (id: string) => {
+      if (!cargoAsignar) return;
+      setGuardandoAsignar(true);
+      setMsgAsignar(null);
+      try {
+        const r = await fetch(apiUrl(`/api/rrhh/trabajadores/${id}`), {
+          method: 'PATCH',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ cargo_codigo: cargoAsignar }),
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || 'No se pudo asignar el código');
+        setAsignando(null);
+        setCargoAsignar('');
+        await cargar();
+      } catch (e) {
+        setMsgAsignar(e instanceof Error ? e.message : 'Error');
+      } finally {
+        setGuardandoAsignar(false);
+      }
+    },
+    [cargoAsignar, cargar],
+  );
+
+  const sinCodigo = filas.filter((f) => f.cargo_sin_codigo).length;
+  const visibles = soloSinCodigo ? filas.filter((f) => f.cargo_sin_codigo) : filas;
+
+  const panelAsignar = (f: Fila) =>
+    asignando === f.id ? (
+      <div className="mt-2 space-y-2 rounded-xl border border-white/10 bg-black/30 p-2" onClick={(e) => e.preventDefault()}>
+        <SelectorCargoBuscable cargos={cargosCatalogo} value={cargoAsignar} onChange={setCargoAsignar} />
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={!cargoAsignar || guardandoAsignar}
+            onClick={() => void guardarCodigo(f.id)}
+            className="min-h-[2.5rem] rounded-lg bg-emerald-600 px-3 text-xs font-bold text-white disabled:opacity-50"
+          >
+            Guardar código
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setAsignando(null);
+              setCargoAsignar('');
+              setMsgAsignar(null);
+            }}
+            className="min-h-[2.5rem] rounded-lg border border-white/10 px-3 text-xs font-bold"
+          >
+            Cancelar
+          </button>
+        </div>
+        {msgAsignar ? <p className="text-xs text-rose-300">{msgAsignar}</p> : null}
+      </div>
+    ) : (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setAsignando(f.id);
+          setCargoAsignar('');
+          setMsgAsignar(null);
+        }}
+        className="mt-1 inline-flex min-h-[2.25rem] items-center rounded-lg border border-red-400/50 px-2.5 text-[11px] font-bold text-red-200"
+      >
+        Asignar código
+      </button>
+    );
+
   return (
     <div className="min-h-screen bg-[#0a0a0f] pb-24 text-zinc-100">
       <div className="mx-auto max-w-6xl px-4 pt-6">
@@ -113,6 +208,20 @@ export default function TrabajadoresListaClient() {
             Muestra local (sin sesión). No son trabajadores reales.
           </p>
         ) : null}
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Link
+            href="/rrhh/trabajadores/nuevo"
+            className="inline-flex min-h-[2.75rem] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-bold text-white"
+          >
+            <UserPlus className="h-4 w-4" /> Nuevo trabajador
+          </Link>
+          <Link
+            href="/rrhh/trabajadores/importar"
+            className="inline-flex min-h-[2.75rem] items-center gap-1.5 rounded-xl border border-emerald-400/40 px-4 text-xs font-bold text-emerald-200"
+          >
+            <FileSpreadsheet className="h-4 w-4" /> Importar Excel/CSV
+          </Link>
+        </div>
         <div className="mt-2 flex flex-wrap gap-2 text-[11px]">
           <Link href="/rrhh/trabajadores/obreros" className="text-sky-300 underline">
             Directorio obreros
@@ -192,19 +301,33 @@ export default function TrabajadoresListaClient() {
           </label>
         </section>
 
+        {sinCodigo > 0 ? (
+          <button
+            type="button"
+            onClick={() => setSoloSinCodigo((v) => !v)}
+            className={`mt-3 inline-flex min-h-[2.5rem] items-center rounded-full border px-3 text-xs font-bold ${
+              soloSinCodigo ? 'border-red-300 bg-red-900/60 text-red-100' : 'border-red-400/50 bg-red-950/40 text-red-200'
+            }`}
+          >
+            ⚠ {sinCodigo} sin código de cargo{soloSinCodigo ? ' · ver todos' : ' · ver solo estos'}
+          </button>
+        ) : null}
+
         {cargando ? <p className="mt-6 text-sm text-zinc-500">Cargando…</p> : null}
         {error ? <p className="mt-4 text-sm text-rose-300">{error}</p> : null}
 
         <ul className="mt-4 space-y-2 sm:hidden">
-          {filas.map((f) => (
-            <li key={f.id}>
-              <Link
-                href={hrefFichaTrabajador(f.id, { proyectoModuloId: f.proyecto_id })}
-                className="block rounded-2xl border border-white/10 bg-white/[0.03] p-3"
-              >
+          {visibles.map((f) => (
+            <li key={f.id} className="rounded-2xl border border-white/10 bg-white/[0.03] p-3">
+              <Link href={hrefFichaTrabajador(f.id, { proyectoModuloId: f.proyecto_id })} className="block">
                 <p className="font-semibold">{f.nombre}</p>
                 <p className="text-[11px] text-zinc-500">
                   {f.cedula} · {f.oficio || '—'}
+                  {f.tipo === 'oficina' ? (
+                    <span className="ml-1 rounded-full border border-sky-400/40 px-1.5 py-0.5 text-[10px] font-bold text-sky-200">
+                      Oficina
+                    </span>
+                  ) : null}
                   {f.cargo_sin_codigo ? (
                     <span className="ml-1 rounded-full border border-red-400/50 bg-red-950/40 px-1.5 py-0.5 text-[10px] font-bold text-red-200">
                       ⚠ {AVISO_CARGO_SIN_CODIGO}
@@ -213,13 +336,15 @@ export default function TrabajadoresListaClient() {
                 </p>
                 <p className="mt-1 text-[11px] text-zinc-400">
                   {ETIQUETA_ESTADO_FICHA[f.estado]} · {f.obra_nombre || 'Sin obra'}
+                  {f.entidad_nombre ? ` · ${f.entidad_nombre}` : ''}
                 </p>
               </Link>
+              {f.cargo_sin_codigo && !muestra ? panelAsignar(f) : null}
             </li>
           ))}
         </ul>
 
-        <div className="mt-4 hidden overflow-hidden rounded-2xl border border-white/10 sm:block">
+        <div className="mt-4 hidden overflow-visible rounded-2xl border border-white/10 sm:block">
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-white/10 bg-zinc-950 text-[10px] uppercase tracking-wide text-zinc-500">
@@ -231,8 +356,8 @@ export default function TrabajadoresListaClient() {
               </tr>
             </thead>
             <tbody>
-              {filas.map((f) => (
-                <tr key={f.id} className="border-b border-white/5">
+              {visibles.map((f) => (
+                <tr key={f.id} className="border-b border-white/5 align-top">
                   <td className="px-4 py-3">
                     <Link href={hrefFichaTrabajador(f.id)} className="font-medium text-sky-300 underline">
                       {f.nombre}
@@ -246,6 +371,7 @@ export default function TrabajadoresListaClient() {
                         ⚠ {AVISO_CARGO_SIN_CODIGO}
                       </span>
                     ) : null}
+                    {f.cargo_sin_codigo && !muestra ? <div>{panelAsignar(f)}</div> : null}
                   </td>
                   <td className="px-4 py-3">{ETIQUETA_ESTADO_FICHA[f.estado]}</td>
                   <td className="px-4 py-3">{f.obra_nombre || '—'}</td>
@@ -254,7 +380,7 @@ export default function TrabajadoresListaClient() {
             </tbody>
           </table>
         </div>
-        {!cargando && filas.length === 0 ? (
+        {!cargando && visibles.length === 0 ? (
           <p className="mt-8 text-center text-sm text-zinc-500">Nadie coincide con esos filtros.</p>
         ) : null}
       </div>

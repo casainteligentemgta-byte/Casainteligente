@@ -1,4 +1,5 @@
 import { cargoOficialPorCodigo } from '@/lib/constants/cargosObreros';
+import { esOficinaRegistrado, leerRegistroNomina } from '@/lib/rrhh/registroTrabajadores';
 import { NextResponse } from 'next/server';
 import { requireAlgunPermisoWebO503 } from '@/lib/rrhh/asistencia/accesoWeb';
 import { clasificarEstadoFicha, type EstadoFicha } from '@/lib/rrhh/asistencia/clasificarEstado';
@@ -10,7 +11,7 @@ import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
 export const dynamic = 'force-dynamic';
 
 const EMP_SELECT =
-  'id,nombre_completo,cedula,documento,celular,telefono,cargo_codigo,cargo_nombre,cargo_nivel,estado_proceso,estado,estatus,entidad_id,proyecto_modulo_id,created_at';
+  'id,nombre_completo,cedula,documento,celular,telefono,cargo_codigo,cargo_nombre,cargo_nivel,estado_proceso,estado,estatus,entidad_id,proyecto_modulo_id,hoja_vida_obrero,created_at';
 
 type Emp = {
   id: string;
@@ -27,6 +28,7 @@ type Emp = {
   estatus: string | null;
   entidad_id: string | null;
   proyecto_modulo_id: string | null;
+  hoja_vida_obrero?: unknown;
   created_at: string;
 };
 
@@ -103,7 +105,9 @@ export async function GET(req: Request) {
         cedula: (e.cedula ?? e.documento ?? '').trim(),
         oficio: oficioTxt,
         cargo_codigo: e.cargo_codigo,
-        cargo_sin_codigo: !cargoOficialPorCodigo(e.cargo_codigo),
+        tipo: esOficinaRegistrado(e) ? 'oficina' : 'obrero',
+        frecuencia_pago: leerRegistroNomina(e.hoja_vida_obrero)?.frecuencia_pago ?? null,
+        cargo_sin_codigo: !esOficinaRegistrado(e) && !cargoOficialPorCodigo(e.cargo_codigo),
         cargo_nivel: e.cargo_nivel,
         estado: estadoFicha,
         etapa,
