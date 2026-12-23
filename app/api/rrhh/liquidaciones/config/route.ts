@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireAlgunPermisoWebO503 } from '@/lib/rrhh/asistencia/accesoWeb';
 import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
 import {
+  esModalidad,
   cargarConfigLiquidacion,
   esFaltaMigracion,
   HINT_MIGRACION_429,
@@ -48,8 +49,8 @@ export async function POST(req: Request) {
   } catch {
     return NextResponse.json({ error: 'JSON inválido' }, { status: 400 });
   }
-  const modalidad = b.modalidad === 'paquete' ? 'paquete' : b.modalidad === 'ley' ? 'ley' : null;
-  if (!modalidad) return NextResponse.json({ error: 'Modalidad debe ser «ley» o «paquete».' }, { status: 400 });
+  const modalidad = esModalidad(b.modalidad) ? b.modalidad : null;
+  if (!modalidad) return NextResponse.json({ error: 'Modalidad debe ser «paquete», «convencion» o «ley».' }, { status: 400 });
   let nombre = String(b.nombre_empresa ?? '').trim();
   const entidadId = b.entidad_id ? String(b.entidad_id) : null;
   if (entidadId && !nombre) {
@@ -92,6 +93,12 @@ const CAMPOS_LEGALES = [
   'prestaciones_dias_retroactivo_por_anio',
   'prestaciones_tasa_interes_anual',
   'paquete_dias_por_mes',
+  'cct_vacaciones_bono_dias_anuales',
+  'cct_vacaciones_dias_disfrute',
+  'cct_utilidades_dias_anuales',
+  'cct_fraccion_dias_minimos',
+  'cct_prestaciones_dias_por_mes',
+  'cct_bono_vacacional_dias_alicuota',
 ] as const;
 
 /** PUT { vigencia_desde, ...parámetros } — crea una nueva vigencia o actualiza la existente. */

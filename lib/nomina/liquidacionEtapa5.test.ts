@@ -10,6 +10,8 @@ import {
   diasBonoVacacionalAnio,
   diasVacacionesAnio,
   resolverModalidad,
+  calcularConvencion,
+  calcularComparado,
   LEYENDA_PAQUETE,
 } from '@/lib/nomina/liquidacionEtapa5';
 
@@ -174,17 +176,92 @@ describe('liquidación de ley (LOTTT)', () => {
   });
 });
 
-describe('modalidad por empresa / trabajador', () => {
-  it('empresa paquete con prorrateo', () => {
-    const m = resolverModalidad({ modalidad: 'paquete', prorrateo_ultimo_mes: true }, null);
-    assert.deepEqual(m, { modalidad: 'paquete', prorrateoUltimoMes: true, origen: 'empresa' });
+describe('forma de cobro por trabajador (ficha del obrero)', () => {
+  it('obrero sin selección: paquete por defecto, sin prorrateo', () => {
+    assert.deepEqual(resolverModalidad(null, null), { modalidad: 'paquete', prorrateoUltimoMes: false, origen: 'defecto' });
   });
-  it('override del trabajador gana', () => {
-    const m = resolverModalidad({ modalidad: 'paquete', prorrateo_ultimo_mes: true }, { modalidad: 'ley' });
-    assert.equal(m.modalidad, 'ley');
+  it('el prorrateo de la empresa ya no se usa', () => {
+    const m = resolverModalidad({ modalidad: 'paquete', prorrateo_ultimo_mes: true }, null);
+    assert.equal(m.prorrateoUltimoMes, false);
+  });
+  it('la selección de la ficha manda sobre el respaldo de la empresa', () => {
+    const m = resolverModalidad({ modalidad: 'paquete', prorrateo_ultimo_mes: false }, { modalidad: 'convencion' });
+    assert.equal(m.modalidad, 'convencion');
     assert.equal(m.origen, 'trabajador');
   });
-  it('sin configuración: ley', () => {
-    assert.equal(resolverModalidad(null, null).modalidad, 'ley');
+  it('prorrateo seleccionado en la ficha, y por liquidación gana la liquidación', () => {
+    assert.equal(resolverModalidad(null, { prorrateo_ultimo_mes: true }).prorrateoUltimoMes, true);
+    assert.equal(
+      resolverModalidad(null, { prorrateo_ultimo_mes: true }, { prorrateoLiquidacion: false }).prorrateoUltimoMes,
+      false,
+    );
+    assert.equal(resolverModalidad(null, null, { prorrateoLiquidacion: true }).prorrateoUltimoMes, true);
+  });
+  it('respaldo de la empresa «ley» no aplica a obreros', () => {
+    assert.equal(resolverModalidad({ modalidad: 'ley', prorrateo_ultimo_mes: false }, null).modalidad, 'paquete');
+  });
+  it('personal de oficina: ley por defecto', () => {
+    assert.equal(resolverModalidad(null, null, { esObrero: false }).modalidad, 'ley');
+    assert.equal(resolverModalidad(null, { modalidad: 'paquete' }, { esObrero: false }).modalidad, 'paquete');
+  });
+  it('elección en la liquidación gana sobre la ficha', () => {
+    const m = resolverModalidad(null, { modalidad: 'paquete' }, { modalidadLiquidacion: 'convencion' });
+    assert.deepEqual(m, { modalidad: 'convencion', prorrateoUltimoMes: false, origen: 'liquidacion' });
+  });
+});
+
+describe('convención colectiva de la construcción', () => {
+  const base = {
+    modalidad: 'convencion' as const,
+    fechaInicio: '2026-03-01',
+    salarioDiarioUsd: 10,
+    tasaBcv: 100,
+    config: cfg,
+  };
+  it('utilidades 100 días y vacaciones + bono 80 días por año', () => {
+    assert.equal(cfg.cct_utilidades_dias_anuales, 100);
+    assert.equal(cfg.cct_vacaciones_bono_dias_anuales, 80);
+    const r = calcularConvencion({ ...base, fechaFin: '2027-02-28' });
+    assert.equal(r.desgloseConvencion?.utilidadesDias, 100);
+    assert.equal(r.desgloseConvencion?.vacacionesBonoDias, 80);
+  });
+  it('USD 10/día, 7 meses y 12 días: 7 meses computados, garantía escala primer año 54 días', () => {
+    const r = calcularConvencion({ ...base, fechaFin: '2026-10-12' });
+    // vac+bono 80*7/12 = 46.6667 d × 10 = 466.67; utilidades 100*7/12 = 58.333 d × 10 = 583.33
+    // integral = 10 + 100/360*10 + 63/360*10 = 14.5278; garantía 54 d × 14.5278 = 784.50
+    assert.equal(r.desgloseConvencion?.mesesFraccionAnio, 7);
+    assert.equal(r.desgloseConvencion?.garantiaDias, 54);
+    assert.equal(r.totalUsd, 1834.5);
+  });
+  it('fracción final de 14 días o más cuenta como mes', () => {
+    const r = calcularConvencion({ ...base, fechaFin: '2026-10-14' });
+    assert.equal(r.desgloseConvencion?.mesesFraccionAnio, 8);
+  });
+  it('intereses con la tasa BCV de cada mes', () => {
+    const tasas = [];
+    for (let m = 1; m <= 12; m++) tasas.push({ anio: 2026, mes: m, tasa_promedio: 24 });
+    const r = calcularConvencion({ ...base, fechaFin: '2027-02-28', tasasInteres: tasas });
+    assert.ok((r.desgloseConvencion?.interesesUsd ?? 0) > 0);
+    const sin = calcularConvencion({ ...base, fechaFin: '2027-02-28' });
+    assert.equal(sin.desgloseConvencion?.interesesUsd, 0);
+    assert.ok(r.interesesDetalle?.every((x) => x.fuente === 'bcv'));
+  });
+});
+
+describe('comparación paquete / convención', () => {
+  it('calcula ambos y aplica lo seleccionado', () => {
+    const e = {
+      modalidad: 'convencion' as const,
+      fechaInicio: '2026-03-01',
+      fechaFin: '2026-10-12',
+      salarioDiarioUsd: 10,
+      tasaBcv: 100,
+      prorrateoUltimoMes: false,
+      config: cfg,
+    };
+    const c = calcularComparado(e, true);
+    assert.equal(c.aplicada.modalidad, 'convencion');
+    assert.equal(c.paquete?.totalUsd, 490);
+    assert.equal(c.convencion?.totalUsd, 1834.5);
   });
 });

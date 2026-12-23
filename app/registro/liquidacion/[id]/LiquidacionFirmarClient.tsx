@@ -15,7 +15,7 @@ type Meta = {
   documento: string;
   empresa: string;
   empresa_rif: string;
-  modalidad: 'ley' | 'paquete';
+  modalidad: 'ley' | 'paquete' | 'convencion';
   modalidad_etiqueta: string;
   fecha_inicio: string;
   fecha_fin: string;
@@ -164,7 +164,7 @@ export default function LiquidacionFirmarClient({ liquidacionId }: { liquidacion
       <div className="mx-auto max-w-lg space-y-5">
         <header>
           <p className="text-xs uppercase tracking-wide text-zinc-500">
-            {meta?.modalidad === 'paquete' ? 'Liquidación por paquete' : 'Liquidación'}
+            {meta?.modalidad === 'paquete' ? 'Liquidación por paquete' : meta?.modalidad === 'convencion' ? 'Liquidación por convención colectiva' : 'Liquidación'}
           </p>
           <h1 className="text-xl font-bold">{meta?.empresa || 'Entidad de trabajo'}</h1>
           {meta?.empresa_rif ? <p className="text-sm text-zinc-600">RIF {meta.empresa_rif}</p> : null}

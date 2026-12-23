@@ -7,6 +7,19 @@ import RrhhSubnavEnlaces from '@/components/rrhh/RrhhSubnavEnlaces';
 import { apiUrl } from '@/lib/http/apiUrl';
 import type { ResultadoLiquidacion, ModalidadLiquidacion } from '@/lib/nomina/liquidacionEtapa5';
 
+type Comparacion = {
+  seleccionada: ModalidadLiquidacion;
+  paquete: ResultadoLiquidacion;
+  convencion: ResultadoLiquidacion;
+  ley: ResultadoLiquidacion;
+};
+
+export function nombreModalidad(m: ModalidadLiquidacion | string | null | undefined): string {
+  if (m === 'paquete') return 'Paquete';
+  if (m === 'convencion') return 'Convención';
+  return 'Ley (LOTTT)';
+}
+
 type Modalidad = {
   id: string;
   entidad_id: string | null;
@@ -48,6 +61,7 @@ type Datos = {
   } | null;
   entidadSugerida: { id: string | null; nombre: string | null; origen: string };
   fechaIngresoSugerida: string | null;
+  esObrero?: boolean;
   modalidades: Modalidad[];
   entidades: Array<{ id: string; nombre: string }>;
   liquidaciones: Liquidacion[];
@@ -86,8 +100,13 @@ export default function LiquidacionTrabajadorClient({ empleadoId }: { empleadoId
     modalidad: ModalidadLiquidacion;
     prorrateo: boolean;
     origenModalidad: string;
+    comparacion: Comparacion | null;
+    esObrero: boolean;
   } | null>(null);
-  const [compararLey, setCompararLey] = useState<ResultadoLiquidacion | null>(null);
+
+  // Para una liquidación concreta: sin valor = lo que dice la ficha.
+  const [modLiq, setModLiq] = useState<'' | ModalidadLiquidacion>('');
+  const [prorrLiq, setProrrLiq] = useState<'' | 'si' | 'no'>('');
 
   const cargar = useCallback(async () => {
     try {
@@ -129,8 +148,8 @@ export default function LiquidacionTrabajadorClient({ empleadoId }: { empleadoId
   const cuerpo = (extra: Record<string, unknown> = {}) => ({
     empleado_id: empleadoId,
     entidad_id: entidadId || null,
-    modalidad: modalidad || null,
-    prorrateo_ultimo_mes: prorrateo === 'auto' ? null : prorrateo === 'si',
+    modalidad: modLiq || null,
+    prorrateo_ultimo_mes: prorrLiq === '' ? null : prorrLiq === 'si',
     fecha_inicio: inicio,
     fecha_fin: fin,
     salario_diario_usd: Number(salario),
@@ -160,18 +179,9 @@ export default function LiquidacionTrabajadorClient({ empleadoId }: { empleadoId
         modalidad: j.modalidad,
         prorrateo: j.prorrateo,
         origenModalidad: j.origenModalidad,
+        comparacion: (j.comparacion as Comparacion | undefined) ?? null,
+        esObrero: j.esObrero !== false,
       });
-      if (j.modalidad === 'paquete') {
-        const r2 = await fetch(apiUrl('/api/rrhh/liquidaciones'), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(cuerpo({ guardar: false, modalidad: 'ley', prorrateo_ultimo_mes: false })),
-        });
-        const j2 = await r2.json();
-        setCompararLey(r2.ok ? (j2.resultado as ResultadoLiquidacion) : null);
-      } else {
-        setCompararLey(null);
-      }
       if (guardar) {
         setAviso('Liquidación guardada.');
         await cargar();
@@ -276,22 +286,23 @@ export default function LiquidacionTrabajadorClient({ empleadoId }: { empleadoId
               </p>
             </div>
             <div>
-              <span className={label}>Modalidad (override del trabajador)</span>
-              <select className={input} value={modalidad} onChange={(e) => setModalidad(e.target.value as '' | ModalidadLiquidacion)}>
-                <option value="">
-                  Según la empresa: {modalidadEmpresa ? (modalidadEmpresa.modalidad === 'paquete' ? 'Paquete' : 'Ley') : 'Ley (por defecto)'}
-                </option>
-                <option value="ley">Ley (LOTTT)</option>
-                <option value="paquete">Paquete (semana por mes)</option>
+              <span className={label}>Forma de cobro del trabajador</span>
+              <select className={input} value={modalidad} onChange={(e) => setModalidad(e.target.value as '' | ModalidadLiquidacion)} data-ficha-modalidad>
+                <option value="">Sin seleccionar (por defecto: {d?.esObrero === false ? 'Ley LOTTT, personal de oficina' : 'Paquete'})</option>
+                <option value="paquete">Paquete (una semana de salario por cada mes completo)</option>
+                <option value="convencion">Convención colectiva de la construcción</option>
+                <option value="ley">Ley (LOTTT, personal de oficina)</option>
               </select>
+              <p className="mt-1 text-[10px] text-zinc-500">
+                Se calculan siempre el paquete y la convención; la liquidación paga lo que se seleccione aquí.
+                {modalidadEmpresa ? ' Respaldo de la empresa: ' + nombreModalidad(modalidadEmpresa.modalidad) + '.' : ''}
+              </p>
             </div>
             <div>
               <span className={label}>Prorrateo del último mes (paquete)</span>
-              <select className={input} value={prorrateo} onChange={(e) => setProrrateo(e.target.value as 'auto' | 'si' | 'no')}>
-                <option value="auto">
-                  Según la empresa: {modalidadEmpresa?.prorrateo_ultimo_mes ? 'Sí' : 'No'}
-                </option>
-                <option value="si">Sí</option>
+              <select className={input} value={prorrateo} onChange={(e) => setProrrateo(e.target.value as 'auto' | 'si' | 'no')} data-ficha-prorrateo>
+                <option value="auto">No (por defecto: el mes incompleto no se paga)</option>
+                <option value="si">Sí, pagar prorrateo por días calendario</option>
                 <option value="no">No</option>
               </select>
             </div>
@@ -374,25 +385,38 @@ export default function LiquidacionTrabajadorClient({ empleadoId }: { empleadoId
           </div>
         </section>
 
+        <section className={card + ' mb-3'} data-liquidacion-opciones>
+          <p className={label}>Ajustes solo para esta liquidación (opcional)</p>
+          <div className="mt-2 grid gap-3 sm:grid-cols-2">
+            <div>
+              <span className={label}>Forma de cobro en esta liquidación</span>
+              <select className={input} value={modLiq} onChange={(e) => setModLiq(e.target.value as '' | ModalidadLiquidacion)}>
+                <option value="">Según la ficha del trabajador</option>
+                <option value="paquete">Paquete</option>
+                <option value="convencion">Convención</option>
+                <option value="ley">Ley (LOTTT, personal de oficina)</option>
+              </select>
+            </div>
+            <div>
+              <span className={label}>Prorrateo del último mes en esta liquidación</span>
+              <select className={input} value={prorrLiq} onChange={(e) => setProrrLiq(e.target.value as '' | 'si' | 'no')}>
+                <option value="">Según la ficha del trabajador</option>
+                <option value="si">Sí, pagar prorrateo</option>
+                <option value="no">No pagar prorrateo</option>
+              </select>
+            </div>
+          </div>
+        </section>
+
         {previa ? (
           <section className={card + ' mb-3'} data-liquidacion-previa>
             <Desglose r={previa.resultado} titulo="Vista previa" />
             <p className="mt-2 text-[11px] text-zinc-500">
-              Modalidad aplicada: {previa.modalidad === 'paquete' ? 'Paquete' : 'Ley'}
+              Modalidad aplicada: {nombreModalidad(previa.modalidad)}
               {previa.modalidad === 'paquete' ? (previa.prorrateo ? ' con prorrateo del último mes' : ' sin prorrateo') : ''}
               {' · '}origen: {previa.origenModalidad}
             </p>
-            {compararLey ? (
-              <div className="mt-3 rounded-xl border border-amber-400/20 bg-amber-950/20 p-3">
-                <p className="text-xs font-semibold text-amber-200">Referencia: cálculo de ley (LOTTT) para comparar</p>
-                <p className="text-sm">
-                  {usd(compararLey.totalUsd)} · {ves(compararLey.totalVes)}
-                </p>
-                <p className="text-[11px] text-zinc-400">
-                  Solo informativo. Si el paquete resulta menor que lo que corresponde por ley, revise con asesoría legal.
-                </p>
-              </div>
-            ) : null}
+            {previa.comparacion ? <ComparacionLado c={previa.comparacion} aplicada={previa.modalidad} esObrero={previa.esObrero} /> : null}
           </section>
         ) : null}
 
@@ -406,7 +430,7 @@ export default function LiquidacionTrabajadorClient({ empleadoId }: { empleadoId
                 <li key={l.id} className="rounded-xl bg-black/30 p-3 text-xs">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold">
-                      {l.modalidad === 'paquete' ? 'Paquete' : 'Ley'} · {l.fecha_inicio} al {l.fecha_fin}
+                      {nombreModalidad(l.modalidad)} · {l.fecha_inicio} al {l.fecha_fin}
                     </span>
                     <span className="rounded bg-white/10 px-1.5 py-0.5 uppercase">{l.estado}</span>
                     <span className="rounded bg-white/10 px-1.5 py-0.5 uppercase">firma: {l.estado_firma}</span>
@@ -494,6 +518,22 @@ function Desglose({ r, titulo }: { r: ResultadoLiquidacion; titulo?: string }) {
           />
         </div>
       ) : null}
+      {r.desgloseConvencion ? (
+        <div className="mt-2 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+          <Dato t="Meses computados (CCT)" v={String(String(r.desgloseConvencion.mesesFraccionAnio))} />
+          <Dato t="Vacaciones y bono" v={r.desgloseConvencion.vacacionesBonoDias.toFixed(2) + ' días'} />
+          <Dato t="Utilidades" v={r.desgloseConvencion.utilidadesDias.toFixed(2) + ' días'} />
+          <Dato
+            t="Prestaciones"
+            v={
+              usd(r.desgloseConvencion.prestacionesUsd) +
+              ' (' +
+              (r.desgloseConvencion.prestacionesElegidas === 'garantia' ? 'garantía' : 'retroactivo') +
+              ')'
+            }
+          />
+        </div>
+      ) : null}
       {r.desglosePaquete ? (
         <div className="mt-2 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
           <Dato t="Paquete por mes" v={usd(r.desglosePaquete.montoPorMesUsd) + ' (' + r.desglosePaquete.diasPorMes + ' días)'} />
@@ -554,6 +594,39 @@ function Dato({ t, v }: { t: string; v: string }) {
     <div className="rounded-lg bg-black/30 p-2">
       <p className="text-[10px] uppercase text-zinc-500">{t}</p>
       <p className="font-semibold">{v}</p>
+    </div>
+  );
+}
+
+function ComparacionLado({ c, aplicada, esObrero }: { c: Comparacion; aplicada: ModalidadLiquidacion; esObrero: boolean }) {
+  const marca = (m: ModalidadLiquidacion) => (m === aplicada ? ' · SE PAGA' : '');
+  const borde = (m: ModalidadLiquidacion) =>
+    m === aplicada ? 'border-emerald-400/50 bg-emerald-950/20' : 'border-white/10 bg-white/[0.03]';
+  const cols: Array<{ m: ModalidadLiquidacion; r: ResultadoLiquidacion; sub: string }> = [
+    { m: 'paquete', r: c.paquete, sub: 'Semana por mes completo; todo incluido' },
+    { m: 'convencion', r: c.convencion, sub: 'CCT construcción: vac./bono 80 días, utilidades 100 días' },
+  ];
+  if (!esObrero || aplicada === 'ley') cols.push({ m: 'ley', r: c.ley, sub: 'Personal de oficina' });
+  return (
+    <div className="mt-3" data-liquidacion-comparacion>
+      <p className="text-xs font-semibold text-amber-200">Comparación: paquete y convención lado a lado</p>
+      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+        {cols.map((x) => (
+          <div key={x.m} className={'rounded-xl border p-3 ' + borde(x.m)}>
+            <p className="text-xs font-semibold">
+              {nombreModalidad(x.m)}
+              {marca(x.m)}
+            </p>
+            <p className="text-sm">
+              {usd(x.r.totalUsd)} · {ves(x.r.totalVes)}
+            </p>
+            <p className="text-[11px] text-zinc-400">{x.sub}</p>
+          </div>
+        ))}
+      </div>
+      <p className="mt-1 text-[11px] text-zinc-500">
+        Se paga lo que indica la ficha del trabajador (o el ajuste de esta liquidación).
+      </p>
     </div>
   );
 }

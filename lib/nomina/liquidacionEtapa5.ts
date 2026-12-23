@@ -18,7 +18,11 @@
  */
 import { roundHalfUp2, usdAVes } from '@/lib/nomina/redondeoBcv';
 
-export type ModalidadLiquidacion = 'ley' | 'paquete';
+/**
+ * 'paquete' y 'convencion' son las opciones del obrero (se eligen en su ficha).
+ * 'ley' (LOTTT) queda para el personal de oficina.
+ */
+export type ModalidadLiquidacion = 'ley' | 'paquete' | 'convencion';
 
 export type ConfigLiquidacionLegal = {
   vigencia_desde: string;
@@ -42,6 +46,25 @@ export type ConfigLiquidacionLegal = {
   prestaciones_tasa_interes_anual: number;
   prestaciones_anticipar_trimestre_iniciado: boolean;
   paquete_dias_por_mes: number;
+  /** CCT Construcción 2023 cl. 47: 80 días de salario básico por año (vacaciones + bono). */
+  cct_vacaciones_bono_dias_anuales: number;
+  /** CCT cl. 47: 17 días hábiles de disfrute. */
+  cct_vacaciones_dias_disfrute: number;
+  /** CCT cl. 48: 100 días de utilidades. */
+  cct_utilidades_dias_anuales: number;
+  /** CCT cl. 47, 48 y 50: fracción de 14 días o más cuenta como mes completo. */
+  cct_fraccion_dias_minimos: number;
+  /** CCT cl. 50: 6 días mensuales de garantía (72 al año). */
+  cct_prestaciones_dias_por_mes: number;
+  /** Días de bono vacacional para la alícuota del salario integral (80 − 17 = 63). */
+  cct_bono_vacacional_dias_alicuota: number;
+};
+
+/** Tasa BCV mensual de intereses sobre prestaciones (tasa_promedio en % anual). */
+export type TasaInteresMensual = {
+  anio: number;
+  mes: number;
+  tasa_promedio: number;
 };
 
 export const CONFIG_LIQUIDACION_2026: ConfigLiquidacionLegal = {
@@ -64,6 +87,12 @@ export const CONFIG_LIQUIDACION_2026: ConfigLiquidacionLegal = {
   prestaciones_tasa_interes_anual: 0,
   prestaciones_anticipar_trimestre_iniciado: true,
   paquete_dias_por_mes: 7,
+  cct_vacaciones_bono_dias_anuales: 80,
+  cct_vacaciones_dias_disfrute: 17,
+  cct_utilidades_dias_anuales: 100,
+  cct_fraccion_dias_minimos: 14,
+  cct_prestaciones_dias_por_mes: 6,
+  cct_bono_vacacional_dias_alicuota: 63,
 };
 
 export function configLiquidacionDesdeFila(
@@ -98,6 +127,12 @@ export function configLiquidacionDesdeFila(
         ? d.prestaciones_anticipar_trimestre_iniciado
         : row.prestaciones_anticipar_trimestre_iniciado === true,
     paquete_dias_por_mes: num('paquete_dias_por_mes') || 7,
+    cct_vacaciones_bono_dias_anuales: num('cct_vacaciones_bono_dias_anuales'),
+    cct_vacaciones_dias_disfrute: num('cct_vacaciones_dias_disfrute'),
+    cct_utilidades_dias_anuales: num('cct_utilidades_dias_anuales'),
+    cct_fraccion_dias_minimos: num('cct_fraccion_dias_minimos'),
+    cct_prestaciones_dias_por_mes: num('cct_prestaciones_dias_por_mes'),
+    cct_bono_vacacional_dias_alicuota: num('cct_bono_vacacional_dias_alicuota'),
   };
 }
 
@@ -236,6 +271,8 @@ export type EntradaLiquidacion = {
   anticiposUsd?: number | null;
   vacacionesDisfrutadasDias?: number | null;
   config: ConfigLiquidacionLegal;
+  /** Tasas BCV mensuales cargadas (rrhh_tasas_interes_bcv). Si faltan, se usa prestaciones_tasa_interes_anual. */
+  tasasInteres?: TasaInteresMensual[] | null;
 };
 
 export type ResultadoLiquidacion = {
@@ -255,6 +292,31 @@ export type ResultadoLiquidacion = {
   notas: string[];
   desgloseLey?: DesgloseLey;
   desglosePaquete?: DesglosePaquete;
+  desgloseConvencion?: DesgloseConvencion;
+  interesesDetalle?: InteresMensual[];
+};
+
+export type DesgloseConvencion = {
+  vacacionesBonoDias: number;
+  utilidadesDias: number;
+  mesesFraccionAnio: number;
+  garantiaDias: number;
+  garantiaUsd: number;
+  interesesUsd: number;
+  retroactivoDias: number;
+  retroactivoUsd: number;
+  prestacionesElegidas: 'garantia' | 'retroactivo';
+  prestacionesUsd: number;
+};
+
+export type InteresMensual = {
+  mesServicio: number;
+  anio: number;
+  mes: number;
+  saldoDias: number;
+  tasaAnualPct: number;
+  interesUsd: number;
+  fuente: 'bcv' | 'config' | 'sin_tasa';
 };
 
 export type DesglosePaquete = {
@@ -345,7 +407,7 @@ export function calcularPaquete(e: EntradaLiquidacion): ResultadoLiquidacion {
     );
   } else if (diasUltimo > 0) {
     lineas.push(
-      linea('PAQ_PRORRATEO_NO', `Último mes incompleto (${diasUltimo} días): sin prorrateo para esta empresa`, 0, tasa),
+      linea('PAQ_PRORRATEO_NO', `Último mes incompleto (${diasUltimo} días calendario): no se paga (prorrateo no seleccionado)`, 0, tasa),
     );
   }
 
@@ -469,23 +531,22 @@ export function calcularLey(e: EntradaLiquidacion): ResultadoLiquidacion {
   }
   const garantiaUsd = garantiaDias * si;
 
-  // Intereses sobre la garantía: tasa anual / 12 por cada mes completo desde el depósito.
-  const tasaInt = Math.max(0, c.prestaciones_tasa_interes_anual);
-  let interesesUsd = 0;
-  if (tasaInt > 0 && t.mesesCompletos >= 3) {
-    // Depósitos trimestrales al cierre de cada trimestre.
+  // Intereses sobre la garantía: cada mes, saldo acumulado × tasa BCV del mes / 12.
+  const eventosLey: Array<{ mes: number; dias: number }> = [];
+  if (t.mesesCompletos >= 3) {
     for (let q = 1; q * 3 <= t.mesesCompletos; q++) {
-      const mesesDesdeDeposito = t.mesesCompletos - q * 3;
-      interesesUsd += c.prestaciones_dias_por_trimestre * si * (tasaInt / 12) * mesesDesdeDeposito;
+      eventosLey.push({ mes: q * 3, dias: c.prestaciones_dias_por_trimestre });
     }
-    // Días adicionales: se depositan al cumplir cada año.
     for (let n = 2; n <= t.aniosCompletos; n++) {
-      const dias = Math.min((n - 1) * c.prestaciones_dias_adicionales_por_anio, c.prestaciones_dias_adicionales_max);
-      interesesUsd += dias * si * (tasaInt / 12) * (t.mesesCompletos - n * 12);
+      eventosLey.push({
+        mes: n * 12,
+        dias: Math.min((n - 1) * c.prestaciones_dias_adicionales_por_anio, c.prestaciones_dias_adicionales_max),
+      });
     }
-  } else if (tasaInt === 0) {
-    notas.push('Tasa de intereses sobre prestaciones en 0 %: configurar la tasa BCV vigente en ci_config_nomina_legal.');
   }
+  const intereses = calcularInteresesMensuales(t, eventosLey, si, e.tasasInteres, c.prestaciones_tasa_interes_anual);
+  const interesesUsd = intereses.totalUsd;
+  notas.push(...intereses.notas);
 
   // Retroactivo (art. 142 c): 30 días por año o fracción superior a 6 meses.
   const mesesFrac = t.mesesEnAnioEnCurso + (t.diasUltimoMes > 0 ? t.diasUltimoMes / t.diasDelMesEnCurso : 0);
@@ -525,7 +586,7 @@ export function calcularLey(e: EntradaLiquidacion): ResultadoLiquidacion {
       tasa,
     ),
   );
-  lineas.push(linea('PREST_INT', `Intereses sobre prestaciones (${(tasaInt * 100).toFixed(2)} % anual)`, interesesUsd, tasa));
+  lineas.push(linea('PREST_INT', `Intereses sobre prestaciones (${intereses.descripcion})`, interesesUsd, tasa));
 
   return cerrar({
     modalidad: 'ley',
@@ -539,6 +600,7 @@ export function calcularLey(e: EntradaLiquidacion): ResultadoLiquidacion {
     leyenda: LEYENDA_LEY,
     notas,
     anticiposUsd: e.anticiposUsd ?? 0,
+    interesesDetalle: intereses.detalle,
     desgloseLey: {
       vacacionesDias: roundHalfUp2(vacDias),
       bonoVacacionalDias: roundHalfUp2(bonoDias),
@@ -553,6 +615,238 @@ export function calcularLey(e: EntradaLiquidacion): ResultadoLiquidacion {
       retroactivoUsd: roundHalfUp2(retroUsd),
       prestacionesElegidas: usaRetro ? 'retroactivo' : 'garantia',
       prestacionesUsd: roundHalfUp2(prestacionesUsd),
+    },
+  });
+}
+
+
+// ── Intereses mensuales con tasas BCV ─────────────────────────────────────
+
+/**
+ * Intereses sobre la garantía acreditada: por cada mes de servicio cumplido,
+ * interés = saldo acumulado al cierre del mes anterior × tasa anual del mes / 12.
+ * La tasa de cada mes sale de rrhh_tasas_interes_bcv (tasa_promedio, % anual);
+ * si falta el mes se usa la última tasa anterior cargada; si no hay ninguna,
+ * la tasa fija de configuración (fracción anual); si tampoco, 0.
+ */
+export function calcularInteresesMensuales(
+  t: TiempoServicio,
+  eventos: Array<{ mes: number; dias: number }>,
+  salarioIntegralDiario: number,
+  tasas: TasaInteresMensual[] | null | undefined,
+  tasaConfigFraccion: number,
+): { totalUsd: number; detalle: InteresMensual[]; notas: string[]; descripcion: string } {
+  const lista = (tasas ?? [])
+    .filter((x) => Number.isFinite(Number(x.tasa_promedio)))
+    .map((x) => ({ k: Number(x.anio) * 12 + Number(x.mes), v: Number(x.tasa_promedio) }))
+    .sort((a, b) => a.k - b.k);
+  const detalle: InteresMensual[] = [];
+  let total = 0;
+  let faltantes = 0;
+  let usoConfig = false;
+  for (let m = 1; m <= t.mesesCompletos; m++) {
+    const saldoDias = eventos.filter((e) => e.mes < m).reduce((a, e) => a + e.dias, 0);
+    // Mes calendario en que termina el mes de servicio m.
+    const finMes = sumarDias(sumarMeses(t.fechaInicio, m), -1);
+    const { y, m: mm } = parseIso(finMes);
+    const k = y * 12 + mm;
+    let tasaPct = 0;
+    let fuente: InteresMensual['fuente'] = 'sin_tasa';
+    const previas = lista.filter((x) => x.k <= k);
+    if (previas.length) {
+      tasaPct = previas[previas.length - 1].v;
+      fuente = 'bcv';
+      if (previas[previas.length - 1].k !== k) faltantes++;
+    } else if (tasaConfigFraccion > 0) {
+      tasaPct = tasaConfigFraccion * 100;
+      fuente = 'config';
+      usoConfig = true;
+    } else {
+      faltantes++;
+    }
+    const interes = saldoDias > 0 ? saldoDias * salarioIntegralDiario * (tasaPct / 100 / 12) : 0;
+    total += interes;
+    if (saldoDias > 0) {
+      detalle.push({ mesServicio: m, anio: y, mes: mm, saldoDias, tasaAnualPct: tasaPct, interesUsd: roundHalfUp2(interes), fuente });
+    }
+  }
+  const notas: string[] = [];
+  if (faltantes > 0 && detalle.length > 0) {
+    notas.push(
+      `${faltantes} mes(es) sin tasa BCV cargada para ese mes: se usó la última tasa anterior disponible${usoConfig ? ' o la tasa fija de configuración' : ' (o 0 % si no había ninguna)'}. Cargar en Configuración de liquidaciones.`,
+    );
+  }
+  const descripcion = lista.length
+    ? 'tasas BCV mensuales cargadas'
+    : usoConfig
+      ? `tasa fija ${(tasaConfigFraccion * 100).toFixed(2)} % anual`
+      : 'sin tasas BCV cargadas';
+  return { totalUsd: total, detalle, notas, descripcion };
+}
+
+// ── Convención Colectiva de la Construcción ────────────────────────────────
+
+export const LEYENDA_CONVENCION =
+  'Liquidación conforme a la Convención Colectiva de la Industria de la Construcción (G.O. N° 6.752 Extraordinario del 06/07/2023): vacaciones y bono vacacional 80 días por año (cl. 47), utilidades 100 días por año (cl. 48) y garantía de prestaciones 6 días por mes, 72 al año (cl. 50), con salario integral (art. 122 LOTTT) e intereses BCV (art. 143 LOTTT); se paga lo mayor frente al cálculo retroactivo (art. 142 LOTTT).';
+
+/** Meses computables de un tramo: meses completos + 1 si la fracción tiene ≥ 14 días (CCT). */
+function mesesConFraccionCct(meses: number, diasFraccion: number, c: ConfigLiquidacionLegal): number {
+  return meses + (diasFraccion >= c.cct_fraccion_dias_minimos ? 1 : 0);
+}
+
+export function calcularConvencion(e: EntradaLiquidacion): ResultadoLiquidacion {
+  const c = e.config;
+  const t = calcularTiempoServicio(e.fechaInicio, e.fechaFin);
+  const sd = Math.max(0, Number(e.salarioDiarioUsd) || 0);
+  const sn =
+    e.salarioNormalDiarioUsd != null && Number(e.salarioNormalDiarioUsd) > 0
+      ? Number(e.salarioNormalDiarioUsd)
+      : sd;
+  const tasa = Number(e.tasaBcv) || 0;
+  const notas: string[] = [];
+  const lineas: LineaLiquidacion[] = [];
+  const frac = t.diasUltimoMes >= c.cct_fraccion_dias_minimos ? 1 : 0;
+  if (t.diasUltimoMes > 0) {
+    notas.push(
+      frac
+        ? `Fracción final de ${t.diasUltimoMes} días calendario (≥ ${c.cct_fraccion_dias_minimos}): cuenta como mes completo (CCT cl. 47, 48 y 50).`
+        : `Fracción final de ${t.diasUltimoMes} días calendario (< ${c.cct_fraccion_dias_minimos}): no cuenta como mes (CCT cl. 47, 48 y 50).`,
+    );
+  }
+
+  // Vacaciones + bono vacacional: 80 días por año (cl. 47), fracción por mes completo o ≥ 14 días.
+  const mesesVac = t.mesesCompletos + frac;
+  let vbDias = (c.cct_vacaciones_bono_dias_anuales * mesesVac) / 12;
+  const disfrutadas = Math.max(0, Number(e.vacacionesDisfrutadasDias) || 0);
+  if (disfrutadas > 0) {
+    vbDias = Math.max(0, vbDias - disfrutadas);
+    notas.push(`Se descuentan ${disfrutadas} día(s) de vacaciones ya disfrutadas/pagadas.`);
+  }
+  lineas.push(
+    linea(
+      'CCT_VAC_BONO',
+      `Vacaciones y bono vacacional (${c.cct_vacaciones_bono_dias_anuales} días/año × ${mesesVac}/12 = ${vbDias.toFixed(2)} días × salario básico)`,
+      vbDias * sn,
+      tasa,
+      { dias: roundHalfUp2(vbDias), detalle: 'CCT cl. 47: incluye vacaciones, bono vacacional y vacaciones fraccionadas' },
+    ),
+  );
+
+  // Utilidades: 100 días por año (cl. 48).
+  const utilDias = (c.cct_utilidades_dias_anuales * mesesVac) / 12;
+  lineas.push(
+    linea(
+      'CCT_UTIL',
+      `Utilidades (${c.cct_utilidades_dias_anuales} días/año × ${mesesVac}/12 = ${utilDias.toFixed(2)} días)`,
+      utilDias * sn,
+      tasa,
+      { dias: roundHalfUp2(utilDias), detalle: 'CCT cl. 48' },
+    ),
+  );
+
+  // Salario integral: básico + alícuota utilidades (100/360) + alícuota bono vacacional (63/360).
+  const si =
+    sn +
+    (sn * c.cct_utilidades_dias_anuales) / c.dias_anio_alicuota +
+    (sn * c.cct_bono_vacacional_dias_alicuota) / c.dias_anio_alicuota;
+
+  // Garantía de prestaciones (cl. 50): 6 días por mes desde el primer mes.
+  const M = t.mesesCompletos;
+  const eventos: Array<{ mes: number; dias: number }> = [];
+  for (let m = 1; m <= M; m++) eventos.push({ mes: m, dias: c.cct_prestaciones_dias_por_mes });
+  let garantiaDias = eventos.reduce((a, e2) => a + e2.dias, 0);
+  if (frac) {
+    eventos.push({ mes: M + 1, dias: c.cct_prestaciones_dias_por_mes });
+    garantiaDias += c.cct_prestaciones_dias_por_mes;
+  }
+  const diasTramo = (meses: number) => meses * c.cct_prestaciones_dias_por_mes;
+  if (t.aniosCompletos === 0) {
+    // Escala del primer año (cl. 50 A–D), expresada en meses + fracción de 14 días.
+    const f14 = t.diasUltimoMes >= c.cct_fraccion_dias_minimos;
+    let escala = 0;
+    if (M >= 11 && f14) escala = 72;
+    else if (M >= 11 || (M === 10 && f14)) escala = 66;
+    else if (M >= 10 || (M === 9 && f14)) escala = 60;
+    else if (M >= 6 || (M === 5 && f14)) escala = 54;
+    if (escala > garantiaDias) {
+      notas.push(`Escala del primer año (CCT cl. 50): ${escala} días, mayor que lo acreditado (${garantiaDias}).`);
+      garantiaDias = escala;
+    }
+  } else {
+    const mesesUltimoAnio = t.mesesEnAnioEnCurso;
+    const tramo = mesesConFraccionCct(mesesUltimoAnio, t.diasUltimoMes, c);
+    if (tramo >= 6 || (mesesUltimoAnio === 5 && t.diasUltimoMes >= c.cct_fraccion_dias_minimos)) {
+      const minimoTramo = 72;
+      const acreditadoTramo = diasTramo(mesesUltimoAnio) + (frac ? c.cct_prestaciones_dias_por_mes : 0);
+      if (minimoTramo > acreditadoTramo) {
+        garantiaDias += minimoTramo - acreditadoTramo;
+        notas.push('Año de extinción con 5 meses y 14 días o más: 72 días por ese año (CCT cl. 50).');
+      }
+    }
+  }
+  const garantiaUsd = garantiaDias * si;
+
+  const intereses = calcularInteresesMensuales(t, eventos, si, e.tasasInteres, c.prestaciones_tasa_interes_anual);
+  notas.push(...intereses.notas);
+
+  // Retroactivo LOTTT (art. 142 c), como piso más favorable si supera la garantía.
+  const mesesFrac = t.mesesEnAnioEnCurso + (t.diasUltimoMes > 0 ? t.diasUltimoMes / t.diasDelMesEnCurso : 0);
+  const retroAnios = t.aniosCompletos + (mesesFrac > 6 ? 1 : 0);
+  const retroDias = retroAnios * c.prestaciones_dias_retroactivo_por_anio;
+  const retroUsd = retroDias * si;
+  const usaRetro = retroUsd > garantiaUsd;
+
+  lineas.push(
+    linea('PREST_GAR', `Garantía de prestaciones CCT (${garantiaDias} días × salario integral USD ${si.toFixed(4)})`, garantiaUsd, tasa, {
+      dias: garantiaDias,
+      detalle: 'CCT cl. 50: 6 días mensuales, 72 al año',
+    }),
+  );
+  lineas.push(
+    linea(
+      'PREST_RETRO',
+      `Cálculo retroactivo LOTTT (${retroAnios} año(s) × ${c.prestaciones_dias_retroactivo_por_anio} días × salario integral)`,
+      retroUsd,
+      tasa,
+      { dias: retroDias },
+    ),
+  );
+  lineas.push(
+    linea(
+      'PREST_AJUSTE',
+      usaRetro
+        ? 'Ajuste: se paga el cálculo retroactivo (mayor); se descuenta la garantía'
+        : 'Ajuste: se paga la garantía (mayor o igual); se descuenta el retroactivo',
+      -(usaRetro ? garantiaUsd : retroUsd),
+      tasa,
+    ),
+  );
+  lineas.push(linea('PREST_INT', `Intereses sobre prestaciones (${intereses.descripcion})`, intereses.totalUsd, tasa));
+
+  return cerrar({
+    modalidad: 'convencion',
+    tiempo: t,
+    salarioDiarioUsd: sd,
+    salarioNormalDiarioUsd: sn,
+    salarioIntegralDiarioUsd: si,
+    tasaBcv: tasa,
+    tasaBcvFecha: e.tasaBcvFecha ?? null,
+    lineas,
+    leyenda: LEYENDA_CONVENCION,
+    notas,
+    anticiposUsd: e.anticiposUsd ?? 0,
+    interesesDetalle: intereses.detalle,
+    desgloseConvencion: {
+      vacacionesBonoDias: roundHalfUp2(vbDias),
+      utilidadesDias: roundHalfUp2(utilDias),
+      mesesFraccionAnio: mesesVac,
+      garantiaDias,
+      garantiaUsd: roundHalfUp2(garantiaUsd),
+      interesesUsd: roundHalfUp2(intereses.totalUsd),
+      retroactivoDias: retroDias,
+      retroactivoUsd: roundHalfUp2(retroUsd),
+      prestacionesElegidas: usaRetro ? 'retroactivo' : 'garantia',
+      prestacionesUsd: roundHalfUp2(usaRetro ? retroUsd : garantiaUsd),
     },
   });
 }
@@ -584,7 +878,32 @@ function cerrar(
 }
 
 export function calcularLiquidacion(e: EntradaLiquidacion): ResultadoLiquidacion {
-  return e.modalidad === 'paquete' ? calcularPaquete(e) : calcularLey(e);
+  if (e.modalidad === 'paquete') return calcularPaquete(e);
+  if (e.modalidad === 'convencion') return calcularConvencion(e);
+  return calcularLey(e);
+}
+
+export type ComparacionLiquidacion = {
+  seleccionada: ModalidadLiquidacion;
+  aplicada: ResultadoLiquidacion;
+  paquete: ResultadoLiquidacion | null;
+  convencion: ResultadoLiquidacion | null;
+  ley: ResultadoLiquidacion | null;
+};
+
+/** Calcula la modalidad seleccionada y, para obreros, siempre paquete y convención lado a lado. */
+export function calcularComparado(e: EntradaLiquidacion, esObrero: boolean): ComparacionLiquidacion {
+  const aplicada = calcularLiquidacion(e);
+  if (!esObrero && e.modalidad === 'ley') {
+    return { seleccionada: 'ley', aplicada, paquete: null, convencion: null, ley: aplicada };
+  }
+  return {
+    seleccionada: e.modalidad,
+    aplicada,
+    paquete: e.modalidad === 'paquete' ? aplicada : calcularPaquete({ ...e, modalidad: 'paquete' }),
+    convencion: e.modalidad === 'convencion' ? aplicada : calcularConvencion({ ...e, modalidad: 'convencion' }),
+    ley: calcularLey({ ...e, modalidad: 'ley' }),
+  };
 }
 
 // ── Resolución de modalidad ────────────────────────────────────────────────
@@ -599,22 +918,43 @@ export type OverrideTrabajador = {
   prorrateo_ultimo_mes?: boolean | null;
 } | null;
 
+export type OrigenModalidad = 'liquidacion' | 'trabajador' | 'empresa' | 'defecto';
+
+/**
+ * Prioridad de la modalidad:
+ *  1. elección hecha en esta liquidación;
+ *  2. selección guardada en la ficha del trabajador;
+ *  3. valor por defecto de la empresa (solo respaldo);
+ *  4. defecto: 'paquete' para obreros (Luis: el paquete aplica a todos los obreros),
+ *     'ley' (LOTTT) para personal de oficina.
+ * Prorrateo del último mes: apagado por defecto; lo enciende la liquidación o la ficha.
+ */
 export function resolverModalidad(
   entidad: ConfigModalidadEntidad,
   trabajador: OverrideTrabajador,
-): { modalidad: ModalidadLiquidacion; prorrateoUltimoMes: boolean; origen: 'trabajador' | 'empresa' | 'defecto' } {
-  const baseMod = entidad?.modalidad ?? 'ley';
-  const basePro = entidad?.prorrateo_ultimo_mes ?? false;
-  if (trabajador?.modalidad) {
-    return {
-      modalidad: trabajador.modalidad,
-      prorrateoUltimoMes:
-        trabajador.prorrateo_ultimo_mes ?? (trabajador.modalidad === 'paquete' ? basePro : false),
-      origen: 'trabajador',
-    };
+  opts?: { esObrero?: boolean; modalidadLiquidacion?: ModalidadLiquidacion | null; prorrateoLiquidacion?: boolean | null },
+): { modalidad: ModalidadLiquidacion; prorrateoUltimoMes: boolean; origen: OrigenModalidad } {
+  const esObrero = opts?.esObrero ?? true;
+  let modalidad: ModalidadLiquidacion;
+  let origen: OrigenModalidad;
+  if (opts?.modalidadLiquidacion) {
+    modalidad = opts.modalidadLiquidacion;
+    origen = 'liquidacion';
+  } else if (trabajador?.modalidad) {
+    modalidad = trabajador.modalidad;
+    origen = 'trabajador';
+  } else if (entidad?.modalidad && !(esObrero && entidad.modalidad === 'ley')) {
+    modalidad = entidad.modalidad;
+    origen = 'empresa';
+  } else {
+    modalidad = esObrero ? 'paquete' : 'ley';
+    origen = 'defecto';
   }
-  if (trabajador?.prorrateo_ultimo_mes != null) {
-    return { modalidad: baseMod, prorrateoUltimoMes: trabajador.prorrateo_ultimo_mes, origen: 'trabajador' };
+  if (!esObrero && modalidad !== 'ley' && origen !== 'liquidacion' && origen !== 'trabajador') {
+    modalidad = 'ley';
   }
-  return { modalidad: baseMod, prorrateoUltimoMes: basePro, origen: entidad ? 'empresa' : 'defecto' };
+  let prorrateo = false;
+  if (opts?.prorrateoLiquidacion != null) prorrateo = Boolean(opts.prorrateoLiquidacion);
+  else if (trabajador?.prorrateo_ultimo_mes != null) prorrateo = Boolean(trabajador.prorrateo_ultimo_mes);
+  return { modalidad, prorrateoUltimoMes: modalidad === 'paquete' ? prorrateo : false, origen };
 }

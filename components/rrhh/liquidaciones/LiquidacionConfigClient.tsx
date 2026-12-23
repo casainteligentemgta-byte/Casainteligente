@@ -5,12 +5,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import RrhhSubnavEnlaces from '@/components/rrhh/RrhhSubnavEnlaces';
 import { apiUrl } from '@/lib/http/apiUrl';
+import TasasInteresBcvConfig from '@/components/rrhh/liquidaciones/TasasInteresBcvConfig';
 
 type Modalidad = {
   id: string;
   entidad_id: string | null;
   nombre_empresa: string;
-  modalidad: 'ley' | 'paquete';
+  modalidad: 'ley' | 'paquete' | 'convencion';
   prorrateo_ultimo_mes: boolean;
   vigencia_desde: string;
   notas: string | null;
@@ -38,7 +39,15 @@ const CAMPOS: Array<[string, string]> = [
   ['prestaciones_dias_retroactivo_por_anio', 'Prestaciones: días por año (retroactivo)'],
   ['prestaciones_tasa_interes_anual', 'Intereses prestaciones: tasa anual (0,12 = 12 %)'],
   ['paquete_dias_por_mes', 'Paquete: días de salario por mes (7 = una semana)'],
+  ['cct_vacaciones_bono_dias_anuales', 'CCT construcción: vacaciones + bono vacacional (días de salario al año)'],
+  ['cct_vacaciones_dias_disfrute', 'CCT construcción: días hábiles de disfrute de vacaciones'],
+  ['cct_utilidades_dias_anuales', 'CCT construcción: utilidades (días al año)'],
+  ['cct_fraccion_dias_minimos', 'CCT construcción: días del mes que cuentan como mes completo'],
+  ['cct_prestaciones_dias_por_mes', 'CCT construcción: días de prestaciones por mes'],
+  ['cct_bono_vacacional_dias_alicuota', 'CCT construcción: días de bono vacacional para la alícuota'],
 ];
+
+const nombreMod = (m: string) => (m === 'paquete' ? 'Paquete' : m === 'convencion' ? 'Convención' : 'Ley (LOTTT)');
 
 export default function LiquidacionConfigClient() {
   const [modalidades, setModalidades] = useState<Modalidad[]>([]);
@@ -50,7 +59,7 @@ export default function LiquidacionConfigClient() {
   const [editId, setEditId] = useState<string | null>(null);
   const [entidadId, setEntidadId] = useState('');
   const [nombre, setNombre] = useState('');
-  const [modalidad, setModalidad] = useState<'ley' | 'paquete'>('ley');
+  const [modalidad, setModalidad] = useState<'ley' | 'paquete' | 'convencion'>('paquete');
   const [prorrateo, setProrrateo] = useState(false);
   const [vigencia, setVigencia] = useState(new Date().toISOString().slice(0, 10));
 
@@ -143,19 +152,21 @@ export default function LiquidacionConfigClient() {
         {aviso ? <p className="mb-3 rounded-lg bg-emerald-950/50 px-3 py-2 text-xs text-emerald-300">{aviso}</p> : null}
 
         <section className={card + ' mb-3'}>
-          <p className={label}>Modalidad por empresa</p>
+          <p className={label}>Respaldo por empresa (opcional)</p>
           <p className="mt-1 text-xs text-zinc-400">
-            «Ley» calcula vacaciones, bono vacacional, utilidades y prestaciones según la LOTTT. «Paquete» paga una
-            semana de salario por cada mes trabajado e incluye prestaciones, utilidades, vacaciones y bono vacacional.
-            Con «prorrateo del último mes», el mes incompleto final se paga por los días trabajados.
+            La forma de cobro (paquete o convención colectiva de la construcción) se selecciona en la ficha de cada
+            obrero. Lo que se configure aquí solo se usa como respaldo cuando el obrero no tiene selección en su
+            ficha; si tampoco hay respaldo, el obrero cobra por paquete y el personal de oficina por la LOTTT. El
+            prorrateo del último mes no se toma de la empresa: se selecciona en la ficha del obrero o en cada
+            liquidación, y por defecto el mes incompleto no se paga.
           </p>
           <table className="mt-3 w-full text-xs">
             <thead>
               <tr className="text-left text-[10px] uppercase text-zinc-500">
                 <th className="py-1">Empresa</th>
                 <th className="py-1">Enlace</th>
-                <th className="py-1">Modalidad</th>
-                <th className="py-1">Prorrateo último mes</th>
+                <th className="py-1">Respaldo</th>
+                <th className="py-1" />
                 <th className="py-1">Vigencia</th>
                 <th />
               </tr>
@@ -165,8 +176,8 @@ export default function LiquidacionConfigClient() {
                 <tr key={m.id} className="border-t border-white/5">
                   <td className="py-1.5">{m.nombre_empresa}</td>
                   <td className="py-1.5">{m.entidad_id ? 'Enlazada' : <span className="text-amber-300">Sin enlazar</span>}</td>
-                  <td className="py-1.5">{m.modalidad === 'paquete' ? 'Paquete' : 'Ley'}</td>
-                  <td className="py-1.5">{m.prorrateo_ultimo_mes ? 'Sí' : 'No'}</td>
+                  <td className="py-1.5">{nombreMod(m.modalidad)}</td>
+                  <td />
                   <td className="py-1.5">{m.vigencia_desde.slice(0, 10)}</td>
                   <td className="py-1.5 text-right">
                     <button type="button" className="text-sky-300 underline" onClick={() => editar(m)}>Editar</button>
@@ -199,16 +210,17 @@ export default function LiquidacionConfigClient() {
               <input className={input} value={nombre} onChange={(e) => setNombre(e.target.value)} />
             </div>
             <div>
-              <span className={label}>Modalidad</span>
-              <select className={input} value={modalidad} onChange={(e) => setModalidad(e.target.value as 'ley' | 'paquete')}>
-                <option value="ley">Ley (LOTTT)</option>
+              <span className={label}>Respaldo</span>
+              <select
+                className={input}
+                value={modalidad}
+                onChange={(e) => setModalidad(e.target.value as 'ley' | 'paquete' | 'convencion')}
+              >
                 <option value="paquete">Paquete (semana por mes)</option>
+                <option value="convencion">Convención colectiva de la construcción</option>
+                <option value="ley">Ley (LOTTT, solo personal de oficina)</option>
               </select>
             </div>
-            <label className="flex items-center gap-2 text-xs">
-              <input type="checkbox" checked={prorrateo} onChange={(e) => setProrrateo(e.target.checked)} />
-              Prorratear el último mes por días trabajados
-            </label>
             <div>
               <span className={label}>Vigencia desde</span>
               <input type="date" className={input} value={vigencia} onChange={(e) => setVigencia(e.target.value)} />
@@ -223,8 +235,10 @@ export default function LiquidacionConfigClient() {
           </button>
         </section>
 
+        <TasasInteresBcvConfig />
+
         <section className={card}>
-          <p className={label}>Parámetros legales (LOTTT) por vigencia</p>
+          <p className={label}>Parámetros legales (LOTTT) y convención colectiva, por vigencia</p>
           <p className="mt-1 text-xs text-zinc-400">
             Vigencias existentes: {legales.map((l) => String(l.vigencia_desde).slice(0, 10)).join(', ') || '—'}
           </p>

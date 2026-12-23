@@ -3,9 +3,10 @@
 --
 -- 1) Parámetros legales de liquidación versionados en ci_config_nomina_legal
 --    (vigencia_desde). Cambiar en BD, no en código.
--- 2) Modalidad por empresa empleadora: rrhh_liquidacion_modalidad_entidad
---    ('ley' | 'paquete') + bandera prorrateo_ultimo_mes (activa para
---    Inversiones Neroca 78 Mil, C.A. y Procodima, C.A. si existen en ci_entidades).
+-- 2) Modalidad por defecto de la empresa (solo respaldo): 'paquete' | 'convencion'
+--    | 'ley'. La elección real es por trabajador (ficha del obrero).
+--    El prorrateo del último mes incompleto está APAGADO por defecto y se
+--    selecciona por trabajador o por liquidación.
 -- 3) Ficha de liquidación por trabajador (override de modalidad, fechas, salario).
 -- 4) Liquidaciones calculadas con detalle, USD y Bs (tasa BCV), y firma del
 --    trabajador por enlace con token (21 días), igual que los recibos (428).
@@ -39,6 +40,21 @@ begin
   execute 'alter table public.ci_config_nomina_legal add column if not exists prestaciones_tasa_interes_anual numeric(8,4) not null default 0';
   execute 'alter table public.ci_config_nomina_legal add column if not exists prestaciones_anticipar_trimestre_iniciado boolean not null default true';
   execute 'alter table public.ci_config_nomina_legal add column if not exists paquete_dias_por_mes numeric(6,2) not null default 7';
+  -- Convención Colectiva de la Industria de la Construcción (G.O. 6.752 Ext. 06-07-2023)
+  execute 'alter table public.ci_config_nomina_legal add column if not exists cct_vacaciones_bono_dias_anuales numeric(6,2) not null default 80';
+  execute 'alter table public.ci_config_nomina_legal add column if not exists cct_vacaciones_dias_disfrute numeric(6,2) not null default 17';
+  execute 'alter table public.ci_config_nomina_legal add column if not exists cct_utilidades_dias_anuales numeric(6,2) not null default 100';
+  execute 'alter table public.ci_config_nomina_legal add column if not exists cct_fraccion_dias_minimos numeric(6,2) not null default 14';
+  execute 'alter table public.ci_config_nomina_legal add column if not exists cct_prestaciones_dias_por_mes numeric(6,2) not null default 6';
+  execute 'alter table public.ci_config_nomina_legal add column if not exists cct_bono_vacacional_dias_alicuota numeric(6,2) not null default 63';
+  execute $c$
+    comment on column public.ci_config_nomina_legal.cct_vacaciones_bono_dias_anuales is
+      'CCT Construcción cl. 47: 80 días de salario básico por año (vacaciones + bono vacacional).'
+  $c$;
+  execute $c$
+    comment on column public.ci_config_nomina_legal.cct_bono_vacacional_dias_alicuota is
+      'Días de bono vacacional para la alícuota del salario integral: 80 (cl. 47) − 17 días de disfrute = 63. Criterio a confirmar.'
+  $c$;
   execute $c$
     comment on column public.ci_config_nomina_legal.prestaciones_tasa_interes_anual is
       'Tasa anual de intereses sobre prestaciones (fracción). 0 = sin configurar; cargar la tasa BCV vigente.'
@@ -54,7 +70,7 @@ create table if not exists public.rrhh_liquidacion_modalidad_entidad (
   id uuid primary key default gen_random_uuid(),
   entidad_id uuid,
   nombre_empresa text not null,
-  modalidad text not null default 'ley' check (modalidad in ('ley', 'paquete')),
+  modalidad text not null default 'paquete' check (modalidad in ('ley', 'paquete', 'convencion')),
   prorrateo_ultimo_mes boolean not null default false,
   vigencia_desde date not null default '2026-01-01',
   notas text,
@@ -89,58 +105,9 @@ create unique index if not exists uq_rrhh_liq_modalidad_nombre
 comment on table public.rrhh_liquidacion_modalidad_entidad is
   'Modalidad de liquidación por empresa empleadora: ley (LOTTT) o paquete (1 semana por mes, todo incluido). prorrateo_ultimo_mes: el último mes incompleto se paga días/días del mes × una semana. entidad_id enlaza ci_entidades; si la empresa no existe aún, queda por nombre.';
 
--- Semilla: empresas existentes → enlazadas; si no existen → por nombre.
-do $$
-declare
-  v_id uuid;
-  r record;
-begin
-  if to_regclass('public.ci_entidades') is not null then
-    for r in
-      select * from (values
-        ('DIMAQUINAS', 'ley', false),
-        ('CASA INTELIGENTE', 'ley', false),
-        ('NEROCA', 'paquete', true),
-        ('PROCODIMA', 'paquete', true)
-      ) as t(patron, modalidad, prorrateo)
-    loop
-      for v_id in
-        select e.id from public.ci_entidades e
-        where upper(coalesce(e.nombre, '') || ' ' || coalesce(e.nombre_comercial, '')) like '%' || r.patron || '%'
-      loop
-        insert into public.rrhh_liquidacion_modalidad_entidad
-          (entidad_id, nombre_empresa, modalidad, prorrateo_ultimo_mes, vigencia_desde, notas)
-        select v_id, (select nombre from public.ci_entidades where id = v_id), r.modalidad, r.prorrateo,
-               '2026-01-01'::date,
-               case when r.modalidad = 'paquete'
-                 then 'Paquete por defecto según instrucción de Luis (22-12-2026). Confirmar.'
-                 else 'Ley por defecto. Confirmar.' end
-        where not exists (
-          select 1 from public.rrhh_liquidacion_modalidad_entidad m
-          where m.entidad_id = v_id and m.vigencia_desde = '2026-01-01'::date
-        );
-      end loop;
-    end loop;
-  end if;
-
-  -- Empresas del paquete que no estén en ci_entidades: se registran por nombre.
-  for r in
-    select * from (values
-      ('NEROCA', 'Inversiones Neroca 78 Mil, C.A.'),
-      ('PROCODIMA', 'Procodima, C.A.')
-    ) as t(patron, nombre)
-  loop
-    if not exists (
-      select 1 from public.rrhh_liquidacion_modalidad_entidad m
-      where upper(m.nombre_empresa) like '%' || r.patron || '%'
-    ) then
-      insert into public.rrhh_liquidacion_modalidad_entidad
-        (entidad_id, nombre_empresa, modalidad, prorrateo_ultimo_mes, vigencia_desde, notas)
-      values (null, r.nombre, 'paquete', true, '2026-01-01'::date,
-              'Empresa no encontrada en ci_entidades al migrar; enlazar cuando exista.');
-    end if;
-  end loop;
-end $$;
+-- Sin semilla por empresa: Luis (23-12-2026) indicó que el paquete aplica a todos
+-- los obreros y que la modalidad se elige en la ficha del obrero. El prorrateo del
+-- último mes incompleto queda apagado por defecto.
 
 -- ── 3) Ficha de liquidación por trabajador ───────────────────────────────
 do $$
@@ -154,7 +121,7 @@ begin
       create table public.rrhh_liquidacion_trabajador (
         empleado_id uuid primary key references public.ci_empleados (id) on delete cascade,
         entidad_id uuid,
-        modalidad_override text check (modalidad_override is null or modalidad_override in ('ley', 'paquete')),
+        modalidad_override text check (modalidad_override is null or modalidad_override in ('ley', 'paquete', 'convencion')),
         prorrateo_override boolean,
         fecha_ingreso date,
         fecha_egreso date,
@@ -171,7 +138,7 @@ begin
   end if;
   execute $c$
     comment on table public.rrhh_liquidacion_trabajador is
-      'Datos de liquidación por trabajador. modalidad_override / prorrateo_override pisan la modalidad de la empresa.'
+      'Ficha de liquidación del trabajador: cómo va a cobrar (paquete o convención; ley para personal de oficina), prorrateo del último mes (apagado por defecto), fechas y salario.'
   $c$;
 end $$;
 
@@ -187,7 +154,7 @@ begin
         id uuid primary key default gen_random_uuid(),
         empleado_id uuid not null references public.ci_empleados (id) on delete cascade,
         entidad_id uuid,
-        modalidad text not null check (modalidad in ('ley', 'paquete')),
+        modalidad text not null check (modalidad in ('ley', 'paquete', 'convencion')),
         prorrateo_ultimo_mes boolean not null default false,
         origen_modalidad text,
         fecha_inicio date not null,
@@ -331,5 +298,36 @@ end $$;
 
 -- Bucket privado de recibos (ya creado en 428); se asegura que siga privado.
 update storage.buckets set public = false where id = 'nomina-recibos';
+
+-- ── 5) Tasas de interés BCV sobre prestaciones sociales (por mes) ─────────
+create table if not exists public.rrhh_tasas_interes_bcv (
+  id uuid primary key default gen_random_uuid(),
+  anio smallint not null check (anio between 1990 and 2200),
+  mes smallint not null check (mes between 1 and 12),
+  tasa_activa numeric(8, 4),
+  tasa_promedio numeric(8, 4) not null check (tasa_promedio >= 0),
+  fuente text,
+  notas text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (anio, mes)
+);
+
+comment on table public.rrhh_tasas_interes_bcv is
+  'Tasas BCV de intereses sobre prestaciones sociales por mes (art. 143 LOTTT: promedio entre la activa y la pasiva). tasa_promedio en % anual (p. ej. 24.5 = 24,5 %). Se cargan a mano desde RRHH → Liquidaciones → Configuración.';
+
+drop trigger if exists tr_rrhh_tasas_interes_bcv_updated on public.rrhh_tasas_interes_bcv;
+create trigger tr_rrhh_tasas_interes_bcv_updated
+  before update on public.rrhh_tasas_interes_bcv
+  for each row execute function public.rrhh_liquidacion_set_updated_at();
+
+alter table public.rrhh_tasas_interes_bcv enable row level security;
+revoke all on public.rrhh_tasas_interes_bcv from anon;
+revoke all on public.rrhh_tasas_interes_bcv from public;
+grant select, insert, update, delete on public.rrhh_tasas_interes_bcv to authenticated, service_role;
+drop policy if exists rrhh_tasas_interes_bcv_select_auth on public.rrhh_tasas_interes_bcv;
+create policy rrhh_tasas_interes_bcv_select_auth
+  on public.rrhh_tasas_interes_bcv
+  for select to authenticated using (true);
 
 notify pgrst, 'reload schema';

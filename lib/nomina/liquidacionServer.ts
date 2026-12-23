@@ -9,7 +9,11 @@ import {
   type EntradaLiquidacion,
   type ModalidadLiquidacion,
   type ResultadoLiquidacion,
+  type TasaInteresMensual,
+  type ComparacionLiquidacion,
+  calcularComparado,
 } from '@/lib/nomina/liquidacionEtapa5';
+import { esCargoManoObraDirecta } from '@/lib/nomina/clasificarCargoNomina';
 
 import { LiquidacionPdf, type MetaLiquidacionPdf } from '@/lib/nomina/LiquidacionPdf';
 import { cargarEmpresa } from '@/lib/contratos-obra/mapearEntidadObra';
@@ -28,7 +32,24 @@ export function etiquetaModalidad(m: ModalidadLiquidacion, prorrateo: boolean): 
       ? 'Paquete: una semana de salario por mes; último mes prorrateado por días trabajados'
       : 'Paquete: una semana de salario por cada mes completo';
   }
-  return 'Ley (LOTTT): vacaciones, bono vacacional, utilidades y prestaciones';
+  if (m === 'convencion') {
+    return 'Convención Colectiva de la Construcción: vacaciones y bono 80 días, utilidades 100 días, prestaciones 72 días/año';
+  }
+  return 'Ley (LOTTT): vacaciones, bono vacacional, utilidades y prestaciones (personal de oficina)';
+}
+
+export function esModalidad(v: unknown): v is ModalidadLiquidacion {
+  return v === 'ley' || v === 'paquete' || v === 'convencion';
+}
+
+export async function cargarTasasInteresBcv(db: SupabaseClient): Promise<TasaInteresMensual[]> {
+  const { data, error } = await db
+    .from('rrhh_tasas_interes_bcv')
+    .select('anio, mes, tasa_promedio')
+    .order('anio', { ascending: true })
+    .order('mes', { ascending: true });
+  if (error) return [];
+  return (data ?? []) as TasaInteresMensual[];
 }
 
 export function pathPdfLiquidacion(id: string, firmado: boolean): string {
@@ -118,6 +139,7 @@ export type ContextoTrabajador = {
   entidadSugerida: { id: string | null; nombre: string | null; origen: string };
   fechaIngresoSugerida: string | null;
   salarioDiarioSugeridoUsd: number | null;
+  esObrero: boolean;
   modalidades: ModalidadEntidad[];
   entidades: Array<{ id: string; nombre: string }>;
 };
@@ -204,6 +226,11 @@ export async function cargarContextoTrabajador(db: SupabaseClient, id: string): 
     entidadSugerida: { id: entidadId, nombre: entidadNombre, origen: origen || 'sin empresa' },
     fechaIngresoSugerida: fechaIngresoSugerida ? String(fechaIngresoSugerida).slice(0, 10) : null,
     salarioDiarioSugeridoUsd: ficha?.salario_diario_usd != null ? Number(ficha.salario_diario_usd) : null,
+    // Sin cargo asignado se trata como obrero (la mayoría del personal de obra).
+    esObrero:
+      !String(row.cargo_codigo ?? '').trim() ||
+      esCargoManoObraDirecta(String(row.cargo_codigo)) ||
+      contratos.length > 0,
     modalidades,
     entidades: ((ents ?? []) as Array<{ id: string; nombre: string }>).map((e) => ({ id: e.id, nombre: e.nombre })),
   };
@@ -236,6 +263,8 @@ export async function calcularParaTrabajador(
   origenModalidad: string;
   entidadId: string | null;
   entrada: EntradaLiquidacion;
+  comparacion: ComparacionLiquidacion;
+  esObrero: boolean;
 }> {
   const ctx = await cargarContextoTrabajador(db, empleadoId);
   if (!ctx) throw new Error('Trabajador no encontrado');
@@ -245,12 +274,17 @@ export async function calcularParaTrabajador(
   const res = resolverModalidad(
     cfgEnt ? { modalidad: cfgEnt.modalidad, prorrateo_ultimo_mes: cfgEnt.prorrateo_ultimo_mes } : null,
     {
-      modalidad: s.modalidad ?? ctx.ficha?.modalidad_override ?? null,
-      prorrateo_ultimo_mes: s.prorrateo_ultimo_mes ?? ctx.ficha?.prorrateo_override ?? null,
+      modalidad: ctx.ficha?.modalidad_override ?? null,
+      prorrateo_ultimo_mes: ctx.ficha?.prorrateo_override ?? null,
+    },
+    {
+      esObrero: ctx.esObrero,
+      modalidadLiquidacion: esModalidad(s.modalidad) ? s.modalidad : null,
+      prorrateoLiquidacion: s.prorrateo_ultimo_mes ?? null,
     },
   );
-  const modalidad = s.modalidad ?? res.modalidad;
-  const prorrateo = s.prorrateo_ultimo_mes ?? res.prorrateoUltimoMes;
+  const modalidad = res.modalidad;
+  const prorrateo = res.prorrateoUltimoMes;
 
   let tasa = Number(s.tasa_bcv) || 0;
   let tasaFecha = s.tasa_bcv_fecha ?? null;
@@ -282,15 +316,19 @@ export async function calcularParaTrabajador(
     anticiposUsd: s.anticipos_usd ?? ctx.ficha?.anticipos_usd ?? 0,
     vacacionesDisfrutadasDias: s.vacaciones_disfrutadas_dias ?? ctx.ficha?.vacaciones_disfrutadas_dias ?? 0,
     config,
+    tasasInteres: await cargarTasasInteresBcv(db),
   };
-  const resultado = calcularLiquidacion(entrada);
+  const comparacion = calcularComparado(entrada, ctx.esObrero);
+  const resultado = comparacion.aplicada;
   return {
     resultado,
     modalidad,
     prorrateo: entrada.prorrateoUltimoMes,
-    origenModalidad: s.modalidad ? 'cálculo' : res.origen,
+    origenModalidad: res.origen,
     entidadId,
     entrada,
+    comparacion,
+    esObrero: ctx.esObrero,
   };
 }
 

@@ -45,7 +45,12 @@ const f = (iso: string | null | undefined) => {
 
 export function LiquidacionPdf({ meta, calc }: { meta: MetaLiquidacionPdf; calc: ResultadoLiquidacion }) {
   const t = calc.tiempo;
-  const titulo = calc.modalidad === 'paquete' ? 'LIQUIDACIÓN POR PAQUETE' : 'LIQUIDACIÓN DE PRESTACIONES SOCIALES Y DEMÁS BENEFICIOS';
+  const titulo =
+    calc.modalidad === 'paquete'
+      ? 'LIQUIDACIÓN POR PAQUETE'
+      : calc.modalidad === 'convencion'
+        ? 'LIQUIDACIÓN SEGÚN LA CONVENCIÓN COLECTIVA DE LA CONSTRUCCIÓN'
+        : 'LIQUIDACIÓN DE PRESTACIONES SOCIALES Y DEMÁS BENEFICIOS';
   return (
     <Document>
       <Page size="LETTER" style={s.page}>
@@ -63,7 +68,7 @@ export function LiquidacionPdf({ meta, calc }: { meta: MetaLiquidacionPdf; calc:
         </Text>
         <Text style={s.meta}>
           Salario diario: {usd(calc.salarioDiarioUsd)}
-          {calc.modalidad === 'ley' ? ' · Salario normal diario: ' + usd(calc.salarioNormalDiarioUsd) : ''}
+          {calc.modalidad !== 'paquete' ? ' · Salario normal diario: ' + usd(calc.salarioNormalDiarioUsd) : ''}
           {calc.salarioIntegralDiarioUsd != null ? ' · Salario integral diario: ' + usd(calc.salarioIntegralDiarioUsd) : ''}
         </Text>
         <Text style={s.meta}>

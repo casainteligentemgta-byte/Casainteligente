@@ -67,7 +67,7 @@ export default function LiquidacionesListaClient() {
             </Link>
             <h1 className="text-xl font-bold">Liquidaciones, vacaciones, utilidades y prestaciones</h1>
             <p className="text-xs text-zinc-400">
-              Elija un trabajador para ver lo acumulado y calcular su liquidación (ley o paquete).
+              Elija un trabajador para ver lo acumulado y calcular su liquidación (paquete o convención).
             </p>
           </div>
           <Link

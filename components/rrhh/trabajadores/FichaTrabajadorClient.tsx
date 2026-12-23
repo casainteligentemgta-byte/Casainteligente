@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, FileText } from 'lucide-react';
 import RrhhSubnavEnlaces from '@/components/rrhh/RrhhSubnavEnlaces';
 import SignedStorageImg from '@/components/storage/SignedStorageImg';
+import FormaCobroLiquidacionFicha from '@/components/rrhh/liquidaciones/FormaCobroLiquidacionFicha';
 import { ETIQUETA_ESTADO_ASISTENCIA, type EstadoAsistencia } from '@/lib/rrhh/asistencia/estados';
 import { ETIQUETA_ESTADO_FICHA } from '@/lib/rrhh/asistencia/clasificarEstado';
 import { etiquetaDowIso } from '@/lib/rrhh/asistencia/resumenSemanal';
@@ -410,6 +411,8 @@ export default function FichaTrabajadorClient({ empleadoId }: Props) {
             ))}
           </div>
         </section>
+
+        <FormaCobroLiquidacionFicha empleadoId={empleadoId} />
 
         <section className={`${card} mb-3`} data-ficha-recibos>
           <p className="text-[10px] font-bold uppercase tracking-wide text-zinc-500">Recibos de pago</p>
