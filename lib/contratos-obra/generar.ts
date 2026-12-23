@@ -36,6 +36,11 @@ async function upsertEmpleado(
   },
 ): Promise<{ id: string } | { error: string }> {
   const cargo = resolverOficio(opts.t.oficio);
+  if (!cargo) {
+    return {
+      error: `Cargo sin código, no se puede calcular el salario: el oficio «${opts.t.oficio ?? ''}» no está en la lista oficial del tabulador. Indica el código o la denominación oficial (p. ej. 3.2 ALBAÑIL DE 2da.).`,
+    };
+  }
   const nombreCompleto = `${opts.t.nombre} ${opts.t.apellido}`.trim();
   const { data: exist } = await admin
     .from('ci_empleados')

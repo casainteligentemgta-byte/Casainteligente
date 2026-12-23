@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, Search, Users } from 'lucide-react';
+import { AVISO_CARGO_SIN_CODIGO } from '@/lib/constants/cargosObreros';
 import RrhhSubnavEnlaces from '@/components/rrhh/RrhhSubnavEnlaces';
 import { ETIQUETA_ESTADO_FICHA, type EstadoFicha } from '@/lib/rrhh/asistencia/clasificarEstado';
 import { hrefFichaTrabajador } from '@/lib/rrhh/hrefTrabajadores';
@@ -17,6 +18,7 @@ type Fila = {
   nombre: string;
   cedula: string;
   oficio: string;
+  cargo_sin_codigo?: boolean;
   estado: EstadoFicha;
   entidad_id: string | null;
   entidad_nombre: string | null;
@@ -203,6 +205,11 @@ export default function TrabajadoresListaClient() {
                 <p className="font-semibold">{f.nombre}</p>
                 <p className="text-[11px] text-zinc-500">
                   {f.cedula} · {f.oficio || '—'}
+                  {f.cargo_sin_codigo ? (
+                    <span className="ml-1 rounded-full border border-red-400/50 bg-red-950/40 px-1.5 py-0.5 text-[10px] font-bold text-red-200">
+                      ⚠ {AVISO_CARGO_SIN_CODIGO}
+                    </span>
+                  ) : null}
                 </p>
                 <p className="mt-1 text-[11px] text-zinc-400">
                   {ETIQUETA_ESTADO_FICHA[f.estado]} · {f.obra_nombre || 'Sin obra'}
@@ -232,7 +239,14 @@ export default function TrabajadoresListaClient() {
                     </Link>
                   </td>
                   <td className="px-4 py-3 tabular-nums">{f.cedula || '—'}</td>
-                  <td className="px-4 py-3">{f.oficio || '—'}</td>
+                  <td className="px-4 py-3">
+                    {f.oficio || '—'}
+                    {f.cargo_sin_codigo ? (
+                      <span className="ml-1 rounded-full border border-red-400/50 bg-red-950/40 px-1.5 py-0.5 text-[10px] font-bold text-red-200">
+                        ⚠ {AVISO_CARGO_SIN_CODIGO}
+                      </span>
+                    ) : null}
+                  </td>
                   <td className="px-4 py-3">{ETIQUETA_ESTADO_FICHA[f.estado]}</td>
                   <td className="px-4 py-3">{f.obra_nombre || '—'}</td>
                 </tr>
