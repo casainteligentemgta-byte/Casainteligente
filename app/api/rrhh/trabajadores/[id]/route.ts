@@ -16,6 +16,8 @@ import { normalizarEstadoContrato } from '@/lib/contratos/rrhhContratoEstados';
 import { urlPdfContratoEmpleadoRrhh } from '@/lib/rrhh/contratoPdfEnlace';
 import { resolverSrcMediaRrhh, signedUrlRrhh } from '@/lib/storage/signedUrlRrhh';
 import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
+import { salarioTabuladorTrabajador } from '@/lib/nomina/tabuladorObreroServer';
+import { cargoOficialPorCodigo, tipoVacantePorNivel } from '@/lib/constants/cargosObreros';
 
 export const dynamic = 'force-dynamic';
 
@@ -112,6 +114,27 @@ export async function GET(_req: Request, ctx: Ctx) {
       .maybeSingle();
     tabulador = (tab as Record<string, unknown> | null) ?? null;
   }
+  // Etapa 6: salario vigente del tabulador según el cargo (nivel), con override de la ficha.
+  try {
+    const st = await salarioTabuladorTrabajador(db, id);
+    if (st && st.salarioDiarioVes != null) {
+      tabulador = {
+        ...(tabulador ?? {}),
+        cargo_nombre: (tabulador?.cargo_nombre as string | undefined) ?? st.cargoNombre ?? undefined,
+        vigente: {
+          nivel: st.nivel,
+          salario_diario_ves: st.salarioDiarioVes,
+          salario_semanal_ves: st.salarioSemanalVes,
+          salario_diario_usd: st.salarioDiarioUsd,
+          tasa_bcv: st.tasaBcv,
+          vigencia_desde: st.vigenciaDesde,
+          origen: st.origen,
+        },
+      };
+    }
+  } catch {
+    // sin tabulador vigente: se muestra solo la referencia histórica
+  }
 
   const contratos = ((contrs ?? []) as Array<Record<string, unknown>>).map((c) => {
     const estado = normalizarEstadoContrato(String(c.estado_contrato ?? ''));
@@ -159,7 +182,9 @@ export async function GET(_req: Request, ctx: Ctx) {
       email: String(row.email ?? ''),
       oficio: [row.cargo_codigo, row.cargo_nombre].filter(Boolean).join(' '),
       cargo_codigo: row.cargo_codigo,
+      cargo_nombre: row.cargo_nombre ?? null,
       cargo_nivel: row.cargo_nivel,
+      cargo_sin_codigo: !cargoOficialPorCodigo(row.cargo_codigo as string | null),
       categoria: row.categoria ?? null,
       estatus_cuadrilla: row.estatus,
       estado: estadoFicha,
@@ -220,4 +245,53 @@ async function cargarRecibosFicha(db: SupabaseClient, empleadoId: string) {
     });
   }
   return out;
+}
+
+/**
+ * PATCH { cargo_codigo } — asigna el oficio oficial del tabulador a la ficha.
+ * Guarda cargo_codigo, cargo_nombre y cargo_nivel de la lista oficial (no se acepta texto libre).
+ */
+export async function PATCH(req: Request, ctx: Ctx) {
+  const acceso = await requireAlgunPermisoWebO503(['equipo.gestionar']);
+  if (!acceso.ok) return acceso.response;
+  const admin = supabaseAdminForRoute();
+  if (!admin.ok) return admin.response;
+  const id = ctx.params.id;
+  let body: { cargo_codigo?: string };
+  try {
+    body = (await req.json()) as typeof body;
+  } catch {
+    return NextResponse.json({ error: 'JSON inválido' }, { status: 400 });
+  }
+  const cargo = cargoOficialPorCodigo(body.cargo_codigo);
+  if (!cargo) {
+    return NextResponse.json(
+      { error: 'Elige el oficio de la lista oficial del tabulador (código, p. ej. 3.2 ALBAÑIL DE 2da.).' },
+      { status: 400 },
+    );
+  }
+  const { data: actual, error: errSel } = await admin.client
+    .from('ci_empleados')
+    .select('id,hoja_vida_obrero')
+    .eq('id', id)
+    .maybeSingle();
+  if (errSel || !actual) return NextResponse.json({ error: 'No se encontró el trabajador.' }, { status: 404 });
+  const cambios: Record<string, unknown> = {
+    cargo_codigo: cargo.codigo,
+    cargo_nombre: cargo.nombre,
+    cargo_nivel: cargo.nivel,
+    tipo_vacante: tipoVacantePorNivel(cargo.nivel),
+    cargo: cargo.nombre,
+    rol_buscado: cargo.nombre,
+  };
+  const hoja = (actual as { hoja_vida_obrero?: unknown }).hoja_vida_obrero;
+  if (hoja && typeof hoja === 'object' && !Array.isArray(hoja)) {
+    const h = hoja as Record<string, unknown>;
+    const contratacion =
+      h.contratacion && typeof h.contratacion === 'object' ? (h.contratacion as Record<string, unknown>) : {};
+    cambios.hoja_vida_obrero = { ...h, contratacion: { ...contratacion, cargoUOficio: cargo.nombre } };
+  }
+  const { error } = await admin.client.from('ci_empleados').update(cambios as never).eq('id', id);
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  return NextResponse.json({ ok: true, cargo_codigo: cargo.codigo, cargo_nombre: cargo.nombre, cargo_nivel: cargo.nivel });
 }

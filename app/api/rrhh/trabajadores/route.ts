@@ -1,3 +1,4 @@
+import { cargoOficialPorCodigo } from '@/lib/constants/cargosObreros';
 import { NextResponse } from 'next/server';
 import { requireAlgunPermisoWebO503 } from '@/lib/rrhh/asistencia/accesoWeb';
 import { clasificarEstadoFicha, type EstadoFicha } from '@/lib/rrhh/asistencia/clasificarEstado';
@@ -101,6 +102,8 @@ export async function GET(req: Request) {
         nombre: (e.nombre_completo ?? '').trim() || 'Sin nombre',
         cedula: (e.cedula ?? e.documento ?? '').trim(),
         oficio: oficioTxt,
+        cargo_codigo: e.cargo_codigo,
+        cargo_sin_codigo: !cargoOficialPorCodigo(e.cargo_codigo),
         cargo_nivel: e.cargo_nivel,
         estado: estadoFicha,
         etapa,

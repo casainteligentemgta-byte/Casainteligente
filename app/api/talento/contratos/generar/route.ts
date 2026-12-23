@@ -1,3 +1,4 @@
+import { cargoOficialPorCodigo } from '@/lib/constants/cargosObreros';
 import { camposRegistroMercantilContrato, fechaLargaEsDesdeCampoRm } from '@/lib/talento/registroMercantilCamposPdf';
 import { textoTrasLaPalabraOficinaDe } from '@/lib/talento/textoOficinaRegistroMercantil';
 import { createClient } from '@/lib/supabase/server';
@@ -234,6 +235,20 @@ export async function POST(req: Request) {
     }
     if (!worker) {
       throw new Error('Empleado no encontrado');
+    }
+
+    // Luis (23-12-2026): el contrato de un obrero exige el código oficial del cargo en la ficha.
+    {
+      const w = worker as { cargo_codigo?: string | null; rol_examen?: string | null };
+      if (String(w.rol_examen ?? 'obrero') !== 'empleado' && !cargoOficialPorCodigo(w.cargo_codigo)) {
+        return NextResponse.json(
+          {
+            error:
+              'Cargo sin código, no se puede calcular el salario. Asigna en la ficha el oficio de la lista oficial del tabulador antes de generar el contrato.',
+          },
+          { status: 400 },
+        );
+      }
     }
 
     let proyectoId =

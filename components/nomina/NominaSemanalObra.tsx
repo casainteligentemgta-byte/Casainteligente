@@ -5,6 +5,7 @@ import { FileText, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import { createClient } from '@/lib/supabase/client';
 import { apiUrl } from '@/lib/http/apiUrl';
+import { AVISO_CARGO_SIN_CODIGO, cargoOficialPorCodigo } from '@/lib/constants/cargosObreros';
 import { fetchCuadroContratados, type FilaNominaContratado } from '@/lib/nomina/fetchCuadroContratados';
 import type { ResultadoSemanaObra } from '@/lib/nomina/calcularSemanaObra';
 import { previewItemsNomina, type PreviewItemNomina } from '@/lib/nomina/persistirSemanaObra';
@@ -705,6 +706,11 @@ export default function NominaSemanalObra({ proyectoModuloId, nombreObra }: Prop
                           ? `Arreglo: USD ${f.sobreUsd} semanal · USD ${f.mensualUsd ?? f.sobreUsd} mensual`
                           : 'Arreglo: monto por defecto'}
                       </div>
+                      {!cargoOficialPorCodigo(f.cargoCodigo) ? (
+                        <span className="mt-1 inline-block rounded-full border border-red-400/50 bg-red-950/40 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-red-200">
+                          ⚠ {AVISO_CARGO_SIN_CODIGO}
+                        </span>
+                      ) : null}
                       {f.contratoCargado === false ? (
                         <span className="mt-1 inline-block rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-200">
                           Contrato sin cargar

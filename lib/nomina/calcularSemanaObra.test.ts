@@ -41,8 +41,13 @@ describe('inferirClasePagoObra', () => {
 });
 
 describe('oficioReciboLegal', () => {
-  it('ayudante siempre es 2.1', () => {
+  it('con cargo del tabulador usa el oficio y nivel del cargo (Etapa 6)', () => {
     const o = oficioReciboLegal('ayudante', '5.1', 'ALBAÑIL');
+    assert.equal(o.codigo, '5.1');
+    assert.equal(o.nivel, 5);
+  });
+  it('ayudante sin cargo sigue siendo 2.1', () => {
+    const o = oficioReciboLegal('ayudante', null, null);
     assert.equal(o.codigo, '2.1');
     assert.equal(o.nivel, 2);
   });

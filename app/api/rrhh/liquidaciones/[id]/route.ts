@@ -36,7 +36,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
     return NextResponse.json({ error: 'JSON inválido' }, { status: 400 });
   }
   const nuevo = String(body.estado ?? '');
-  const { data } = await admin.client.from('rrhh_liquidaciones').select('estado').eq('id', ctx.params.id).maybeSingle();
+  const { data } = await admin.client.from('rrhh_liquidaciones').select('*').eq('id', ctx.params.id).maybeSingle();
   const actual = String((data as { estado?: string } | null)?.estado ?? '');
   if (!actual) return NextResponse.json({ error: 'Liquidación no encontrada' }, { status: 404 });
   if (!(TRANSICIONES[actual] ?? []).includes(nuevo)) {
@@ -50,5 +50,18 @@ export async function PATCH(req: Request, ctx: Ctx) {
   if (nuevo === 'pagada') patch.pagado_at = new Date().toISOString();
   const { error } = await admin.client.from('rrhh_liquidaciones').update(patch as never).eq('id', ctx.params.id);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  // Etapa 6: liquidación final → estado del egreso.
+  const fila = data as { tipo?: string | null; egreso_id?: string | null } | null;
+  if (fila?.tipo === 'final' && fila.egreso_id) {
+    if (nuevo === 'pagada') {
+      await admin.client.from('rrhh_egresos').update({ estado: 'liquidado' } as never).eq('id', fila.egreso_id);
+    } else if (nuevo === 'anulada') {
+      await admin.client
+        .from('rrhh_egresos')
+        .update({ estado: 'registrado', liquidacion_id: null } as never)
+        .eq('id', fila.egreso_id)
+        .eq('liquidacion_id', ctx.params.id);
+    }
+  }
   return NextResponse.json({ ok: true, estado: nuevo });
 }

@@ -31,6 +31,13 @@ export type CalcularSemanaObraInput = {
   sobreUsd?: number | null;
   /** Cl. SEXTA c): el complemento de alimentación es potestativo; `false` = no se otorga esta semana. */
   otorgarBono?: boolean;
+  /**
+   * Etapa 6: salario básico diario (Bs.) del tabulador vigente según el cargo del trabajador,
+   * ya con el override de su ficha si existe. Si falta, se usa el tabulador por nivel.
+   */
+  diarioTabuladorVes?: number | null;
+  /** Tabulador vigente por nivel 1–9 (Bs./día), cargado de rrhh_tabulador_niveles. */
+  tabuladorDiarioPorNivel?: readonly number[] | null;
 };
 
 export type LineaRecibo = {
@@ -93,7 +100,17 @@ export function calcularSemanaObra(input: CalcularSemanaObraInput): ResultadoSem
     throw new Error('Falta la tasa BCV de anclaje de la cesta (homologación).');
   }
 
-  const oficio = oficioReciboLegal(clase, input.cargoCodigo, input.cargoNombre);
+  const oficioBase = oficioReciboLegal(
+    clase,
+    input.cargoCodigo,
+    input.cargoNombre,
+    input.tabuladorDiarioPorNivel,
+  );
+  const diarioTab = Number(input.diarioTabuladorVes);
+  const oficio =
+    input.diarioTabuladorVes != null && Number.isFinite(diarioTab) && diarioTab > 0
+      ? { ...oficioBase, diarioVes: diarioTab }
+      : oficioBase;
   const diasLaborados = Math.max(0, Math.min(5, Math.floor(Number(input.diasLaborados) || 0)));
   const diasPagados = tipo === 'adelanto_prestaciones' ? 0 : diasPagadosClausula8(diasLaborados);
   const pactado = Number(input.sobreUsd);

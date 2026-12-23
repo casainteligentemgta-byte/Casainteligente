@@ -7,6 +7,7 @@ import { ArrowLeft, FileText } from 'lucide-react';
 import RrhhSubnavEnlaces from '@/components/rrhh/RrhhSubnavEnlaces';
 import SignedStorageImg from '@/components/storage/SignedStorageImg';
 import FormaCobroLiquidacionFicha from '@/components/rrhh/liquidaciones/FormaCobroLiquidacionFicha';
+import EgresoFichaTrabajador from '@/components/rrhh/egresos/EgresoFichaTrabajador';
 import { ETIQUETA_ESTADO_ASISTENCIA, type EstadoAsistencia } from '@/lib/rrhh/asistencia/estados';
 import { ETIQUETA_ESTADO_FICHA } from '@/lib/rrhh/asistencia/clasificarEstado';
 import { etiquetaDowIso } from '@/lib/rrhh/asistencia/resumenSemanal';
@@ -19,6 +20,12 @@ import {
 import { hrefCaptacion } from '@/lib/rrhh/hrefSolicitudPersonal';
 import { hrefAsistenciaDiaria, hrefListaTrabajadores } from '@/lib/rrhh/hrefTrabajadores';
 import { apiUrl } from '@/lib/http/apiUrl';
+import {
+  AVISO_CARGO_SIN_CODIGO,
+  CARGOS_OBREROS,
+  cargoOficialPorCodigo,
+  cargosAgrupadosPorNivel,
+} from '@/lib/constants/cargosObreros';
 import { leerProyectoRrhhContexto } from '@/lib/rrhh/proyectoRrhhContexto';
 import { muestraFichaTrabajador, respuestaPideMuestraLocal } from '@/lib/rrhh/asistencia/muestraSinSesion';
 
@@ -44,7 +51,10 @@ type Detalle = {
     whatsapp: string;
     email: string;
     oficio: string;
+    cargo_codigo?: string | null;
+    cargo_nombre?: string | null;
     cargo_nivel: number | null;
+    cargo_sin_codigo?: boolean;
     estatus_cuadrilla: string | null;
     estado: 'activo' | 'inactivo' | 'candidato';
     entidad_nombre: string | null;
@@ -68,6 +78,15 @@ type Detalle = {
     cargo_nombre?: string;
     nivel_salarial?: number;
     salario_base_mensual?: number;
+    vigente?: {
+      nivel: number | null;
+      salario_diario_ves: number;
+      salario_semanal_ves: number | null;
+      salario_diario_usd: number | null;
+      tasa_bcv: number | null;
+      vigencia_desde: string | null;
+      origen: string;
+    } | null;
   } | null;
   asistencia: { semana_actual: Resumen; ultimas_4: Resumen[] };
   recibos?: Array<{
@@ -103,6 +122,31 @@ export default function FichaTrabajadorClient({ empleadoId }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [cargoSel, setCargoSel] = useState('');
+  const [cargoMsg, setCargoMsg] = useState<string | null>(null);
+  const cargosPorNivel = cargosAgrupadosPorNivel(CARGOS_OBREROS);
+
+  async function guardarCargo() {
+    if (!cargoSel) return;
+    setBusy(true);
+    setCargoMsg(null);
+    try {
+      const res = await fetch(apiUrl(`/api/rrhh/trabajadores/${empleadoId}`), {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cargo_codigo: cargoSel }),
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.error || 'No se pudo guardar el cargo');
+      setCargoSel('');
+      await cargar();
+    } catch (e) {
+      setCargoMsg(e instanceof Error ? e.message : 'Error');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -172,6 +216,12 @@ export default function FichaTrabajadorClient({ empleadoId }: Props) {
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-lg font-bold">{t.nombre || 'Sin nombre'}</h1>
             <p className="text-xs text-zinc-400">C.I. {t.cedula || '—'}</p>
+            {t.cargo_sin_codigo ?? !cargoOficialPorCodigo(t.cargo_codigo) ? (
+              <p className="mt-1 inline-block rounded-lg border border-red-400/50 bg-red-950/40 px-2 py-1 text-xs font-bold text-red-200">
+                ⚠ {AVISO_CARGO_SIN_CODIGO}
+                {t.cargo_nombre ? ` (cargo registrado: «${t.cargo_nombre}»)` : ''}
+              </p>
+            ) : null}
             <div className="mt-1 flex flex-wrap gap-1">
               <span className="rounded-full border border-white/10 px-2 py-0.5 text-[10px] font-semibold">
                 {ETIQUETA_ESTADO_FICHA[t.estado]}
@@ -197,6 +247,36 @@ export default function FichaTrabajadorClient({ empleadoId }: Props) {
             <div>
               <dt className="text-[10px] text-zinc-500">Oficio</dt>
               <dd>{t.oficio || '—'}</dd>
+              <div className="mt-1 flex flex-wrap items-center gap-1">
+                <select
+                  value={cargoSel || cargoOficialPorCodigo(t.cargo_codigo)?.codigo || ''}
+                  onChange={(ev) => setCargoSel(ev.target.value)}
+                  className="max-w-[220px] rounded-lg border border-white/10 bg-black/40 px-2 py-1 text-xs text-white"
+                  aria-label="Oficio del tabulador"
+                >
+                  <option value="" className="bg-zinc-900">
+                    Elige el oficio oficial…
+                  </option>
+                  {Array.from(cargosPorNivel.entries()).map(([nivel, cargos]) => (
+                    <optgroup key={nivel} label={`Nivel ${nivel}`}>
+                      {cargos.map((c) => (
+                        <option key={c.codigo} value={c.codigo} className="bg-zinc-900">
+                          {c.codigo} {c.nombre}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={busy || !cargoSel || cargoSel === cargoOficialPorCodigo(t.cargo_codigo)?.codigo}
+                  onClick={() => void guardarCargo()}
+                  className="rounded-lg bg-emerald-600 px-2 py-1 text-xs font-semibold text-white disabled:opacity-40"
+                >
+                  Guardar cargo
+                </button>
+              </div>
+              {cargoMsg ? <p className="mt-1 text-xs text-red-300">{cargoMsg}</p> : null}
             </div>
             <div>
               <dt className="text-[10px] text-zinc-500">Cuadrilla</dt>
@@ -222,6 +302,29 @@ export default function FichaTrabajadorClient({ empleadoId }: Props) {
               : ''}
           </p>
           <p className="text-xs text-zinc-500">{d.tabulador?.cargo_nombre ?? t.oficio}</p>
+          {d.tabulador?.vigente ? (
+            <div className="mt-2 rounded-xl border border-emerald-400/30 bg-emerald-950/20 p-2 text-xs">
+              <p className="font-semibold text-emerald-200">
+                Tabulador vigente{d.tabulador.vigente.nivel ? ' · nivel ' + d.tabulador.vigente.nivel : ''}: Bs.{' '}
+                {Number(d.tabulador.vigente.salario_diario_ves).toLocaleString('es-VE', { minimumFractionDigits: 2 })}/día
+                {d.tabulador.vigente.salario_semanal_ves != null
+                  ? ' · Bs. ' +
+                    Number(d.tabulador.vigente.salario_semanal_ves).toLocaleString('es-VE', { minimumFractionDigits: 2 }) +
+                    '/semana (7 días)'
+                  : ''}
+              </p>
+              <p className="text-zinc-400">
+                {d.tabulador.vigente.salario_diario_usd != null
+                  ? '≈ USD ' + Number(d.tabulador.vigente.salario_diario_usd).toFixed(4) + '/día'
+                  : ''}
+                {d.tabulador.vigente.tasa_bcv
+                  ? ' a tasa BCV ' + Number(d.tabulador.vigente.tasa_bcv).toLocaleString('es-VE')
+                  : ''}
+                {d.tabulador.vigente.origen === 'override_trabajador' ? ' · salario pactado en la ficha' : ''}
+                {d.tabulador.vigente.vigencia_desde ? ' · vigente desde ' + d.tabulador.vigente.vigencia_desde : ''}
+              </p>
+            </div>
+          ) : null}
         </section>
 
         <section className={`${card} mb-3`}>
@@ -413,6 +516,7 @@ export default function FichaTrabajadorClient({ empleadoId }: Props) {
         </section>
 
         <FormaCobroLiquidacionFicha empleadoId={empleadoId} />
+        <EgresoFichaTrabajador empleadoId={empleadoId} />
 
         <section className={`${card} mb-3`} data-ficha-recibos>
           <p className="text-[10px] font-bold uppercase tracking-wide text-zinc-500">Recibos de pago</p>

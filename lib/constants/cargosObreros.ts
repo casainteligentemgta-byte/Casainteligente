@@ -142,6 +142,19 @@ export function cargoPorCodigo(codigo: string): CargoObrero | undefined {
   return _byCodigo.get(codigo);
 }
 
+/**
+ * Cargo oficial del tabulador a partir de su código («5.1» o «5,1»). Null si falta o no está en la lista.
+ * Luis (23-12-2026): el código del cargo es obligatorio en cada ficha de obrero.
+ */
+export function cargoOficialPorCodigo(codigo: string | null | undefined): CargoObrero | null {
+  const cod = String(codigo ?? '').trim().replace(',', '.');
+  if (!cod) return null;
+  return cargoPorCodigo(cod) ?? null;
+}
+
+/** Aviso visible cuando una ficha no tiene código de cargo oficial. */
+export const AVISO_CARGO_SIN_CODIGO = 'Cargo sin código, no se puede calcular el salario';
+
 /** Agrupa cargos por nivel (p. ej. para <optgroup>). */
 export function cargosAgrupadosPorNivel(
   cargos: readonly CargoObrero[],

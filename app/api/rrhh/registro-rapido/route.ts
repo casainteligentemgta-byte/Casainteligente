@@ -1,3 +1,4 @@
+import { resolverOficio } from '@/lib/rrhh/cargaMasivaObreros';
 import { randomUUID } from 'crypto';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
@@ -70,7 +71,15 @@ export async function POST(req: Request) {
   if (!adminGate.ok) return adminGate.response;
   const admin = adminGate.client;
 
-  const cargo = oficio || 'Por definir';
+  // Luis (23-12-2026): el oficio del obrero sale de la lista oficial del tabulador.
+  const cargoOficial = resolverOficio(oficio);
+  if (!cargoOficial) {
+    return NextResponse.json(
+      { error: 'Elige el oficio de la lista oficial del tabulador (código o denominación oficial, p. ej. 3.2 ALBAÑIL DE 2da.).' },
+      { status: 400 },
+    );
+  }
+  const cargo = cargoOficial.nombre;
   const celular = celularParaInserto(celularRaw);
   const token = randomUUID();
   const nombresLegado = nombres
@@ -86,7 +95,9 @@ export async function POST(req: Request) {
     telefono: celular,
     cargo,
     rol_buscado: cargo,
-    cargo_nombre: cargo,
+    cargo_nombre: cargoOficial.nombre,
+    cargo_codigo: cargoOficial.codigo,
+    cargo_nivel: cargoOficial.nivel,
     oficio: oficio || null,
     rol_examen: ESTADO_EVALUACION_EXPRESS_INICIAL.rol_examen,
     estado: 'evaluacion_pendiente',

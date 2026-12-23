@@ -19,6 +19,7 @@ import {
 import { domingoDeSemanaIso, esMigracionNomina333Pendiente, lunesDeSemanaIso } from '@/lib/nomina/semanaIsoNomina';
 import { cargarArreglosPagoPorEmpleado } from '@/lib/nomina/arreglosPagoContrato';
 import { cargarConfigNominaLegal } from '@/lib/nomina/cargarConfigLegal';
+import { aplicarTabuladorAItems, cargarTabuladorNomina } from '@/lib/nomina/tabuladorObreroServer';
 
 import { requireAlgunPermisoWeb } from '@/lib/auth/requirePermisoRoute';
 export const dynamic = 'force-dynamic';
@@ -155,6 +156,20 @@ export async function POST(req: Request) {
   const db = admin.ok ? admin.client : await createClient();
   const configLegal = await cargarConfigNominaLegal(db, tasaFecha);
 
+  // Etapa 6: salario básico del obrero según el tabulador vigente y su cargo
+  // (con override de la ficha). El cargo sale de la ficha si la pantalla no lo envía.
+  let itemsTab = items;
+  try {
+    const tab = await cargarTabuladorNomina(
+      db,
+      domingoDeSemanaIso(semana),
+      items.map((it) => it.empleado_id),
+    );
+    itemsTab = aplicarTabuladorAItems(items, tab);
+  } catch {
+    itemsTab = items;
+  }
+
   // El monto de cada trabajador sale de su contrato, no de lo que envíe la pantalla.
   const arreglos = await cargarArreglosPagoPorEmpleado(
     db,
@@ -171,11 +186,11 @@ export async function POST(req: Request) {
     if (soloPreview) {
       const historialPorEmpleado = await historialesSemanas(
         db,
-        items.map((it) => it.empleado_id),
+        itemsTab.map((it) => it.empleado_id),
         { proyectoId, semanaInicio: semana },
       );
       const previews = previewItemsNomina({
-        items,
+        items: itemsTab,
         historialPorEmpleado,
         semanaInicio: semana,
         tasaBcvPago: tasaBcv,
@@ -200,7 +215,7 @@ export async function POST(req: Request) {
       tasaBcvPago: tasaBcv,
       tasaAnclaCestaBcv: tasaAncla,
       tasaBcvFecha: tasaFecha,
-      items,
+      items: itemsTab,
       marcarPagado: body.marcar_pagado === true,
       reabrir: body.reabrir === true,
       configLegal,

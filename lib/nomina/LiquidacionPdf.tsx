@@ -13,6 +13,8 @@ export type MetaLiquidacionPdf = {
   firmaPngDataUrl?: string | null;
   firmaAt?: string | null;
   estado?: string | null;
+  /** Etapa 6: título propio, p. ej. liquidación final (finiquito). */
+  titulo?: string | null;
 };
 
 const s = StyleSheet.create({
@@ -45,8 +47,9 @@ const f = (iso: string | null | undefined) => {
 
 export function LiquidacionPdf({ meta, calc }: { meta: MetaLiquidacionPdf; calc: ResultadoLiquidacion }) {
   const t = calc.tiempo;
-  const titulo =
-    calc.modalidad === 'paquete'
+  const titulo = meta.titulo
+    ? meta.titulo
+    : calc.modalidad === 'paquete'
       ? 'LIQUIDACIÓN POR PAQUETE'
       : calc.modalidad === 'convencion'
         ? 'LIQUIDACIÓN SEGÚN LA CONVENCIÓN COLECTIVA DE LA CONSTRUCCIÓN'

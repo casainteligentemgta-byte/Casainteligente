@@ -61,6 +61,18 @@ type Datos = {
   } | null;
   entidadSugerida: { id: string | null; nombre: string | null; origen: string };
   fechaIngresoSugerida: string | null;
+  salarioDiarioSugeridoUsd?: number | null;
+  origenSalarioSugerido?: 'ficha' | 'tabulador' | null;
+  salarioTabulador?: {
+    nivel: number | null;
+    cargoCodigo: string | null;
+    cargoNombre: string | null;
+    salarioDiarioVes: number | null;
+    salarioDiarioUsd: number | null;
+    tasaBcv: number | null;
+    vigenciaDesde: string | null;
+    origen: string;
+  } | null;
   esObrero?: boolean;
   modalidades: Modalidad[];
   entidades: Array<{ id: string; nombre: string }>;
@@ -123,6 +135,7 @@ export default function LiquidacionTrabajadorClient({ empleadoId }: { empleadoId
       setInicio(datos.ficha?.fecha_ingreso ?? datos.fechaIngresoSugerida ?? '');
       if (datos.ficha?.fecha_egreso) setFin(datos.ficha.fecha_egreso);
       if (datos.ficha?.salario_diario_usd != null) setSalario(String(datos.ficha.salario_diario_usd));
+      else if (datos.salarioDiarioSugeridoUsd != null) setSalario(String(datos.salarioDiarioSugeridoUsd));
       if (datos.ficha?.salario_normal_diario_usd != null) setSalarioNormal(String(datos.ficha.salario_normal_diario_usd));
       if (datos.ficha?.anticipos_usd) setAnticipos(String(datos.ficha.anticipos_usd));
       if (datos.ficha?.vacaciones_disfrutadas_dias) setVacDisf(String(datos.ficha.vacaciones_disfrutadas_dias));
@@ -317,6 +330,20 @@ export default function LiquidacionTrabajadorClient({ empleadoId }: { empleadoId
             <div>
               <span className={label}>Salario diario (USD)</span>
               <input type="number" step="0.01" className={input} value={salario} onChange={(e) => setSalario(e.target.value)} />
+              {d?.salarioTabulador?.salarioDiarioVes != null ? (
+                <p className="mt-1 text-[11px] text-zinc-400">
+                  Tabulador según el cargo
+                  {d.salarioTabulador.cargoCodigo ? ' ' + d.salarioTabulador.cargoCodigo : ''}
+                  {d.salarioTabulador.nivel ? ' (nivel ' + d.salarioTabulador.nivel + ')' : ''}: Bs.{' '}
+                  {Number(d.salarioTabulador.salarioDiarioVes).toLocaleString('es-VE', { minimumFractionDigits: 2 })}
+                  {d.salarioTabulador.salarioDiarioUsd != null
+                    ? ' ≈ USD ' + Number(d.salarioTabulador.salarioDiarioUsd).toFixed(4)
+                    : ''}
+                  {d.salarioTabulador.tasaBcv ? ' (BCV ' + Number(d.salarioTabulador.tasaBcv).toLocaleString('es-VE') + ')' : ''}
+                  {d.salarioTabulador.origen === 'override_trabajador' ? ' · pactado en la ficha' : ''}
+                  {d.origenSalarioSugerido === 'tabulador' ? ' · sugerido' : ''}
+                </p>
+              ) : null}
             </div>
             <div>
               <span className={label}>Salario normal diario (USD, ley)</span>

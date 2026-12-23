@@ -58,11 +58,8 @@ export function resolverOficio(raw: string): CargoObrero | null {
   const n = sinAcentos(t).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
   if (!n) return null;
   const norm = (s: string) => sinAcentos(s).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
-  return (
-    CARGOS_OBREROS.find((c) => norm(c.nombre) === n) ??
-    CARGOS_OBREROS.find((c) => norm(c.nombre).startsWith(n) || n.startsWith(norm(c.nombre))) ??
-    null
-  );
+  // Solo código o denominación oficial exacta: un texto genérico («albañil» sin 1ra/2da) no se acepta.
+  return CARGOS_OBREROS.find((c) => norm(c.nombre) === n) ?? null;
 }
 
 export function validarFilaCarga(f: FilaCargaMasivaEntrada): FilaCargaMasivaValidada {

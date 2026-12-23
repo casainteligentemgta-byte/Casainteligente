@@ -1,3 +1,4 @@
+import { cargoOficialPorCodigo } from '@/lib/constants/cargosObreros';
 import { desc, eq, inArray } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import { db, schema } from '@/lib/db';
@@ -164,6 +165,17 @@ export async function POST(req: Request) {
       : 1
     : cargoNivel;
 
+  // Obrero: el oficio debe ser de la lista oficial del tabulador; nombre y nivel salen de ella.
+  const cargoOficialVacante = !isEmpleado && cargoCodigo ? cargoOficialPorCodigo(cargoCodigo) : null;
+  if (!isEmpleado && cargoCodigo && !cargoOficialVacante) {
+    return NextResponse.json(
+      { error: 'El oficio debe elegirse de la lista oficial del tabulador (código, p. ej. 3.2 ALBAÑIL DE 2da.).' },
+      { status: 400 },
+    );
+  }
+  const cargoNombreFinal = cargoOficialVacante ? cargoOficialVacante.nombre : cargoNombre;
+  const cargoCodigoFinal = cargoOficialVacante ? cargoOficialVacante.codigo : cargoCodigo;
+
   if (!isEmpleado) {
     if (!cargoCodigo || cargoNivelFinal == null) {
       return NextResponse.json(
@@ -237,9 +249,9 @@ export async function POST(req: Request) {
         title,
         notes,
         protocol_active: true,
-        cargo_codigo: cargoCodigo!,
-        cargo_nombre: cargoNombre,
-        cargo_nivel: cargoNivelFinal,
+        cargo_codigo: cargoCodigoFinal!,
+        cargo_nombre: cargoNombreFinal!,
+        cargo_nivel: cargoOficialVacante ? cargoOficialVacante.nivel : cargoNivelFinal,
         tipo_vacante: tipoVacante,
         proyecto_id: obraId,
         proyecto_modulo_id: moduloId,
