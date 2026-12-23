@@ -124,6 +124,8 @@ function modalidadVigente(
   return c[0] ?? null;
 }
 
+import { salarioTabuladorTrabajador, type SalarioTabuladorTrabajador } from '@/lib/nomina/tabuladorObreroServer';
+
 export type ContextoTrabajador = {
   trabajador: {
     id: string;
@@ -139,6 +141,10 @@ export type ContextoTrabajador = {
   entidadSugerida: { id: string | null; nombre: string | null; origen: string };
   fechaIngresoSugerida: string | null;
   salarioDiarioSugeridoUsd: number | null;
+  /** Etapa 6: salario del tabulador según el cargo (obreros), con override de la ficha. */
+  salarioTabulador: SalarioTabuladorTrabajador | null;
+  /** Origen del salario sugerido. */
+  origenSalarioSugerido: 'ficha' | 'tabulador' | null;
   esObrero: boolean;
   modalidades: ModalidadEntidad[];
   entidades: Array<{ id: string; nombre: string }>;
@@ -208,6 +214,14 @@ export async function cargarContextoTrabajador(db: SupabaseClient, id: string): 
     (row.join_date as string | undefined) ??
     null;
 
+  let salarioTabulador: SalarioTabuladorTrabajador | null = null;
+  try {
+    salarioTabulador = await salarioTabuladorTrabajador(db, id);
+  } catch {
+    salarioTabulador = null;
+  }
+  const salarioFichaUsd = ficha?.salario_diario_usd != null ? Number(ficha.salario_diario_usd) : null;
+
   const modalidades = await listarModalidades(db);
   const { data: ents } = await db.from('ci_entidades').select('id, nombre').order('nombre');
 
@@ -225,7 +239,11 @@ export async function cargarContextoTrabajador(db: SupabaseClient, id: string): 
     ficha,
     entidadSugerida: { id: entidadId, nombre: entidadNombre, origen: origen || 'sin empresa' },
     fechaIngresoSugerida: fechaIngresoSugerida ? String(fechaIngresoSugerida).slice(0, 10) : null,
-    salarioDiarioSugeridoUsd: ficha?.salario_diario_usd != null ? Number(ficha.salario_diario_usd) : null,
+    salarioDiarioSugeridoUsd:
+      salarioFichaUsd ?? (salarioTabulador?.salarioDiarioUsd != null ? salarioTabulador.salarioDiarioUsd : null),
+    salarioTabulador,
+    origenSalarioSugerido:
+      salarioFichaUsd != null ? 'ficha' : salarioTabulador?.salarioDiarioUsd != null ? 'tabulador' : null,
     // Sin cargo asignado se trata como obrero (la mayoría del personal de obra).
     esObrero:
       !String(row.cargo_codigo ?? '').trim() ||
@@ -355,6 +373,8 @@ export type LiquidacionFila = {
   firma_at: string | null;
   observacion_nota: string | null;
   created_at: string;
+  tipo?: string | null;
+  motivo_egreso?: string | null;
 };
 
 export async function metaPdfLiquidacion(
@@ -376,6 +396,7 @@ export async function metaPdfLiquidacion(
     trabajadorCedula: String(e.cedula ?? e.documento ?? ''),
     cargoOficio: [e.cargo_codigo, e.cargo_nombre].filter(Boolean).join(' ') || null,
     modalidadEtiqueta: etiquetaModalidad(liq.modalidad, liq.prorrateo_ultimo_mes),
+    titulo: liq.tipo === 'final' ? 'LIQUIDACIÓN FINAL DE LA RELACIÓN DE TRABAJO (FINIQUITO)' : null,
     firmaPngDataUrl: firmaPngDataUrl ?? null,
     firmaAt: liq.firma_at,
     estado: liq.estado,

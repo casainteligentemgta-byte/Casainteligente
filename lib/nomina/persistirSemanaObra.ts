@@ -39,6 +39,10 @@ export type ItemEntradaNomina = {
   dias_feriado_trabajados?: number;
   dias_descanso_trabajado?: number;
   adelantos_ves?: number;
+  /** Etapa 6: override del salario básico diario (Bs.) de la ficha del trabajador. */
+  diario_tabulador_ves?: number | null;
+  /** Etapa 6: tabulador vigente por nivel 1–9 (Bs./día). */
+  tabulador_por_nivel?: readonly number[] | null;
 };
 
 export const SEMANA_PAGADA_MSG =
@@ -155,6 +159,8 @@ export function previewItemsNomina(args: {
       tasaBcvFecha: args.tasaBcvFecha ?? null,
       cargoCodigo: it.cargo_codigo,
       cargoNombre: it.cargo_nombre,
+      diarioTabuladorVes: it.diario_tabulador_ves ?? null,
+      tabuladorDiarioPorNivel: it.tabulador_por_nivel ?? null,
       sobreUsd: it.sobre_usd,
       otorgarBono: it.otorgar_bono,
       horasExtra: it.horas_extra,
