@@ -413,6 +413,12 @@ export default function FichaTrabajadorClient({ empleadoId }: Props) {
 
         <section className={`${card} mb-3`} data-ficha-recibos>
           <p className="text-[10px] font-bold uppercase tracking-wide text-zinc-500">Recibos de pago</p>
+          <Link
+            href={'/rrhh/liquidaciones/' + empleadoId}
+            className="mt-2 inline-block text-[11px] text-emerald-300 underline"
+          >
+            Liquidación: vacaciones, utilidades, prestaciones o paquete →
+          </Link>
           {(d.recibos ?? []).length === 0 ? (
             <p className="mt-2 text-xs text-zinc-600">Sin recibos generados (se emiten al aprobar la nómina).</p>
           ) : (
