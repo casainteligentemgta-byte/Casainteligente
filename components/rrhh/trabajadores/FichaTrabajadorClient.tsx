@@ -20,6 +20,12 @@ import {
 import { hrefCaptacion } from '@/lib/rrhh/hrefSolicitudPersonal';
 import { hrefAsistenciaDiaria, hrefListaTrabajadores } from '@/lib/rrhh/hrefTrabajadores';
 import { apiUrl } from '@/lib/http/apiUrl';
+import {
+  AVISO_CARGO_SIN_CODIGO,
+  CARGOS_OBREROS,
+  cargoOficialPorCodigo,
+  cargosAgrupadosPorNivel,
+} from '@/lib/constants/cargosObreros';
 import { leerProyectoRrhhContexto } from '@/lib/rrhh/proyectoRrhhContexto';
 import { muestraFichaTrabajador, respuestaPideMuestraLocal } from '@/lib/rrhh/asistencia/muestraSinSesion';
 
@@ -45,7 +51,10 @@ type Detalle = {
     whatsapp: string;
     email: string;
     oficio: string;
+    cargo_codigo?: string | null;
+    cargo_nombre?: string | null;
     cargo_nivel: number | null;
+    cargo_sin_codigo?: boolean;
     estatus_cuadrilla: string | null;
     estado: 'activo' | 'inactivo' | 'candidato';
     entidad_nombre: string | null;
@@ -113,6 +122,31 @@ export default function FichaTrabajadorClient({ empleadoId }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [cargoSel, setCargoSel] = useState('');
+  const [cargoMsg, setCargoMsg] = useState<string | null>(null);
+  const cargosPorNivel = cargosAgrupadosPorNivel(CARGOS_OBREROS);
+
+  async function guardarCargo() {
+    if (!cargoSel) return;
+    setBusy(true);
+    setCargoMsg(null);
+    try {
+      const res = await fetch(apiUrl(`/api/rrhh/trabajadores/${empleadoId}`), {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cargo_codigo: cargoSel }),
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.error || 'No se pudo guardar el cargo');
+      setCargoSel('');
+      await cargar();
+    } catch (e) {
+      setCargoMsg(e instanceof Error ? e.message : 'Error');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -182,6 +216,12 @@ export default function FichaTrabajadorClient({ empleadoId }: Props) {
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-lg font-bold">{t.nombre || 'Sin nombre'}</h1>
             <p className="text-xs text-zinc-400">C.I. {t.cedula || '—'}</p>
+            {t.cargo_sin_codigo ?? !cargoOficialPorCodigo(t.cargo_codigo) ? (
+              <p className="mt-1 inline-block rounded-lg border border-red-400/50 bg-red-950/40 px-2 py-1 text-xs font-bold text-red-200">
+                ⚠ {AVISO_CARGO_SIN_CODIGO}
+                {t.cargo_nombre ? ` (cargo registrado: «${t.cargo_nombre}»)` : ''}
+              </p>
+            ) : null}
             <div className="mt-1 flex flex-wrap gap-1">
               <span className="rounded-full border border-white/10 px-2 py-0.5 text-[10px] font-semibold">
                 {ETIQUETA_ESTADO_FICHA[t.estado]}
@@ -207,6 +247,36 @@ export default function FichaTrabajadorClient({ empleadoId }: Props) {
             <div>
               <dt className="text-[10px] text-zinc-500">Oficio</dt>
               <dd>{t.oficio || '—'}</dd>
+              <div className="mt-1 flex flex-wrap items-center gap-1">
+                <select
+                  value={cargoSel || cargoOficialPorCodigo(t.cargo_codigo)?.codigo || ''}
+                  onChange={(ev) => setCargoSel(ev.target.value)}
+                  className="max-w-[220px] rounded-lg border border-white/10 bg-black/40 px-2 py-1 text-xs text-white"
+                  aria-label="Oficio del tabulador"
+                >
+                  <option value="" className="bg-zinc-900">
+                    Elige el oficio oficial…
+                  </option>
+                  {Array.from(cargosPorNivel.entries()).map(([nivel, cargos]) => (
+                    <optgroup key={nivel} label={`Nivel ${nivel}`}>
+                      {cargos.map((c) => (
+                        <option key={c.codigo} value={c.codigo} className="bg-zinc-900">
+                          {c.codigo} {c.nombre}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={busy || !cargoSel || cargoSel === cargoOficialPorCodigo(t.cargo_codigo)?.codigo}
+                  onClick={() => void guardarCargo()}
+                  className="rounded-lg bg-emerald-600 px-2 py-1 text-xs font-semibold text-white disabled:opacity-40"
+                >
+                  Guardar cargo
+                </button>
+              </div>
+              {cargoMsg ? <p className="mt-1 text-xs text-red-300">{cargoMsg}</p> : null}
             </div>
             <div>
               <dt className="text-[10px] text-zinc-500">Cuadrilla</dt>

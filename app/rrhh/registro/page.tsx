@@ -1,3 +1,4 @@
+import { CARGOS_OBREROS, cargosAgrupadosPorNivel } from '@/lib/constants/cargosObreros';
 'use client';
 
 import { useState } from 'react';
@@ -129,12 +130,23 @@ export default function RrhhRegistroFastTrackPage() {
             <span className="text-[10px] font-black uppercase tracking-widest text-zinc-500">
               Oficio
             </span>
-            <input
+            <select
               className={inputClass}
               value={oficio}
               onChange={(e) => setOficio(e.target.value)}
-              placeholder="Albañil, fierrero…"
-            />
+              required
+            >
+              <option value="">Elige el oficio oficial del tabulador…</option>
+              {Array.from(cargosAgrupadosPorNivel(CARGOS_OBREROS).entries()).map(([nivel, cargos]) => (
+                <optgroup key={nivel} label={`Nivel ${nivel}`}>
+                  {cargos.map((c) => (
+                    <option key={c.codigo} value={c.codigo}>
+                      {c.codigo} {c.nombre}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
           </label>
 
           <label className="block space-y-1.5">
