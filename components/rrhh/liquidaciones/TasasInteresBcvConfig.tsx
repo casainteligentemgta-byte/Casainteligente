@@ -11,6 +11,19 @@ type Tasa = {
   tasa_promedio: number;
   fuente: string | null;
   notas: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+};
+
+type ResultadoBcv = {
+  ok: boolean;
+  insertadas: number;
+  actualizadas: number;
+  sin_cambios: number;
+  manuales_respetadas: number;
+  ultima_publicada: { anio: number; mes: number; tasa_promedio: number; tasa_activa: number | null } | null;
+  mes_esperado: { anio: number; mes: number };
+  mes_esperado_publicado: boolean;
 };
 
 const card = 'rounded-2xl border border-white/[0.06] bg-white/[0.03] p-4';
@@ -32,6 +45,56 @@ export default function TasasInteresBcvConfig() {
   const [mes, setMes] = useState(String(ahora.getMonth() + 1));
   const [promedio, setPromedio] = useState('');
   const [activa, setActiva] = useState('');
+  const [actualizandoBcv, setActualizandoBcv] = useState(false);
+
+  const actualizarDesdeBcv = async () => {
+    setError(null);
+    setAviso(null);
+    setActualizandoBcv(true);
+    try {
+      const r = await fetch(apiUrl('/api/rrhh/liquidaciones/tasas-interes/actualizar-bcv'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const j = (await r.json()) as ResultadoBcv & { error?: string };
+      if (!r.ok) throw new Error(j.error ?? 'No se pudo actualizar desde el BCV');
+      const partes = [
+        'BCV actualizado: ' + j.insertadas + ' meses nuevos',
+        j.actualizadas + ' corregidos',
+        j.sin_cambios + ' sin cambios',
+      ];
+      let msg = partes.join(', ') + '.';
+      if (j.manuales_respetadas > 0) {
+        msg += ' ' + j.manuales_respetadas + ' tasa(s) cargadas a mano difieren del BCV y se dejaron como estaban.';
+      }
+      if (j.ultima_publicada) {
+        msg +=
+          ' Última publicada por el BCV: ' +
+          MESES[j.ultima_publicada.mes - 1] +
+          ' ' +
+          j.ultima_publicada.anio +
+          ' (' +
+          Number(j.ultima_publicada.tasa_promedio).toFixed(2) +
+          ' %).';
+      }
+      if (!j.mes_esperado_publicado) {
+        msg +=
+          ' El BCV todavía no ha publicado ' + MESES[j.mes_esperado.mes - 1] + ' ' + j.mes_esperado.anio + '.';
+      }
+      setAviso(msg);
+      await cargar();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setActualizandoBcv(false);
+    }
+  };
+
+  const ultima = tasas.length
+    ? [...tasas].sort((a, b) => b.anio - a.anio || b.mes - a.mes)[0]
+    : null;
+  const fechaUltima = ultima?.updated_at ?? ultima?.created_at ?? null;
 
   const cargar = useCallback(async () => {
     try {
@@ -95,6 +158,38 @@ export default function TasasInteresBcvConfig() {
         corresponde. Si falta un mes, se usa la última tasa anterior cargada; si no hay ninguna, la tasa fija de los
         parámetros (0 % mientras no se cargue).
       </p>
+      <p className="mt-1 text-xs text-zinc-400">
+        El sistema descarga la tabla oficial del BCV todos los días y carga los meses nuevos cuando se publican. También
+        puede usar el botón para actualizar ahora. La carga manual sigue disponible como respaldo.
+      </p>
+
+      <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-white/[0.06] bg-black/20 px-3 py-2">
+        <button
+          type="button"
+          onClick={() => void actualizarDesdeBcv()}
+          disabled={actualizandoBcv}
+          className="rounded-xl bg-sky-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-60"
+          data-actualizar-tasas-bcv
+        >
+          {actualizandoBcv ? 'Consultando el BCV…' : 'Actualizar desde BCV'}
+        </button>
+        <span className="text-xs text-zinc-300" data-ultima-tasa-bcv>
+          {ultima ? (
+            <>
+              Última tasa cargada: <b>{MESES[ultima.mes - 1]} {ultima.anio}</b> — promedio{' '}
+              {Number(ultima.tasa_promedio).toFixed(2)} %
+              {ultima.tasa_activa != null ? ', activa ' + Number(ultima.tasa_activa).toFixed(2) + ' %' : ''}
+              {fechaUltima
+                ? ' · guardada el ' +
+                  new Date(fechaUltima).toLocaleString('es-VE', { timeZone: 'America/Caracas' })
+                : ''}
+              {ultima.fuente ? ' · ' + ultima.fuente : ''}
+            </>
+          ) : (
+            'Aún no hay tasas cargadas. Pulse «Actualizar desde BCV» para cargar el histórico.'
+          )}
+        </span>
+      </div>
       {error ? <p className="mt-2 rounded-lg bg-red-950/50 px-3 py-2 text-xs text-red-300">{error}</p> : null}
       {aviso ? <p className="mt-2 rounded-lg bg-emerald-950/50 px-3 py-2 text-xs text-emerald-300">{aviso}</p> : null}
 

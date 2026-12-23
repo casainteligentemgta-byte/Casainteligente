@@ -341,6 +341,7 @@ describe('toda ruta abierta del proyecto está revisada', () => {
       '/api/cron/auditoria-canal-diaria',
       '/api/cron/recordatorio-cola-canal',
       '/api/cron/bcv-tasa',
+      '/api/cron/tasas-bcv',
       '/api/cron/facturas-ocr-reintentos',
       '/api/cron/telegram-commands',
       // sesión y diagnóstico
