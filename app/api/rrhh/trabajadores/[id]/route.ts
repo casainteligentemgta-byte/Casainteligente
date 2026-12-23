@@ -16,6 +16,7 @@ import { normalizarEstadoContrato } from '@/lib/contratos/rrhhContratoEstados';
 import { urlPdfContratoEmpleadoRrhh } from '@/lib/rrhh/contratoPdfEnlace';
 import { resolverSrcMediaRrhh, signedUrlRrhh } from '@/lib/storage/signedUrlRrhh';
 import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
+import { salarioTabuladorTrabajador } from '@/lib/nomina/tabuladorObreroServer';
 
 export const dynamic = 'force-dynamic';
 
@@ -111,6 +112,27 @@ export async function GET(_req: Request, ctx: Ctx) {
       .eq('cargo_codigo', cargoCodigo)
       .maybeSingle();
     tabulador = (tab as Record<string, unknown> | null) ?? null;
+  }
+  // Etapa 6: salario vigente del tabulador según el cargo (nivel), con override de la ficha.
+  try {
+    const st = await salarioTabuladorTrabajador(db, id);
+    if (st && st.salarioDiarioVes != null) {
+      tabulador = {
+        ...(tabulador ?? {}),
+        cargo_nombre: (tabulador?.cargo_nombre as string | undefined) ?? st.cargoNombre ?? undefined,
+        vigente: {
+          nivel: st.nivel,
+          salario_diario_ves: st.salarioDiarioVes,
+          salario_semanal_ves: st.salarioSemanalVes,
+          salario_diario_usd: st.salarioDiarioUsd,
+          tasa_bcv: st.tasaBcv,
+          vigencia_desde: st.vigenciaDesde,
+          origen: st.origen,
+        },
+      };
+    }
+  } catch {
+    // sin tabulador vigente: se muestra solo la referencia histórica
   }
 
   const contratos = ((contrs ?? []) as Array<Record<string, unknown>>).map((c) => {

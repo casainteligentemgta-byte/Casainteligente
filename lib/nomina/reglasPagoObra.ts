@@ -3,6 +3,7 @@ import {
   ALIMENTACION_MENSUAL_VES_HOMOLOGADA_2026,
   alimentacionSemanalVes,
   salarioDiarioHomologado,
+  SALARIO_BASICO_DIARIO_VES_HOMOLOGADO_2026,
   FECHA_FIRMA_ACUERDO_2026,
   TASA_BCV_FIRMA_ACUERDO_2026,
   TABULADOR_HOMOLOGADO_2026_REFERENCIA,
@@ -108,39 +109,47 @@ export function inferirClasePagoObra(
   return 'clasificado';
 }
 
+/**
+ * Etapa 6 (Luis, 23-12-2026): el salario del obrero sale del tabulador según SU cargo.
+ * Si el cargo tiene nivel en el tabulador, se usa ese oficio y su nivel.
+ * Sin cargo reconocible se mantiene el criterio anterior: ayudante = 2.1;
+ * clasificado = albañil de 1ra (nivel 5).
+ * `diarioPorNivel` permite pasar el tabulador vigente cargado de la BD
+ * (rrhh_tabulador_niveles); si falta, se usa el homologado 2026 del código.
+ */
 export function oficioReciboLegal(
   clase: ClasePagoObra,
   cargoCodigo?: string | null,
   cargoNombre?: string | null,
+  diarioPorNivel?: readonly number[] | null,
 ): OficioReciboLegal {
+  const diarioDe = (nivel: number, respaldo: number): number => {
+    const v = diarioPorNivel?.[nivel - 1];
+    if (v != null && Number.isFinite(Number(v)) && Number(v) > 0) return Number(v);
+    return salarioDiarioHomologado(nivel) ?? respaldo;
+  };
+  const cargo = cargoPorCodigo((cargoCodigo ?? '').trim().replace(',', '.'));
+  if (cargo) {
+    return {
+      codigo: cargo.codigo,
+      denominacion: cargo.nombre,
+      nivel: cargo.nivel,
+      diarioVes: diarioDe(cargo.nivel, SALARIO_BASICO_DIARIO_VES_HOMOLOGADO_2026[cargo.nivel - 1] ?? 2771.26),
+    };
+  }
   if (clase === 'ayudante') {
-    const diario = salarioDiarioHomologado(2) ?? 2256.84;
     return {
       codigo: OFICIO_AYUDANTE_CODIGO,
       denominacion: OFICIO_AYUDANTE_NOMBRE,
       nivel: 2,
-      diarioVes: diario,
+      diarioVes: diarioDe(2, 2256.84),
     };
   }
-  const cargo = cargoPorCodigo((cargoCodigo ?? '').trim().replace(',', '.'));
-  if (cargo && cargo.nivel >= 5) {
-    const diario = salarioDiarioHomologado(cargo.nivel);
-    if (diario != null) {
-      return {
-        codigo: cargo.codigo,
-        denominacion: cargo.nombre,
-        nivel: cargo.nivel,
-        diarioVes: diario,
-      };
-    }
-  }
-  const nom = (cargoNombre ?? '').trim();
-  const diarioN5 = salarioDiarioHomologado(5) ?? 2771.26;
   return {
-    codigo: cargo?.codigo && cargo.nivel === 5 ? cargo.codigo : OFICIO_CLASIFICADO_DEFAULT_CODIGO,
-    denominacion: nom && cargo?.nivel === 5 ? cargo.nombre : OFICIO_CLASIFICADO_DEFAULT_NOMBRE,
+    codigo: OFICIO_CLASIFICADO_DEFAULT_CODIGO,
+    denominacion: OFICIO_CLASIFICADO_DEFAULT_NOMBRE,
     nivel: 5,
-    diarioVes: diarioN5,
+    diarioVes: diarioDe(5, 2771.26),
   };
 }
 
