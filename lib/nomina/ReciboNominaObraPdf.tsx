@@ -170,7 +170,14 @@ export function ReciboNominaObraPdf({
           <Text style={styles.nota}>
             Aportes patronales (no se descuentan al trabajador): IVSS {fmtUsd(completo.deducciones.aportesPatronales.ivssUsd)} ·
             RPE {fmtUsd(completo.deducciones.aportesPatronales.rpeUsd)} · FAOV {fmtUsd(completo.deducciones.aportesPatronales.faovUsd)} ·
-            INCES {fmtUsd(completo.deducciones.aportesPatronales.incesUsd)}. {completo.deducciones.incesUtilidadesNota}
+            INCES {fmtUsd(completo.deducciones.aportesPatronales.incesUsd)}
+            {completo.deducciones.aportesPatronales.pensionesUsd != null
+              ? ' · Pensiones ' + fmtUsd(completo.deducciones.aportesPatronales.pensionesUsd)
+              : ''}
+            {completo.deducciones.aportesPatronales.lopcymatUsd != null
+              ? ' · LOPCYMAT ' + fmtUsd(completo.deducciones.aportesPatronales.lopcymatUsd)
+              : ''}
+            . {completo.deducciones.incesUtilidadesNota}
           </Text>
         ) : null}
 

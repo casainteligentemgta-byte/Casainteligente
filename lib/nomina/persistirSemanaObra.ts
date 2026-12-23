@@ -10,6 +10,7 @@ import {
   periodoCongelado,
 } from '@/lib/nomina/cicloPeriodoNomina';
 import { type ConfigNominaLegal, CONFIG_NOMINA_LEGAL_2026 } from '@/lib/nomina/configNominaLegal';
+import type { ContextoPatronal } from '@/lib/nomina/calcularDeducciones';
 import {
   type ClasePagoObra,
   esClasePagoObra,
@@ -129,6 +130,10 @@ export function previewItemsNomina(args: {
   tasaAnclaCestaBcv: number;
   tasaBcvFecha?: string | null;
   configLegal?: ConfigNominaLegal;
+  /** Semanas (lunes) del período; nómina semanal = 1. */
+  semanasPeriodo?: number;
+  /** Trabajadores de la entidad y tasa LOPCYMAT (INCES / LOPCYMAT patronales). */
+  contextoPatronal?: ContextoPatronal;
 }): PreviewItemNomina[] {
   const cfg = args.configLegal ?? CONFIG_NOMINA_LEGAL_2026;
   return args.items.map((it) => {
@@ -169,6 +174,8 @@ export function previewItemsNomina(args: {
       diasDescansoTrabajado: it.dias_descanso_trabajado,
       adelantosVes: it.adelantos_ves,
       configLegal: cfg,
+      semanasPeriodo: args.semanasPeriodo ?? 1,
+      contextoPatronal: args.contextoPatronal,
     });
     /** Cl. SÉPTIMA: el derecho nace cada 4 semanas, pero el pago es al finiquito. */
     const adelanto = null;
@@ -234,6 +241,7 @@ export async function guardarPeriodoNomina(
     /** Volver a guardar una semana ya marcada como pagada (lo confirma quien la edita). */
     reabrir?: boolean;
     configLegal?: ConfigNominaLegal;
+    contextoPatronal?: ContextoPatronal;
     formaPago?: string;
   },
 ): Promise<{ periodo_id: string; previews: PreviewItemNomina[]; item_ids: Record<string, string> }> {
@@ -255,6 +263,7 @@ export async function guardarPeriodoNomina(
     tasaAnclaCestaBcv: args.tasaAnclaCestaBcv,
     tasaBcvFecha: tasaFecha,
     configLegal: cfg,
+    contextoPatronal: args.contextoPatronal,
   });
 
   const { data: existente, error: eExist } = await db

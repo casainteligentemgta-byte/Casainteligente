@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireAlgunPermisoWebO503 } from '@/lib/rrhh/asistencia/accesoWeb';
 import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
+import { contarTrabajadoresEntidad } from '@/lib/nomina/contextoPatronal';
 import {
   esModalidad,
   cargarConfigLiquidacion,
@@ -26,7 +27,26 @@ export async function GET() {
       .from('ci_config_nomina_legal')
       .select('*')
       .order('vigencia_desde', { ascending: false });
-    return NextResponse.json({ modalidades, config, entidades: ents ?? [], legales: legales ?? [] });
+    const { data: params } = await admin.client
+      .from('rrhh_nomina_parametros_entidad')
+      .select('entidad_id, lopcymat_tasa, trabajadores_declarados, notas');
+    const porEntidad = new Map(
+      ((params ?? []) as Array<{ entidad_id: string }>).map((p) => [String(p.entidad_id), p]),
+    );
+    const entidadesNomina = await Promise.all(
+      ((ents ?? []) as Array<{ id: string; nombre: string }>).map(async (e) => ({
+        ...e,
+        ...(porEntidad.get(String(e.id)) ?? { lopcymat_tasa: null, trabajadores_declarados: null }),
+        trabajadores_sistema: await contarTrabajadoresEntidad(admin.client, String(e.id)).catch(() => null),
+      })),
+    );
+    return NextResponse.json({
+      modalidades,
+      config,
+      entidades: ents ?? [],
+      legales: legales ?? [],
+      entidades_nomina: entidadesNomina,
+    });
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'Error';
     return NextResponse.json({ error: msg, hint: esFaltaMigracion(msg) ? HINT_MIGRACION_429 : undefined }, { status: 500 });
@@ -99,6 +119,29 @@ const CAMPOS_LEGALES = [
   'cct_fraccion_dias_minimos',
   'cct_prestaciones_dias_por_mes',
   'cct_bono_vacacional_dias_alicuota',
+  // Correcciones legales (migración 433)
+  'ivss_trabajador',
+  'rpe_trabajador',
+  'faov_trabajador',
+  'ivss_patronal',
+  'rpe_patronal',
+  'faov_patronal',
+  'inces_patronal',
+  'ivss_tope_salarios_minimos',
+  'salario_minimo_mensual_ves',
+  'rpe_tope_salarios_minimos',
+  'semanas_por_anio_tope',
+  'pensiones_patronal',
+  'ingreso_minimo_integral_usd',
+  'cestaticket_oficina_mensual_usd',
+  'inces_min_trabajadores',
+  'lopcymat_patronal',
+] as const;
+
+const BOOLEANOS_LEGALES = [
+  'faov_base_integral',
+  'pensiones_aplica',
+  'oficina_garantiza_ingreso_minimo',
 ] as const;
 
 /** PUT { vigencia_desde, ...parámetros } — crea una nueva vigencia o actualiza la existente. */
@@ -124,6 +167,12 @@ export async function PUT(req: Request) {
   if (b.prestaciones_anticipar_trimestre_iniciado !== undefined) {
     patch.prestaciones_anticipar_trimestre_iniciado = b.prestaciones_anticipar_trimestre_iniciado === true;
   }
+  for (const k of BOOLEANOS_LEGALES) {
+    if (typeof b[k] === 'boolean') patch[k] = b[k];
+  }
+  if (patch.inces_min_trabajadores !== undefined) {
+    patch.inces_min_trabajadores = Math.max(0, Math.round(Number(patch.inces_min_trabajadores)));
+  }
   const { data: existe } = await admin.client
     .from('ci_config_nomina_legal')
     .select('id')
@@ -133,5 +182,54 @@ export async function PUT(req: Request) {
     ? await admin.client.from('ci_config_nomina_legal').update(patch as never).eq('vigencia_desde', vigencia)
     : await admin.client.from('ci_config_nomina_legal').insert({ vigencia_desde: vigencia, ...patch } as never);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  return NextResponse.json({ ok: true });
+}
+
+/**
+ * PATCH { entidad_id, lopcymat_tasa?: number | null (fracción, 0 a 0,10), trabajadores_declarados?: number | null }
+ * Parámetros de nómina de una entidad empleadora: tasa LOPCYMAT propia y número de trabajadores declarado (INCES).
+ */
+export async function PATCH(req: Request) {
+  const acceso = await requireAlgunPermisoWebO503(['equipo.gestionar']);
+  if (!acceso.ok) return acceso.response;
+  const admin = supabaseAdminForRoute();
+  if (!admin.ok) return admin.response;
+  let b: Record<string, unknown>;
+  try {
+    b = (await req.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ error: 'JSON inválido' }, { status: 400 });
+  }
+  const entidadId = String(b.entidad_id ?? '').trim();
+  if (!entidadId) return NextResponse.json({ error: 'Falta la entidad.' }, { status: 400 });
+  const fila: Record<string, unknown> = { entidad_id: entidadId, updated_at: new Date().toISOString() };
+  if ('lopcymat_tasa' in b) {
+    if (b.lopcymat_tasa === null || b.lopcymat_tasa === '') fila.lopcymat_tasa = null;
+    else {
+      const t = Number(b.lopcymat_tasa);
+      if (!Number.isFinite(t) || t < 0 || t > 0.1) {
+        return NextResponse.json({ error: 'La tasa LOPCYMAT debe estar entre 0 y 0,10 (0 % a 10 %).' }, { status: 400 });
+      }
+      fila.lopcymat_tasa = t;
+    }
+  }
+  if ('trabajadores_declarados' in b) {
+    if (b.trabajadores_declarados === null || b.trabajadores_declarados === '') fila.trabajadores_declarados = null;
+    else {
+      const n = Number(b.trabajadores_declarados);
+      if (!Number.isFinite(n) || n < 0) return NextResponse.json({ error: 'Número de trabajadores inválido.' }, { status: 400 });
+      fila.trabajadores_declarados = Math.round(n);
+    }
+  }
+  const { error } = await admin.client
+    .from('rrhh_nomina_parametros_entidad')
+    .upsert(fila as never, { onConflict: 'entidad_id' });
+  if (error) {
+    const falta = /rrhh_nomina_parametros_entidad/.test(error.message);
+    return NextResponse.json(
+      { error: error.message, hint: falta ? 'Falta aplicar la migración 433.' : undefined },
+      { status: falta ? 503 : 500 },
+    );
+  }
   return NextResponse.json({ ok: true });
 }

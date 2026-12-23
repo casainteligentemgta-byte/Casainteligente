@@ -19,6 +19,7 @@ import {
 import { domingoDeSemanaIso, esMigracionNomina333Pendiente, lunesDeSemanaIso } from '@/lib/nomina/semanaIsoNomina';
 import { cargarArreglosPagoPorEmpleado } from '@/lib/nomina/arreglosPagoContrato';
 import { cargarConfigNominaLegal } from '@/lib/nomina/cargarConfigLegal';
+import { cargarContextoPatronalProyecto } from '@/lib/nomina/contextoPatronal';
 import { aplicarTabuladorAItems, cargarTabuladorNomina } from '@/lib/nomina/tabuladorObreroServer';
 
 import { requireAlgunPermisoWeb } from '@/lib/auth/requirePermisoRoute';
@@ -155,6 +156,11 @@ export async function POST(req: Request) {
   const admin = supabaseAdminForRoute();
   const db = admin.ok ? admin.client : await createClient();
   const configLegal = await cargarConfigNominaLegal(db, tasaFecha);
+  const contextoPatronal = await cargarContextoPatronalProyecto(
+    db,
+    proyectoId,
+    items.map((it) => it.empleado_id),
+  );
 
   // Etapa 6: salario básico del obrero según el tabulador vigente y su cargo
   // (con override de la ficha). El cargo sale de la ficha si la pantalla no lo envía.
@@ -197,6 +203,7 @@ export async function POST(req: Request) {
         tasaAnclaCestaBcv: tasaAncla,
         tasaBcvFecha: tasaFecha,
         configLegal,
+        contextoPatronal,
       });
       return NextResponse.json({
         preview: true,
@@ -219,6 +226,7 @@ export async function POST(req: Request) {
       marcarPagado: body.marcar_pagado === true,
       reabrir: body.reabrir === true,
       configLegal,
+      contextoPatronal,
     });
     return NextResponse.json({
       ok: true,
