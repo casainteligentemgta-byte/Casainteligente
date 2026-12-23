@@ -11,7 +11,8 @@
 -- 3) rrhh_egresos: registro del egreso (fecha, motivo, notas) y estado.
 -- 4) rrhh_liquidaciones: tipo 'beneficios' (Etapa 5) | 'final' (finiquito), enlace
 --    al egreso y resumen del finiquito.
--- 5) ci_config_nomina_legal: indemnización art. 92 LOTTT en paquete (apagada).
+-- 5) ci_config_nomina_legal: indemnización art. 92 LOTTT en paquete (encendida por
+--    defecto: equivale al paquete, el paquete se paga doble).
 --
 -- Idempotente. Defensivo en Preview vacío.
 -- NO APLICAR a mano en producción: Supabase la aplica al fusionar en main.
@@ -142,10 +143,11 @@ begin
   if to_regclass('public.ci_config_nomina_legal') is null then
     return;
   end if;
-  execute 'alter table public.ci_config_nomina_legal add column if not exists indemnizacion_art92_en_paquete boolean not null default false';
+  execute 'alter table public.ci_config_nomina_legal add column if not exists indemnizacion_art92_en_paquete boolean not null default true';
+  execute 'alter table public.ci_config_nomina_legal alter column indemnizacion_art92_en_paquete set default true';
   execute $c$
     comment on column public.ci_config_nomina_legal.indemnizacion_art92_en_paquete is
-      'Si es true, la liquidación final por paquete suma la indemnización del art. 92 LOTTT en despido injustificado. Por defecto false: el paquete es todo incluido. Criterio legal a confirmar.'
+      'Si es true (por defecto), la liquidación final por paquete suma la indemnización del art. 92 LOTTT en despido injustificado, por un monto igual al paquete: el paquete se paga doble (Luis, 23-12-2026). En false se apaga.'
   $c$;
 end $$;
 

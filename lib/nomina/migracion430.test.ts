@@ -19,7 +19,7 @@ describe('migración 430 etapa 6', () => {
     assert.match(sql, /create table public\.rrhh_egresos/);
     assert.match(sql, /'renuncia', 'despido_justificado', 'despido_injustificado', 'fin_obra', 'mutuo_acuerdo'/);
     assert.match(sql, /tipo in \('beneficios', 'final'\)/);
-    assert.match(sql, /indemnizacion_art92_en_paquete boolean not null default false/);
+    assert.match(sql, /indemnizacion_art92_en_paquete boolean not null default true/);
   });
   it('RLS activo, anon revocado y bucket privado', () => {
     assert.match(sql, /alter table public\.rrhh_tabulador_niveles enable row level security/);
