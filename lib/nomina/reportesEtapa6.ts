@@ -125,6 +125,9 @@ function ded(it: Item) {
     rpeP: n(p.rpeVes),
     faovP: n(p.faovVes),
     incesP: n(p.incesVes),
+    pensionesP: n(p.pensionesVes),
+    lopcymatP: n(p.lopcymatVes),
+    basePensiones: n(d.basePensionesVes),
     patronalVes: n(p.totalVes),
     patronalUsd: n(p.totalUsd),
   };
@@ -224,10 +227,13 @@ export async function generarReporte(db: SupabaseClient, f: FiltrosReporte): Pro
           rpeP: 0,
           faovP: 0,
           incesP: 0,
+          pensionesP: 0,
+          lopcymatP: 0,
+          basePensiones: 0,
         } as unknown as Acc);
       const d = ded(it);
       a.semanas += 1;
-      for (const k of ['salarioNormalVes', 'baseIvssVes', 'baseFaovVes', 'ivssT', 'rpeT', 'faovT', 'ivssP', 'rpeP', 'faovP', 'incesP'] as const) {
+      for (const k of ['salarioNormalVes', 'baseIvssVes', 'baseFaovVes', 'ivssT', 'rpeT', 'faovT', 'ivssP', 'rpeP', 'faovP', 'incesP', 'pensionesP', 'lopcymatP', 'basePensiones'] as const) {
         a[k] = n(a[k]) + d[k];
       }
       acc.set(it.empleado_id, a);
@@ -254,7 +260,7 @@ export async function generarReporte(db: SupabaseClient, f: FiltrosReporte): Pro
       ];
       notas = [
         'Resumen para preparar la facturación del TIUNA: un renglón por trabajador con el salario cotizable acumulado del rango.',
-        'El tope del IVSS se calcula con el salario mínimo nacional configurado (5 salarios mínimos).',
+        'Topes semanales: IVSS 5 salarios mínimos × 12 ÷ 52 y RPE 10 salarios mínimos × 12 ÷ 52, por cada semana (lunes) del período.',
       ];
     } else if (f.tipo === 'faov') {
       titulo = 'Aportes FAOV por trabajador';
@@ -265,16 +271,20 @@ export async function generarReporte(db: SupabaseClient, f: FiltrosReporte): Pro
         { clave: 'faov_patronal', titulo: 'FAOV patrono 2% (Bs.)', tipo: 'num' },
         { clave: 'total', titulo: 'Total FAOV (Bs.)', tipo: 'num' },
       ];
-      notas = ['Resumen para preparar la declaración en el portal del BANAVIH: un renglón por trabajador.'];
+      notas = ['Resumen para preparar la declaración en el portal del BANAVIH: un renglón por trabajador.', 'Base FAOV: salario integral (salario normal + alícuotas de utilidades y bono vacacional), sin tope.'];
     } else {
       titulo = 'Aporte INCES por trabajador';
       columnas = [
         ...base,
         { clave: 'salario_normal_ves', titulo: 'Salario normal (Bs.)', tipo: 'num' },
         { clave: 'inces_patronal', titulo: 'INCES patrono 2% (Bs.)', tipo: 'num' },
+        { clave: 'pensiones_base', titulo: 'Base contribución pensiones (Bs.)', tipo: 'num' },
+        { clave: 'pensiones_patronal', titulo: 'Contribución pensiones 9% patrono (Bs.)', tipo: 'num' },
+        { clave: 'lopcymat_patronal', titulo: 'LOPCYMAT patrono (Bs.)', tipo: 'num' },
       ];
       notas = [
-        'INCES patronal: 2% del salario normal pagado. La retención de 0,5% al trabajador se aplica al pagar utilidades.',
+        'INCES patronal: 2% del salario normal pagado, si la entidad empleadora tiene el mínimo de trabajadores configurado (5). La retención de 0,5% al trabajador se aplica al pagar utilidades.',
+        'Contribución especial de pensiones: 9% patronal sobre salario + bonos no salariales (cesta ticket y complemento), con mínimo por trabajador igual al ingreso mínimo integral. No se descuenta al trabajador.',
       ];
     }
     const filas = Array.from(acc.entries()).map(([id, a]) => {
@@ -293,6 +303,9 @@ export async function generarReporte(db: SupabaseClient, f: FiltrosReporte): Pro
         faov_trabajador: r2(a.faovT),
         faov_patronal: r2(a.faovP),
         inces_patronal: r2(a.incesP),
+        pensiones_base: r2(a.basePensiones),
+        pensiones_patronal: r2(a.pensionesP),
+        lopcymat_patronal: r2(a.lopcymatP),
       };
       fila.total =
         f.tipo === 'ivss'
@@ -360,7 +373,7 @@ export async function generarReporte(db: SupabaseClient, f: FiltrosReporte): Pro
     filas,
     totales: totalesDe(filas, columnas.filter((c) => c.clave !== 'trabajadores')),
     notas: [
-      'Costo laboral = bruto de nómina (salario, recargos, cesta ticket y complemento) + aportes patronales (IVSS, RPE, FAOV, INCES).',
+      'Costo laboral = bruto de nómina (salario, recargos, cesta ticket y complemento) + aportes patronales (IVSS, RPE, FAOV, INCES, contribución de pensiones y LOPCYMAT).',
       'Las liquidaciones pagadas solo se asignan a una obra cuando la liquidación final tiene obra registrada.',
     ],
   };

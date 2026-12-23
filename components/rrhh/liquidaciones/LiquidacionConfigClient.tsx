@@ -47,6 +47,39 @@ const CAMPOS: Array<[string, string]> = [
   ['cct_bono_vacacional_dias_alicuota', 'CCT construcción: días de bono vacacional para la alícuota'],
 ];
 
+const CAMPOS_NOMINA: Array<[string, string]> = [
+  ['salario_minimo_mensual_ves', 'Salario mínimo mensual (Bs.)'],
+  ['ivss_tope_salarios_minimos', 'Tope IVSS (salarios mínimos; semanal = SM × tope × 12 ÷ 52)'],
+  ['rpe_tope_salarios_minimos', 'Tope RPE / paro forzoso (salarios mínimos)'],
+  ['semanas_por_anio_tope', 'Semanas del año para el tope semanal (52)'],
+  ['ivss_trabajador', 'IVSS trabajador (0,04 = 4 %)'],
+  ['ivss_patronal', 'IVSS patrono (0,11 = 11 %, riesgo máximo)'],
+  ['rpe_trabajador', 'RPE trabajador (0,005)'],
+  ['rpe_patronal', 'RPE patrono (0,02)'],
+  ['faov_trabajador', 'FAOV trabajador (0,01)'],
+  ['faov_patronal', 'FAOV patrono (0,02)'],
+  ['inces_patronal', 'INCES patrono (0,02)'],
+  ['inces_min_trabajadores', 'INCES: trabajadores mínimos por entidad (5)'],
+  ['pensiones_patronal', 'Contribución pensiones patrono (0,09 = 9 %)'],
+  ['ingreso_minimo_integral_usd', 'Ingreso mínimo integral mensual (USD)'],
+  ['cestaticket_oficina_mensual_usd', 'Cestaticket oficina mensual (USD, en Bs. a tasa BCV)'],
+  ['lopcymat_patronal', 'LOPCYMAT patrono por defecto (fracción; 0,0499875 = construcción clase IV)'],
+];
+
+const BOOLS_NOMINA: Array<[string, string]> = [
+  ['faov_base_integral', 'FAOV sobre salario integral (normal + alícuotas de utilidades y bono vacacional)'],
+  ['pensiones_aplica', 'Aplicar la contribución especial de pensiones (9 % patronal)'],
+  ['oficina_garantiza_ingreso_minimo', 'Garantizar al personal de oficina el ingreso mínimo integral (complemento no salarial)'],
+];
+
+type EntidadNomina = {
+  id: string;
+  nombre: string;
+  lopcymat_tasa: number | string | null;
+  trabajadores_declarados: number | null;
+  trabajadores_sistema: number | null;
+};
+
 const nombreMod = (m: string) => (m === 'paquete' ? 'Paquete' : m === 'convencion' ? 'Convención' : 'Ley (LOTTT)');
 
 export default function LiquidacionConfigClient() {
@@ -66,6 +99,13 @@ export default function LiquidacionConfigClient() {
   const [legal, setLegal] = useState<Record<string, string>>({});
   const [legalVigencia, setLegalVigencia] = useState('2026-01-01');
   const [anticipar, setAnticipar] = useState(true);
+  const [boolsNomina, setBoolsNomina] = useState<Record<string, boolean>>({
+    faov_base_integral: true,
+    pensiones_aplica: true,
+    oficina_garantiza_ingreso_minimo: true,
+  });
+  const [entidadesNomina, setEntidadesNomina] = useState<EntidadNomina[]>([]);
+  const [edEnt, setEdEnt] = useState<Record<string, { lop: string; trab: string }>>({});
 
   const cargar = useCallback(async () => {
     try {
@@ -74,12 +114,25 @@ export default function LiquidacionConfigClient() {
       if (!r.ok) throw new Error([j.error, j.hint].filter(Boolean).join(' — '));
       setModalidades(j.modalidades ?? []);
       setEntidades(j.entidades ?? []);
+      const en = (j.entidades_nomina ?? []) as EntidadNomina[];
+      setEntidadesNomina(en);
+      const ee: Record<string, { lop: string; trab: string }> = {};
+      for (const e of en) {
+        ee[e.id] = {
+          lop: e.lopcymat_tasa != null ? String(e.lopcymat_tasa) : '',
+          trab: e.trabajadores_declarados != null ? String(e.trabajadores_declarados) : '',
+        };
+      }
+      setEdEnt(ee);
       const ls = (j.legales ?? []) as Legal[];
       setLegales(ls);
       const actual = ls[0] ?? (j.config as Legal);
       if (actual) {
         const o: Record<string, string> = {};
-        for (const [k] of CAMPOS) o[k] = actual[k] != null ? String(actual[k]) : '';
+        for (const [k] of [...CAMPOS, ...CAMPOS_NOMINA]) o[k] = actual[k] != null ? String(actual[k]) : '';
+        const bn: Record<string, boolean> = {};
+        for (const [k] of BOOLS_NOMINA) bn[k] = actual[k] == null ? true : actual[k] === true || actual[k] === 'true';
+        setBoolsNomina(bn);
         setLegal(o);
         setLegalVigencia(String(actual.vigencia_desde ?? '2026-01-01').slice(0, 10));
         setAnticipar(actual.prestaciones_anticipar_trimestre_iniciado !== false);
@@ -117,13 +170,37 @@ export default function LiquidacionConfigClient() {
     await cargar();
   };
 
+  const guardarEntidad = async (id: string) => {
+    setError(null);
+    setAviso(null);
+    const v = edEnt[id] ?? { lop: '', trab: '' };
+    const r = await fetch(apiUrl('/api/rrhh/liquidaciones/config'), {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        entidad_id: id,
+        lopcymat_tasa: v.lop === '' ? null : Number(v.lop),
+        trabajadores_declarados: v.trab === '' ? null : Number(v.trab),
+      }),
+    });
+    const j = await r.json();
+    if (!r.ok) return setError([j.error, j.hint].filter(Boolean).join(' — ') || 'No se pudo guardar');
+    setAviso('Parámetros de la entidad guardados.');
+    await cargar();
+  };
+
   const guardarLegal = async () => {
     setError(null);
     setAviso(null);
     const r = await fetch(apiUrl('/api/rrhh/liquidaciones/config'), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...legal, vigencia_desde: legalVigencia, prestaciones_anticipar_trimestre_iniciado: anticipar }),
+      body: JSON.stringify({
+        ...legal,
+        ...boolsNomina,
+        vigencia_desde: legalVigencia,
+        prestaciones_anticipar_trimestre_iniciado: anticipar,
+      }),
     });
     const j = await r.json();
     if (!r.ok) return setError(j.error ?? 'No se pudo guardar');
@@ -237,6 +314,70 @@ export default function LiquidacionConfigClient() {
 
         <TasasInteresBcvConfig />
 
+        <section className={card + ' mb-3'}>
+          <p className={label}>Nómina por entidad empleadora: LOPCYMAT e INCES</p>
+          <p className="mt-1 text-xs text-zinc-400">
+            Tasa LOPCYMAT de cada entidad (fracción; vacío = la tasa por defecto de los parámetros legales).
+            Trabajadores declarados: si se indica, se usa para decidir si la entidad paga INCES (desde el mínimo
+            configurado, 5); vacío = se cuentan los trabajadores registrados en el sistema.
+          </p>
+          <table className="mt-3 w-full text-xs">
+            <thead>
+              <tr className="text-left text-[10px] uppercase text-zinc-500">
+                <th className="py-1">Entidad</th>
+                <th className="py-1">Tasa LOPCYMAT</th>
+                <th className="py-1">Trabajadores declarados</th>
+                <th className="py-1">Contados en el sistema</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {entidadesNomina.map((e) => (
+                <tr key={e.id} className="border-t border-white/[0.06]">
+                  <td className="py-1.5">{e.nombre}</td>
+                  <td className="py-1.5 pr-2">
+                    <input
+                      type="number"
+                      step="0.0000001"
+                      min="0"
+                      max="0.1"
+                      className={input}
+                      placeholder="Por defecto"
+                      value={edEnt[e.id]?.lop ?? ''}
+                      onChange={(ev) =>
+                        setEdEnt({ ...edEnt, [e.id]: { lop: ev.target.value, trab: edEnt[e.id]?.trab ?? '' } })
+                      }
+                    />
+                  </td>
+                  <td className="py-1.5 pr-2">
+                    <input
+                      type="number"
+                      step="1"
+                      min="0"
+                      className={input}
+                      placeholder="Automático"
+                      value={edEnt[e.id]?.trab ?? ''}
+                      onChange={(ev) =>
+                        setEdEnt({ ...edEnt, [e.id]: { lop: edEnt[e.id]?.lop ?? '', trab: ev.target.value } })
+                      }
+                    />
+                  </td>
+                  <td className="py-1.5">{e.trabajadores_sistema ?? '—'}</td>
+                  <td className="py-1.5 text-right">
+                    <button
+                      type="button"
+                      className="text-sky-300 underline"
+                      onClick={() => void guardarEntidad(e.id)}
+                    >
+                      Guardar
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+
         <section className={card}>
           <p className={label}>Parámetros legales (LOTTT) y convención colectiva, por vigencia</p>
           <p className="mt-1 text-xs text-zinc-400">
@@ -263,6 +404,40 @@ export default function LiquidacionConfigClient() {
               <input type="checkbox" checked={anticipar} onChange={(e) => setAnticipar(e.target.checked)} />
               Acreditar el trimestre de prestaciones iniciado (art. 142 a)
             </label>
+          </div>
+          <div className="mt-5 border-t border-white/[0.06] pt-4">
+            <p className={label}>Deducciones y aportes patronales de la nómina</p>
+            <p className="mt-1 text-xs text-zinc-400">
+              Topes semanales: salario mínimo × salarios mínimos del tope × 12 ÷ 52, por cada semana (lunes) del
+              período. FAOV sobre salario integral. Pensiones 9 % y LOPCYMAT son patronales: no se descuentan al
+              trabajador. LOPCYMAT por defecto: construcción de edificios, clase IV, grado promedio 93 × 5,375 /
+              10.000 = 4,99875 % (Resolución INPSASEL 689, Gaceta Oficial Extraordinario N° 6.789 del 29/12/2023);
+              cada entidad puede tener su tasa abajo.
+            </p>
+            <div className="mt-3 grid gap-3 sm:grid-cols-3">
+              {CAMPOS_NOMINA.map(([k, t]) => (
+                <div key={k}>
+                  <span className={label}>{t}</span>
+                  <input
+                    type="number"
+                    step="0.0001"
+                    className={input}
+                    value={legal[k] ?? ''}
+                    onChange={(e) => setLegal({ ...legal, [k]: e.target.value })}
+                  />
+                </div>
+              ))}
+              {BOOLS_NOMINA.map(([k, t]) => (
+                <label key={k} className="flex items-center gap-2 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={boolsNomina[k] !== false}
+                    onChange={(e) => setBoolsNomina({ ...boolsNomina, [k]: e.target.checked })}
+                  />
+                  {t}
+                </label>
+              ))}
+            </div>
           </div>
           <button
             type="button"

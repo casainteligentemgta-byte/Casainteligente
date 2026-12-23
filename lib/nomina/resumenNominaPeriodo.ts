@@ -21,6 +21,8 @@ export type ResumenNominaPeriodo = {
   rpePatronalUsd: number;
   faovPatronalUsd: number;
   incesPatronalUsd: number;
+  pensionesPatronalUsd: number;
+  lopcymatPatronalUsd: number;
   netoUsd: number;
   netoVes: number;
   tasaBcvPago: number;
@@ -54,6 +56,8 @@ export function resumirNominaPeriodo(
     rpePatronalUsd: sum((c) => c.deducciones.aportesPatronales.rpeUsd),
     faovPatronalUsd: sum((c) => c.deducciones.aportesPatronales.faovUsd),
     incesPatronalUsd: sum((c) => c.deducciones.aportesPatronales.incesUsd),
+    pensionesPatronalUsd: sum((c) => c.deducciones.aportesPatronales.pensionesUsd ?? 0),
+    lopcymatPatronalUsd: sum((c) => c.deducciones.aportesPatronales.lopcymatUsd ?? 0),
     netoUsd: sum((c) => c.netoUsd),
     netoVes: sum((c) => c.netoVes),
     tasaBcvPago: tasa,
@@ -80,6 +84,8 @@ export function filasExcelResumen(r: ResumenNominaPeriodo): Array<[string, numbe
     ['RPE patronal USD', r.rpePatronalUsd],
     ['FAOV patronal USD', r.faovPatronalUsd],
     ['INCES patronal USD', r.incesPatronalUsd],
+    ['Contribución pensiones 9% patronal USD', r.pensionesPatronalUsd],
+    ['LOPCYMAT patronal USD', r.lopcymatPatronalUsd],
     ['Total aportes patronales USD', r.aportesPatronalesUsd],
     ['Total aportes patronales Bs', r.aportesPatronalesVes],
     ['Neto a pagar USD', r.netoUsd],
