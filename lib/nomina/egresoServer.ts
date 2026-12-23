@@ -164,6 +164,9 @@ export async function calcularFinalParaEgreso(db: SupabaseClient, egreso: Egreso
     septimaSemanasPagadas: s.septima_semanas_pagadas ?? null,
     septimaSemanasManual: s.septima_semanas_manual ?? null,
     septimaManualUsd: s.septima_manual_usd ?? null,
+    // Clase para el monto fijo de la Cl. SÉPTIMA: igual que la nómina semanal (cargo del trabajador).
+    cargoCodigo: ctx.trabajador.cargo_codigo ?? null,
+    cargoNombre: ctx.trabajador.cargo_nombre ?? null,
   });
 
   return {

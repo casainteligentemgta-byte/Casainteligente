@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { nivelDelCargo, salarioTabuladorDelCargo, tabuladorVigente, vesAUsd4 } from '@/lib/nomina/tabuladorObrero';
-import { oficioReciboLegal } from '@/lib/nomina/reglasPagoObra';
+import { inferirClasePagoObra, oficioReciboLegal, semanaAdicionalFijaUsd } from '@/lib/nomina/reglasPagoObra';
 import {
   CONFIG_LIQUIDACION_2026,
   calcularComparado,
@@ -70,18 +70,24 @@ describe('liquidación final (finiquito)', () => {
       tasaBcv: 100,
       beneficios: comp.aplicada,
       comparacion: comp,
+      cargoCodigo: '2.1',
+      cargoNombre: 'AYUDANTE',
     });
     assert.equal(r.resumen.salarioPendienteUsd, 50);
     assert.equal(r.resumen.indemnizacionAplica, true);
     assert.equal(r.resumen.indemnizacionUsd, comp.aplicada.subtotalUsd);
     assert.equal(comp.aplicada.subtotalUsd, 490);
-    // 01/05/2026 a 12/12/2026 = 226 días calendario → 32 semanas → 8 semanas adicionales × 7 × 10
+    // 01/05/2026 a 12/12/2026 = 226 días calendario → 32 semanas → 8 semanas adicionales × USD 90 (ayudante, monto fijo)
     assert.equal(comp.aplicada.tiempo.diasTotales, 226);
     assert.equal(r.resumen.septimaSemanas, 8);
-    assert.equal(r.resumen.septimaUsd, 560);
+    assert.equal(r.resumen.septimaUsd, 720);
+    assert.equal(r.resumen.septimaClase, 'ayudante');
+    assert.equal(r.resumen.septimaMontoSemanaUsd, 90);
+    const lineaSep = r.resultado.lineas.find((l) => l.codigo === 'SEPTIMA');
+    assert.match(lineaSep?.concepto ?? '', /8 × USD 90\.00 \(ayudante, monto fijo\)/);
     const lineaIndem = r.resultado.lineas.find((l) => l.codigo === 'INDEM_92');
     assert.match(lineaIndem?.concepto ?? '', /paquete pagado doble/);
-    const esperado = Math.round((50 + 490 + 560 + 490 - 50) * 100) / 100;
+    const esperado = Math.round((50 + 490 + 720 + 490 - 50) * 100) / 100;
     assert.equal(r.resultado.totalUsd, esperado);
     const apagada = calcularLiquidacionFinal({
       motivo: 'despido_injustificado',
@@ -101,8 +107,9 @@ describe('liquidación final (finiquito)', () => {
       tasaBcv: 100,
       beneficios: comp.aplicada,
       septimaSemanasManual: 3,
+      cargoCodigo: '2.1',
     });
-    assert.equal(manual.resumen.septimaUsd, 210);
+    assert.equal(manual.resumen.septimaUsd, 270);
     assert.equal(manual.resumen.indemnizacionUsd, 0);
     const pagadas = calcularLiquidacionFinal({
       motivo: 'renuncia',
@@ -112,9 +119,35 @@ describe('liquidación final (finiquito)', () => {
       tasaBcv: 100,
       beneficios: comp.aplicada,
       septimaSemanasPagadas: 2,
+      cargoCodigo: '2.1',
     });
     assert.equal(pagadas.resumen.septimaSemanas, 6);
+    assert.equal(pagadas.resumen.septimaUsd, 540);
     console.log('ejemplo paquete', JSON.stringify(r.resumen));
+  });
+  it('Cl. SÉPTIMA con monto fijo: clasificado USD 115; monto manual manda; no depende del salario diario', () => {
+    const e = entrada('paquete');
+    const comp = calcularComparado(e, true);
+    const base = {
+      motivo: 'renuncia' as const,
+      fechaEgreso: e.fechaFin,
+      diasPendientes: 0,
+      salarioDiarioUsd: 10,
+      tasaBcv: 100,
+      beneficios: comp.aplicada,
+    };
+    // misma regla que la nómina semanal: niveles 1–2 o «ayudante» → ayudante; el resto → clasificado
+    assert.equal(inferirClasePagoObra('5.1', 'ALBAÑIL DE 1ra.'), 'clasificado');
+    const cl = calcularLiquidacionFinal({ ...base, cargoCodigo: '5.1', cargoNombre: 'ALBAÑIL DE 1ra.' });
+    assert.equal(cl.resumen.septimaClase, 'clasificado');
+    assert.equal(cl.resumen.septimaMontoSemanaUsd, semanaAdicionalFijaUsd('clasificado'));
+    assert.equal(cl.resumen.septimaUsd, 8 * 115);
+    const porNombre = calcularLiquidacionFinal({ ...base, cargoCodigo: null, cargoNombre: 'Ayudante general' });
+    assert.equal(porNombre.resumen.septimaUsd, 8 * 90);
+    const otroSalario = calcularLiquidacionFinal({ ...base, salarioDiarioUsd: 25, cargoCodigo: '5.1' });
+    assert.equal(otroSalario.resumen.septimaUsd, 8 * 115);
+    const montoManual = calcularLiquidacionFinal({ ...base, cargoCodigo: '5.1', septimaManualUsd: 300 });
+    assert.equal(montoManual.resumen.septimaUsd, 300);
   });
   it('convención con despido injustificado: indemnización = prestaciones', () => {
     const e = entrada('convencion');

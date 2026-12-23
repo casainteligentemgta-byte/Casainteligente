@@ -251,7 +251,7 @@ export default function EgresoDetalleClient({ egresoId }: { egresoId: string }) 
               <label className="text-xs text-zinc-400">
                 Cl. SÉPTIMA: semanas adicionales (manual)
                 <input className={input} value={septimaSemanas} onChange={(ev) => setSeptimaSemanas(ev.target.value)} placeholder="Automático" />
-                <span className="text-[10px] text-zinc-500">Automático: días calendario ÷ 7 = semanas; una adicional cada 4</span>
+                <span className="text-[10px] text-zinc-500">Automático: días calendario ÷ 7 = semanas; una adicional cada 4, a monto fijo (USD 90 ayudante / USD 115 clasificado)</span>
               </label>
               <label className="text-xs text-zinc-400">
                 Cl. SÉPTIMA: monto manual (USD)

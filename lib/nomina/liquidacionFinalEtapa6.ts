@@ -5,13 +5,20 @@ import {
   type ResultadoLiquidacion,
 } from '@/lib/nomina/liquidacionEtapa5';
 import { roundHalfUp2 } from '@/lib/nomina/redondeoBcv';
+import {
+  type ClasePagoObra,
+  inferirClasePagoObra,
+  semanaAdicionalFijaUsd,
+} from '@/lib/nomina/reglasPagoObra';
 
 /**
  * Etapa 6 · Liquidación final (finiquito) al terminar la relación laboral.
  *
  *   salario pendiente (días pendientes × salario diario)
  * + beneficios según la modalidad de la ficha (Etapa 5: paquete, convención o ley)
- * + semana(s) adicional(es) de la Cl. SÉPTIMA (una por cada 4 semanas trabajadas; no incluida en el paquete)
+ * + semana(s) adicional(es) de la Cl. SÉPTIMA (una por cada 4 semanas trabajadas; no incluida en el paquete).
+ *   Cada semana adicional es el MONTO FIJO de la nómina semanal: USD 90 ayudante / USD 115 clasificado
+ *   (Luis, 23-12-2026), tomado de las mismas constantes de reglasPagoObra.
  * + indemnización art. 92 LOTTT si el despido es injustificado
  *   (en paquete: igual al monto del paquete, es decir, el paquete se paga doble; encendida por defecto)
  * − anticipos, préstamos y adelantos
@@ -70,9 +77,17 @@ export type EntradaLiquidacionFinal = {
   septimaSemanasManual?: number | null;
   /** Cl. SÉPTIMA: monto total (USD) indicado a mano por RRHH (reemplaza el cálculo). */
   septimaManualUsd?: number | null;
+  /**
+   * Cl. SÉPTIMA: clase de patio (ayudante / clasificado) que fija el monto de cada semana adicional.
+   * Si falta, se deduce del cargo con inferirClasePagoObra, igual que la nómina semanal.
+   */
+  clasePago?: ClasePagoObra | null;
+  /** Cargo del trabajador (código y nombre), para deducir la clase si no viene clasePago. */
+  cargoCodigo?: string | null;
+  cargoNombre?: string | null;
 };
 
-/** Días de salario de una «semana» (igual que el paquete: una semana = 7 días de salario diario). */
+/** Días calendario de una semana, solo para el conteo de semanas trabajadas (días ÷ 7). */
 export const DIAS_POR_SEMANA_SEPTIMA = 7;
 /** Cl. SÉPTIMA: una semana adicional por cada 4 semanas trabajadas. */
 export const SEMANAS_POR_SEPTIMA = 4;
@@ -110,6 +125,10 @@ export type ResumenLiquidacionFinal = {
   septimaSemanas: number;
   septimaUsd: number;
   septimaNota: string;
+  /** Clase usada para el monto fijo de la Cl. SÉPTIMA. */
+  septimaClase: ClasePagoObra;
+  /** Monto fijo por semana adicional (USD): 90 ayudante / 115 clasificado. */
+  septimaMontoSemanaUsd: number;
   anticiposUsd: number;
   prestamosUsd: number;
   otrosUsd: number;
@@ -190,7 +209,9 @@ export function calcularLiquidacionFinal(e: EntradaLiquidacionFinal): ResultadoL
     e.septimaManualUsd != null && Number.isFinite(Number(e.septimaManualUsd)) ? Math.max(0, Number(e.septimaManualUsd)) : null;
   const causadas = manualSemanas ?? conteo.semanasSeptima;
   const semanasSeptima = manualSemanas != null ? manualSemanas : Math.max(0, causadas - pagadas);
-  const semanaUsd = roundHalfUp2(DIAS_POR_SEMANA_SEPTIMA * sd);
+  // Monto fijo por semana adicional (Luis, 23-12-2026): el mismo de la nómina semanal, USD 90 / 115.
+  const claseSeptima: ClasePagoObra = e.clasePago ?? inferirClasePagoObra(e.cargoCodigo, e.cargoNombre);
+  const semanaUsd = semanaAdicionalFijaUsd(claseSeptima);
   const septimaUsd = roundHalfUp2(manualUsd ?? semanasSeptima * semanaUsd);
   const conteoTxt =
     `${conteo.diasCalendario} día(s) calendario de la relación ÷ 7 = ${conteo.semanasTrabajadas} semana(s) trabajada(s); ` +
@@ -205,13 +226,14 @@ export function calcularLiquidacionFinal(e: EntradaLiquidacionFinal): ResultadoL
   }
   septimaNota +=
     ' Conteo por días calendario (ingreso a egreso, ambos inclusive); la semana y el ciclo de 4 incompletos no cuentan.';
+  septimaNota += ' Monto fijo por semana adicional: USD ' + semanaUsd.toFixed(2) + ' (' + claseSeptima + '), igual que la nómina semanal.';
   if (b.modalidad === 'paquete') septimaNota += ' No está incluida en el paquete: se paga aparte en el finiquito.';
   lineas.push(
     linea(
       'SEPTIMA',
       manualUsd != null
         ? 'Semana(s) adicional(es) Cl. SÉPTIMA (monto manual)'
-        : `Semana(s) adicional(es) Cl. SÉPTIMA: ${semanasSeptima} × ${DIAS_POR_SEMANA_SEPTIMA} días × USD ${sd.toFixed(2)}`,
+        : `Semana(s) adicional(es) Cl. SÉPTIMA: ${semanasSeptima} × USD ${semanaUsd.toFixed(2)} (${claseSeptima}, monto fijo)`,
       septimaUsd,
       tasa,
       septimaNota,
@@ -333,6 +355,8 @@ export function calcularLiquidacionFinal(e: EntradaLiquidacionFinal): ResultadoL
       septimaSemanas: semanasSeptima,
       septimaUsd,
       septimaNota,
+      septimaClase: claseSeptima,
+      septimaMontoSemanaUsd: semanaUsd,
       anticiposUsd: anticipos,
       prestamosUsd: prestamos,
       otrosUsd: otros,

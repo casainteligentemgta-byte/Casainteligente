@@ -132,6 +132,8 @@ export type ContextoTrabajador = {
     nombre: string;
     cedula: string;
     oficio: string;
+    cargo_codigo: string | null;
+    cargo_nombre: string | null;
     whatsapp: string;
     entidad_id: string | null;
     entidad_nombre: string | null;
@@ -231,6 +233,8 @@ export async function cargarContextoTrabajador(db: SupabaseClient, id: string): 
       nombre: String(row.nombre_completo ?? ''),
       cedula: String(row.cedula ?? row.documento ?? ''),
       oficio: [row.cargo_codigo, row.cargo_nombre].filter(Boolean).join(' '),
+      cargo_codigo: row.cargo_codigo ? String(row.cargo_codigo) : null,
+      cargo_nombre: row.cargo_nombre ? String(row.cargo_nombre) : null,
       whatsapp: String(row.celular ?? row.telefono ?? ''),
       entidad_id: row.entidad_id ? String(row.entidad_id) : null,
       entidad_nombre: entidadNombre,
