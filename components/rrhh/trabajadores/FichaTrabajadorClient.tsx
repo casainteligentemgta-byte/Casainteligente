@@ -7,6 +7,7 @@ import { ArrowLeft, FileText } from 'lucide-react';
 import RrhhSubnavEnlaces from '@/components/rrhh/RrhhSubnavEnlaces';
 import SignedStorageImg from '@/components/storage/SignedStorageImg';
 import FormaCobroLiquidacionFicha from '@/components/rrhh/liquidaciones/FormaCobroLiquidacionFicha';
+import EgresoFichaTrabajador from '@/components/rrhh/egresos/EgresoFichaTrabajador';
 import { ETIQUETA_ESTADO_ASISTENCIA, type EstadoAsistencia } from '@/lib/rrhh/asistencia/estados';
 import { ETIQUETA_ESTADO_FICHA } from '@/lib/rrhh/asistencia/clasificarEstado';
 import { etiquetaDowIso } from '@/lib/rrhh/asistencia/resumenSemanal';
@@ -68,6 +69,15 @@ type Detalle = {
     cargo_nombre?: string;
     nivel_salarial?: number;
     salario_base_mensual?: number;
+    vigente?: {
+      nivel: number | null;
+      salario_diario_ves: number;
+      salario_semanal_ves: number | null;
+      salario_diario_usd: number | null;
+      tasa_bcv: number | null;
+      vigencia_desde: string | null;
+      origen: string;
+    } | null;
   } | null;
   asistencia: { semana_actual: Resumen; ultimas_4: Resumen[] };
   recibos?: Array<{
@@ -222,6 +232,29 @@ export default function FichaTrabajadorClient({ empleadoId }: Props) {
               : ''}
           </p>
           <p className="text-xs text-zinc-500">{d.tabulador?.cargo_nombre ?? t.oficio}</p>
+          {d.tabulador?.vigente ? (
+            <div className="mt-2 rounded-xl border border-emerald-400/30 bg-emerald-950/20 p-2 text-xs">
+              <p className="font-semibold text-emerald-200">
+                Tabulador vigente{d.tabulador.vigente.nivel ? ' · nivel ' + d.tabulador.vigente.nivel : ''}: Bs.{' '}
+                {Number(d.tabulador.vigente.salario_diario_ves).toLocaleString('es-VE', { minimumFractionDigits: 2 })}/día
+                {d.tabulador.vigente.salario_semanal_ves != null
+                  ? ' · Bs. ' +
+                    Number(d.tabulador.vigente.salario_semanal_ves).toLocaleString('es-VE', { minimumFractionDigits: 2 }) +
+                    '/semana (7 días)'
+                  : ''}
+              </p>
+              <p className="text-zinc-400">
+                {d.tabulador.vigente.salario_diario_usd != null
+                  ? '≈ USD ' + Number(d.tabulador.vigente.salario_diario_usd).toFixed(4) + '/día'
+                  : ''}
+                {d.tabulador.vigente.tasa_bcv
+                  ? ' a tasa BCV ' + Number(d.tabulador.vigente.tasa_bcv).toLocaleString('es-VE')
+                  : ''}
+                {d.tabulador.vigente.origen === 'override_trabajador' ? ' · salario pactado en la ficha' : ''}
+                {d.tabulador.vigente.vigencia_desde ? ' · vigente desde ' + d.tabulador.vigente.vigencia_desde : ''}
+              </p>
+            </div>
+          ) : null}
         </section>
 
         <section className={`${card} mb-3`}>
@@ -413,6 +446,7 @@ export default function FichaTrabajadorClient({ empleadoId }: Props) {
         </section>
 
         <FormaCobroLiquidacionFicha empleadoId={empleadoId} />
+        <EgresoFichaTrabajador empleadoId={empleadoId} />
 
         <section className={`${card} mb-3`} data-ficha-recibos>
           <p className="text-[10px] font-bold uppercase tracking-wide text-zinc-500">Recibos de pago</p>
