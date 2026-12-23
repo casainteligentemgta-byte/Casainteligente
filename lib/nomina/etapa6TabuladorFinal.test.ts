@@ -59,7 +59,7 @@ function entrada(modalidad: 'paquete' | 'convencion'): EntradaLiquidacion {
 }
 
 describe('liquidación final (finiquito)', () => {
-  it('paquete: salario pendiente + paquete − anticipos; sin art. 92 aunque sea despido injustificado', () => {
+  it('paquete: salario pendiente + paquete + Cl. SÉPTIMA − anticipos; art. 92 = paquete en despido injustificado (doble)', () => {
     const e = entrada('paquete');
     const comp = calcularComparado(e, true);
     const r = calcularLiquidacionFinal({
@@ -72,9 +72,48 @@ describe('liquidación final (finiquito)', () => {
       comparacion: comp,
     });
     assert.equal(r.resumen.salarioPendienteUsd, 50);
-    assert.equal(r.resumen.indemnizacionAplica, false);
-    const esperado = Math.round((50 + comp.aplicada.subtotalUsd - 50) * 100) / 100;
+    assert.equal(r.resumen.indemnizacionAplica, true);
+    assert.equal(r.resumen.indemnizacionUsd, comp.aplicada.subtotalUsd);
+    assert.equal(comp.aplicada.subtotalUsd, 490);
+    // 01/05/2026 a 12/12/2026 = 226 días calendario → 32 semanas → 8 semanas adicionales × 7 × 10
+    assert.equal(comp.aplicada.tiempo.diasTotales, 226);
+    assert.equal(r.resumen.septimaSemanas, 8);
+    assert.equal(r.resumen.septimaUsd, 560);
+    const lineaIndem = r.resultado.lineas.find((l) => l.codigo === 'INDEM_92');
+    assert.match(lineaIndem?.concepto ?? '', /paquete pagado doble/);
+    const esperado = Math.round((50 + 490 + 560 + 490 - 50) * 100) / 100;
     assert.equal(r.resultado.totalUsd, esperado);
+    const apagada = calcularLiquidacionFinal({
+      motivo: 'despido_injustificado',
+      fechaEgreso: e.fechaFin,
+      diasPendientes: 5,
+      salarioDiarioUsd: 10,
+      tasaBcv: 100,
+      beneficios: comp.aplicada,
+      indemnizacionArt92EnPaquete: false,
+    });
+    assert.equal(apagada.resumen.indemnizacionAplica, false);
+    const manual = calcularLiquidacionFinal({
+      motivo: 'renuncia',
+      fechaEgreso: e.fechaFin,
+      diasPendientes: 0,
+      salarioDiarioUsd: 10,
+      tasaBcv: 100,
+      beneficios: comp.aplicada,
+      septimaSemanasManual: 3,
+    });
+    assert.equal(manual.resumen.septimaUsd, 210);
+    assert.equal(manual.resumen.indemnizacionUsd, 0);
+    const pagadas = calcularLiquidacionFinal({
+      motivo: 'renuncia',
+      fechaEgreso: e.fechaFin,
+      diasPendientes: 0,
+      salarioDiarioUsd: 10,
+      tasaBcv: 100,
+      beneficios: comp.aplicada,
+      septimaSemanasPagadas: 2,
+    });
+    assert.equal(pagadas.resumen.septimaSemanas, 6);
     console.log('ejemplo paquete', JSON.stringify(r.resumen));
   });
   it('convención con despido injustificado: indemnización = prestaciones', () => {

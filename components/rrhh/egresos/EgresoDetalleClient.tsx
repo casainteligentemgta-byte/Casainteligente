@@ -102,6 +102,9 @@ export default function EgresoDetalleClient({ egresoId }: { egresoId: string }) 
   const [anticipos, setAnticipos] = useState('');
   const [prestamos, setPrestamos] = useState('');
   const [indem, setIndem] = useState('');
+  const [septimaSemanas, setSeptimaSemanas] = useState('');
+  const [septimaUsd, setSeptimaUsd] = useState('');
+  const [septimaPagadas, setSeptimaPagadas] = useState('');
   const [otros, setOtros] = useState('');
   const [otrosConcepto, setOtrosConcepto] = useState('');
   const [ocupado, setOcupado] = useState(false);
@@ -138,6 +141,9 @@ export default function EgresoDetalleClient({ egresoId }: { egresoId: string }) 
       indemnizacion_manual_usd: n(indem),
       otros_usd: n(otros),
       otros_concepto: otrosConcepto || null,
+      septima_semanas_manual: n(septimaSemanas),
+      septima_manual_usd: n(septimaUsd),
+      septima_semanas_pagadas: n(septimaPagadas),
     };
   }
 
@@ -241,6 +247,19 @@ export default function EgresoDetalleClient({ egresoId }: { egresoId: string }) 
               <label className="text-xs text-zinc-400">
                 Indemnización art. 92 manual (USD)
                 <input className={input} value={indem} onChange={(ev) => setIndem(ev.target.value)} placeholder="Automática" />
+              </label>
+              <label className="text-xs text-zinc-400">
+                Cl. SÉPTIMA: semanas adicionales (manual)
+                <input className={input} value={septimaSemanas} onChange={(ev) => setSeptimaSemanas(ev.target.value)} placeholder="Automático" />
+                <span className="text-[10px] text-zinc-500">Automático: días calendario ÷ 7 = semanas; una adicional cada 4</span>
+              </label>
+              <label className="text-xs text-zinc-400">
+                Cl. SÉPTIMA: monto manual (USD)
+                <input className={input} value={septimaUsd} onChange={(ev) => setSeptimaUsd(ev.target.value)} placeholder="Automático" />
+              </label>
+              <label className="text-xs text-zinc-400">
+                Cl. SÉPTIMA: semanas adicionales ya pagadas
+                <input className={input} value={septimaPagadas} onChange={(ev) => setSeptimaPagadas(ev.target.value)} placeholder="0" />
               </label>
               <label className="text-xs text-zinc-400">
                 Otros conceptos (USD)

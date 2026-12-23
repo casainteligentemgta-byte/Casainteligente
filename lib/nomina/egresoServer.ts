@@ -91,7 +91,9 @@ async function art92EnPaquete(db: SupabaseClient, fecha: string): Promise<boolea
     .order('vigencia_desde', { ascending: false })
     .limit(1)
     .maybeSingle();
-  return Boolean((data as Record<string, unknown> | null)?.indemnizacion_art92_en_paquete);
+  const v = (data as Record<string, unknown> | null)?.indemnizacion_art92_en_paquete;
+  // Por defecto aplica (paquete doble en despido injustificado); solo false la apaga.
+  return v == null ? true : Boolean(v);
 }
 
 export type SolicitudFinal = {
@@ -106,6 +108,9 @@ export type SolicitudFinal = {
   otros_usd?: number | null;
   otros_concepto?: string | null;
   vacaciones_disfrutadas_dias?: number | null;
+  septima_semanas_pagadas?: number | null;
+  septima_semanas_manual?: number | null;
+  septima_manual_usd?: number | null;
 };
 
 export async function calcularFinalParaEgreso(db: SupabaseClient, egreso: EgresoFila, s: SolicitudFinal) {
@@ -156,6 +161,9 @@ export async function calcularFinalParaEgreso(db: SupabaseClient, egreso: Egreso
     prestamosUsd: s.prestamos_usd ?? null,
     otrosUsd: s.otros_usd ?? null,
     otrosConcepto: s.otros_concepto ?? null,
+    septimaSemanasPagadas: s.septima_semanas_pagadas ?? null,
+    septimaSemanasManual: s.septima_semanas_manual ?? null,
+    septimaManualUsd: s.septima_manual_usd ?? null,
   });
 
   return {

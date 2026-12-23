@@ -11,7 +11,9 @@ import { roundHalfUp2 } from '@/lib/nomina/redondeoBcv';
  *
  *   salario pendiente (días pendientes × salario diario)
  * + beneficios según la modalidad de la ficha (Etapa 5: paquete, convención o ley)
+ * + semana(s) adicional(es) de la Cl. SÉPTIMA (una por cada 4 semanas trabajadas; no incluida en el paquete)
  * + indemnización art. 92 LOTTT si el despido es injustificado
+ *   (en paquete: igual al monto del paquete, es decir, el paquete se paga doble; encendida por defecto)
  * − anticipos, préstamos y adelantos
  * = total a pagar (USD de referencia; se paga en Bs. a la tasa BCV).
  */
@@ -49,7 +51,10 @@ export type EntradaLiquidacionFinal = {
   /** Beneficios de la Etapa 5 ya calculados con la modalidad de la ficha. */
   beneficios: ResultadoLiquidacion;
   comparacion?: ComparacionLiquidacion | null;
-  /** Indemnización art. 92: por defecto igual a las prestaciones que corresponden. */
+  /**
+   * Paquete: ¿aplica la indemnización art. 92 en despido injustificado? Por defecto sí
+   * (Luis, 23-12-2026): equivale al monto del paquete. Solo false la apaga.
+   */
   indemnizacionArt92EnPaquete?: boolean;
   /** Monto manual de la indemnización (USD), si RRHH lo ajusta. */
   indemnizacionManualUsd?: number | null;
@@ -59,7 +64,36 @@ export type EntradaLiquidacionFinal = {
   /** Otros conceptos a pagar (manual). */
   otrosUsd?: number | null;
   otrosConcepto?: string | null;
+  /** Cl. SÉPTIMA: semanas adicionales ya pagadas al trabajador (p. ej. como adelanto). Se restan de las causadas. */
+  septimaSemanasPagadas?: number | null;
+  /** Cl. SÉPTIMA: cantidad de semanas adicionales indicada a mano por RRHH (reemplaza el cálculo). */
+  septimaSemanasManual?: number | null;
+  /** Cl. SÉPTIMA: monto total (USD) indicado a mano por RRHH (reemplaza el cálculo). */
+  septimaManualUsd?: number | null;
 };
+
+/** Días de salario de una «semana» (igual que el paquete: una semana = 7 días de salario diario). */
+export const DIAS_POR_SEMANA_SEPTIMA = 7;
+/** Cl. SÉPTIMA: una semana adicional por cada 4 semanas trabajadas. */
+export const SEMANAS_POR_SEPTIMA = 4;
+
+export type ConteoSeptima = {
+  diasCalendario: number;
+  semanasTrabajadas: number;
+  semanasSeptima: number;
+};
+
+/**
+ * Cl. SÉPTIMA — conteo por días calendario (criterio de Luis para la Etapa 5):
+ * semanas trabajadas = días calendario de la relación (ingreso a egreso, ambos inclusive) ÷ 7,
+ * sin contar la semana incompleta final; semanas adicionales = semanas trabajadas ÷ 4, sin contar
+ * el ciclo incompleto. RRHH puede corregir la cantidad o el monto a mano.
+ */
+export function contarSeptima(diasCalendario: number): ConteoSeptima {
+  const dias = Math.max(0, Math.floor(Number(diasCalendario) || 0));
+  const semanasTrabajadas = Math.floor(dias / DIAS_POR_SEMANA_SEPTIMA);
+  return { diasCalendario: dias, semanasTrabajadas, semanasSeptima: Math.floor(semanasTrabajadas / SEMANAS_POR_SEPTIMA) };
+}
 
 export type ResumenLiquidacionFinal = {
   motivo: MotivoEgreso;
@@ -73,6 +107,9 @@ export type ResumenLiquidacionFinal = {
   indemnizacionUsd: number;
   indemnizacionAplica: boolean;
   indemnizacionNota: string;
+  septimaSemanas: number;
+  septimaUsd: number;
+  septimaNota: string;
   anticiposUsd: number;
   prestamosUsd: number;
   otrosUsd: number;
@@ -99,7 +136,7 @@ function linea(codigo: string, concepto: string, usd: number, tasa: number, deta
  * Prestaciones que sirven de base a la indemnización del art. 92 LOTTT
  * (monto igual al de las prestaciones sociales).
  * - convención / ley: las prestaciones elegidas (garantía o retroactivo) más sus intereses.
- * - paquete: el paquete completo, porque incluye las prestaciones (solo si está configurado).
+ * - paquete: el paquete completo (una semana por mes trabajado), así el paquete se paga doble.
  */
 export function prestacionesBaseIndemnizacion(b: ResultadoLiquidacion): number {
   if (b.modalidad === 'ley' && b.desgloseLey) {
@@ -142,10 +179,49 @@ export function calcularLiquidacionFinal(e: EntradaLiquidacionFinal): ResultadoL
   }
   const beneficiosUsd = roundHalfUp2(b.subtotalUsd);
 
+  // Cl. SÉPTIMA: semana adicional por cada 4 semanas trabajadas, pagada aparte en el finiquito.
+  const conteo = contarSeptima(b.tiempo?.diasTotales ?? 0);
+  const pagadas = Math.max(0, Math.floor(Number(e.septimaSemanasPagadas) || 0));
+  const manualSemanas =
+    e.septimaSemanasManual != null && Number.isFinite(Number(e.septimaSemanasManual))
+      ? Math.max(0, Math.floor(Number(e.septimaSemanasManual)))
+      : null;
+  const manualUsd =
+    e.septimaManualUsd != null && Number.isFinite(Number(e.septimaManualUsd)) ? Math.max(0, Number(e.septimaManualUsd)) : null;
+  const causadas = manualSemanas ?? conteo.semanasSeptima;
+  const semanasSeptima = manualSemanas != null ? manualSemanas : Math.max(0, causadas - pagadas);
+  const semanaUsd = roundHalfUp2(DIAS_POR_SEMANA_SEPTIMA * sd);
+  const septimaUsd = roundHalfUp2(manualUsd ?? semanasSeptima * semanaUsd);
+  const conteoTxt =
+    `${conteo.diasCalendario} día(s) calendario de la relación ÷ 7 = ${conteo.semanasTrabajadas} semana(s) trabajada(s); ` +
+    `una semana adicional por cada 4 semanas trabajadas = ${conteo.semanasSeptima}`;
+  let septimaNota: string;
+  if (manualUsd != null) {
+    septimaNota = `Monto de la Cl. SÉPTIMA indicado manualmente por RRHH. Cálculo automático: ${conteoTxt}.`;
+  } else if (manualSemanas != null) {
+    septimaNota = `Cantidad de semanas adicionales indicada manualmente por RRHH (${manualSemanas}). Cálculo automático: ${conteoTxt}.`;
+  } else {
+    septimaNota = conteoTxt + (pagadas > 0 ? `; ya pagadas: ${pagadas}; pendientes: ${semanasSeptima}` : '') + '.';
+  }
+  septimaNota +=
+    ' Conteo por días calendario (ingreso a egreso, ambos inclusive); la semana y el ciclo de 4 incompletos no cuentan.';
+  if (b.modalidad === 'paquete') septimaNota += ' No está incluida en el paquete: se paga aparte en el finiquito.';
+  lineas.push(
+    linea(
+      'SEPTIMA',
+      manualUsd != null
+        ? 'Semana(s) adicional(es) Cl. SÉPTIMA (monto manual)'
+        : `Semana(s) adicional(es) Cl. SÉPTIMA: ${semanasSeptima} × ${DIAS_POR_SEMANA_SEPTIMA} días × USD ${sd.toFixed(2)}`,
+      septimaUsd,
+      tasa,
+      septimaNota,
+    ),
+  );
+
   // Indemnización art. 92 LOTTT
   const base = prestacionesBaseIndemnizacion(b);
   const esInjustificado = e.motivo === 'despido_injustificado';
-  const paqueteBloquea = b.modalidad === 'paquete' && !e.indemnizacionArt92EnPaquete;
+  const paqueteBloquea = b.modalidad === 'paquete' && e.indemnizacionArt92EnPaquete === false;
   let indemnizacion = 0;
   let aplica = false;
   let nota = '';
@@ -153,19 +229,19 @@ export function calcularLiquidacionFinal(e: EntradaLiquidacionFinal): ResultadoL
     nota = `No aplica: el motivo es «${etiquetaMotivoEgreso(e.motivo)}». La indemnización del art. 92 LOTTT solo procede en despido injustificado.`;
   } else if (paqueteBloquea) {
     nota =
-      'Despido injustificado con liquidación por paquete: la indemnización del art. 92 LOTTT no se incluye porque el paquete es todo incluido (configurable en parámetros legales). Criterio legal pendiente de confirmar.';
+      'Despido injustificado con liquidación por paquete: la indemnización del art. 92 LOTTT está apagada en los parámetros legales.';
   } else {
     aplica = true;
     indemnizacion =
       e.indemnizacionManualUsd != null && Number.isFinite(Number(e.indemnizacionManualUsd))
         ? Math.max(0, Number(e.indemnizacionManualUsd))
         : base;
-    nota =
-      e.indemnizacionManualUsd != null
-        ? 'Indemnización art. 92 LOTTT indicada manualmente por RRHH.'
-        : `Indemnización art. 92 LOTTT: monto igual al de las prestaciones sociales (USD ${base.toFixed(2)}).`;
-    if (b.modalidad === 'paquete') {
-      notas.push('Indemnización art. 92 incluida en el paquete por configuración legal.');
+    if (e.indemnizacionManualUsd != null) {
+      nota = 'Indemnización art. 92 LOTTT indicada manualmente por RRHH.';
+    } else if (b.modalidad === 'paquete') {
+      nota = `Despido injustificado con liquidación por paquete: la indemnización del art. 92 LOTTT equivale al paquete (USD ${base.toFixed(2)}), por lo que el paquete se paga doble.`;
+    } else {
+      nota = `Indemnización art. 92 LOTTT: monto igual al de las prestaciones sociales (USD ${base.toFixed(2)}).`;
     }
   }
   indemnizacion = roundHalfUp2(indemnizacion);
@@ -173,7 +249,9 @@ export function calcularLiquidacionFinal(e: EntradaLiquidacionFinal): ResultadoL
     linea(
       aplica ? 'INDEM_92' : 'INDEM_92_NO',
       aplica
-        ? 'Indemnización por despido injustificado (art. 92 LOTTT)'
+        ? b.modalidad === 'paquete'
+          ? 'Indemnización por despido injustificado (art. 92 LOTTT): igual al paquete — paquete pagado doble'
+          : 'Indemnización por despido injustificado (art. 92 LOTTT)'
         : 'Indemnización art. 92 LOTTT: no aplica',
       aplica ? indemnizacion : 0,
       tasa,
@@ -234,7 +312,7 @@ export function calcularLiquidacionFinal(e: EntradaLiquidacionFinal): ResultadoL
         : b.modalidad === 'convencion'
           ? 'beneficios según la Convención Colectiva de la Construcción'
           : 'prestaciones sociales y demás beneficios según la LOTTT') +
-      ', indemnización cuando corresponda y deducción de anticipos y préstamos. El trabajador declara haber recibido el pago que aquí se detalla, salvo observación registrada en su enlace personal.',
+      ', las semanas adicionales de la Cl. SÉPTIMA, la indemnización cuando corresponda y la deducción de anticipos y préstamos. El trabajador declara haber recibido el pago que aquí se detalla, salvo observación registrada en su enlace personal.',
     notas,
   };
 
@@ -252,6 +330,9 @@ export function calcularLiquidacionFinal(e: EntradaLiquidacionFinal): ResultadoL
       indemnizacionUsd: aplica ? indemnizacion : 0,
       indemnizacionAplica: aplica,
       indemnizacionNota: nota,
+      septimaSemanas: semanasSeptima,
+      septimaUsd,
+      septimaNota,
       anticiposUsd: anticipos,
       prestamosUsd: prestamos,
       otrosUsd: otros,
