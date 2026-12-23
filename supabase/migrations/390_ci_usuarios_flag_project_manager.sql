@@ -5,7 +5,7 @@
 do $$
 begin
   if to_regclass('public.ci_usuarios_sistema_telegram') is null then
-    raise notice 'ci_usuarios_sistema_telegram no existe aún; skip 20261022150000';
+    raise notice 'ci_usuarios_sistema_telegram no existe aún; skip 390';
     return;
   end if;
   alter table public.ci_usuarios_sistema_telegram
