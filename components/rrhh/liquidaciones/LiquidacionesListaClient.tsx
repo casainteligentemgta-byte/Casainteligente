@@ -76,6 +76,24 @@ export default function LiquidacionesListaClient() {
           >
             <Settings className="h-3.5 w-3.5" /> Configuración
           </Link>
+          <Link
+            href="/rrhh/egresos"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 px-3 py-2 text-xs font-semibold hover:bg-white/5"
+          >
+            Egresos y liquidación final
+          </Link>
+          <Link
+            href="/rrhh/tabulador"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 px-3 py-2 text-xs font-semibold hover:bg-white/5"
+          >
+            Tabulador de obreros
+          </Link>
+          <Link
+            href="/rrhh/reportes"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 px-3 py-2 text-xs font-semibold hover:bg-white/5"
+          >
+            Reportes
+          </Link>
         </div>
 
         <section className={card}>
