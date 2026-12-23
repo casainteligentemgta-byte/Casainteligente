@@ -4,7 +4,11 @@ import {
   type LineaRecibo,
   type ResultadoSemanaObra,
 } from '@/lib/nomina/calcularSemanaObra';
-import { calcularDeducciones, type ResultadoDeducciones } from '@/lib/nomina/calcularDeducciones';
+import {
+  calcularDeducciones,
+  type ContextoPatronal,
+  type ResultadoDeducciones,
+} from '@/lib/nomina/calcularDeducciones';
 import { calcularRecargos, type ResultadoRecargos } from '@/lib/nomina/calcularRecargos';
 import { type ConfigNominaLegal, CONFIG_NOMINA_LEGAL_2026 } from '@/lib/nomina/configNominaLegal';
 import { roundHalfUp2 } from '@/lib/nomina/redondeoBcv';
@@ -36,11 +40,15 @@ export type CalcularNominaCompletaInput = CalcularSemanaObraInput &
   AsistenciaNominaInput & {
     configLegal?: ConfigNominaLegal;
     tasaBcvFecha?: string | null;
+    /** Semanas (lunes) del período; nómina semanal = 1. */
+    semanasPeriodo?: number;
+    contextoPatronal?: ContextoPatronal;
   };
 
 /**
  * Semana de obra + recargos de asistencia + deducciones legales + neto.
- * Cestaticket y complemento no entran a la base de IVSS/RPE/FAOV.
+ * Cestaticket y complemento no entran a la base de IVSS/RPE/FAOV,
+ * pero sí a la base de la contribución especial de pensiones (9% patronal).
  */
 export function calcularNominaCompleta(input: CalcularNominaCompletaInput): ResultadoNominaCompleta {
   const cfg = input.configLegal ?? CONFIG_NOMINA_LEGAL_2026;
@@ -56,11 +64,17 @@ export function calcularNominaCompleta(input: CalcularNominaCompletaInput): Resu
   });
 
   const salarioNormalVes = roundHalfUp2(semanal.salarioBasicoVes + recargos.totalVes);
+  const noSalarialesVes = roundHalfUp2(semanal.cestaVesDelDia + semanal.complementoVes);
   const deducciones = calcularDeducciones({
     salarioNormalVes,
     tasaBcvPago: input.tasaBcvPago,
     adelantosVes: input.adelantosVes,
     config: cfg,
+    semanasPeriodo: input.semanasPeriodo ?? 1,
+    // Obrero de la construcción: alícuotas de la convención colectiva.
+    regimen: 'convencion',
+    bonosNoSalarialesVes: noSalarialesVes,
+    contextoPatronal: input.contextoPatronal,
   });
 
   const asignacionesSalarialesVes = salarioNormalVes;
