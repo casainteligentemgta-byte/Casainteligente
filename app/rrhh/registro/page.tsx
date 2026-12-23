@@ -1,7 +1,7 @@
-import { CARGOS_OBREROS, cargosAgrupadosPorNivel } from '@/lib/constants/cargosObreros';
 'use client';
 
 import { useState } from 'react';
+import { CARGOS_OBREROS, cargosAgrupadosPorNivel } from '@/lib/constants/cargosObreros';
 import Link from 'next/link';
 import { ArrowLeft, Loader2, Save } from 'lucide-react';
 import { apiUrl } from '@/lib/http/apiUrl';
