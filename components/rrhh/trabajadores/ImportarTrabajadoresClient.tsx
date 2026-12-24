@@ -132,7 +132,7 @@ export default function ImportarTrabajadoresClient() {
       ['Obra', 'Opcional. Nombre exacto de la obra'],
       ['Fechas', 'dd/mm/aaaa. La fecha de ingreso es obligatoria'],
       ['Modalidad', 'paquete (por defecto en obreros), convención o ley (por defecto en oficina)'],
-      ['Frecuencia de pago', 'semanal (por defecto en obreros), quincenal (por defecto en oficina) o mensual'],
+      ['Frecuencia de pago', 'semanal (por defecto para obreros y oficina), quincenal o mensual'],
       ['Salario mensual oficina', 'Obligatorio para personal de oficina'],
     ]);
     ayuda['!cols'] = [{ wch: 26 }, { wch: 80 }];
