@@ -36,7 +36,7 @@ describe('períodos de oficina', () => {
     assert.equal(m.fin, '2026-02-28');
     assert.equal(m.fraccionMes, 1);
   });
-  it('semanal coincide con la nómina semanal de oficina', () => {
+  it('semanal usa la misma base que la nómina semanal de oficina', () => {
     const s = periodoOficina('semanal', '2026-12-24');
     const a = calcularNominaOficinaSemanal({ salarioMensualVes: 20000, tasaBcvPago: TASA, config: C });
     const b = calcularNominaOficinaPeriodo({
@@ -47,8 +47,10 @@ describe('períodos de oficina', () => {
       config: C,
     });
     assert.equal(b.salarioPeriodoVes, a.salarioSemanalVes);
-    assert.equal(b.netoVes, a.netoVes);
-    assert.equal(b.deducciones.aportesPatronales.totalVes, a.deducciones.aportesPatronales.totalVes);
+    assert.equal(b.cestaticketVes, a.cestaticketVes);
+    // El neto por período garantiza el mínimo neto, así que el complemento puede ser mayor que en el helper semanal.
+    assert.ok(b.complementoGarantiaVes >= a.complementoGarantiaVes);
+    assert.equal(b.deducciones.totalTrabajadorVes, a.deducciones.totalTrabajadorVes);
   });
   it('lee el salario de la ficha', () => {
     assert.deepEqual(salarioMensualFichaOficina({ registro_nomina: { salario_mensual: 150, salario_mensual_moneda: 'USD' } }), {
@@ -56,5 +58,27 @@ describe('períodos de oficina', () => {
       moneda: 'USD',
     });
     assert.equal(salarioMensualFichaOficina({}).monto, null);
+  });
+});
+
+describe('pago semanal los viernes y garantía neta', () => {
+  it('la semana lunes-domingo se paga el viernes', () => {
+    const s = periodoOficina('semanal', '2026-12-24');
+    assert.equal(s.fechaPago, '2026-12-25');
+    assert.equal(new Date(s.fechaPago + 'T00:00:00Z').getUTCDay(), 5);
+  });
+  it('el neto semanal alcanza la garantía de 240 USD × 12 ÷ 52', () => {
+    const s = periodoOficina('semanal', '2026-12-24');
+    const r = calcularNominaOficinaPeriodo({
+      salarioMensualVes: 50000,
+      fraccionMes: s.fraccionMes,
+      semanasPeriodo: s.semanas,
+      tasaBcvPago: TASA,
+      config: C,
+      contextoPatronal: { trabajadoresEntidad: 6 },
+    });
+    const garantia = 240 * (12 / 52);
+    assert.ok(r.netoUsd >= garantia - 0.01, `neto ${r.netoUsd} < ${garantia}`);
+    assert.ok(r.garantiaNetaAplicada);
   });
 });
