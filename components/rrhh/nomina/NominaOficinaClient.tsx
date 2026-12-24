@@ -6,6 +6,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight, Download, RefreshCw, Settings } f
 import RrhhSubnavEnlaces from '@/components/rrhh/RrhhSubnavEnlaces';
 import { apiUrl } from '@/lib/http/apiUrl';
 import type { NominaOficinaRespuesta, FilaNominaOficina } from '@/lib/nomina/nominaOficinaServer';
+import type { PeriodoGuardadoOficina } from '@/lib/nomina/nominaOficinaGuardar';
 import { moverPeriodoOficina, type FrecuenciaNominaOficina } from '@/lib/nomina/nominaOficinaPeriodo';
 
 const card = 'rounded-2xl border border-white/[0.06] bg-white/[0.03] p-4';
@@ -15,6 +16,11 @@ const bs = (n: number | null | undefined) =>
 const usd = (n: number | null | undefined) =>
   n == null ? '—' : n.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+function fmtFecha(s: string): string {
+  const [y, m, d] = s.slice(0, 10).split('-');
+  return `${d}/${m}/${y}`;
+}
+
 function hoyCaracas(): string {
   try {
     return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Caracas' }).format(new Date());
@@ -23,9 +29,16 @@ function hoyCaracas(): string {
   }
 }
 
+const ETIQUETA_ESTADO: Record<string, string> = {
+  borrador: 'Borrador',
+  calculado: 'Guardada',
+  aprobado: 'Aprobada / cerrada',
+  pagado: 'Pagada',
+};
+
 const FRECUENCIAS: Array<{ v: FrecuenciaNominaOficina; t: string }> = [
+  { v: 'semanal', t: 'Semanal (viernes)' },
   { v: 'quincenal', t: 'Quincenal' },
-  { v: 'semanal', t: 'Semanal' },
   { v: 'mensual', t: 'Mensual' },
 ];
 
@@ -105,18 +118,26 @@ function TarjetaTrabajador({ f, tasa }: { f: FilaNominaOficina; tasa: number }) 
 }
 
 export default function NominaOficinaClient() {
-  const [frecuencia, setFrecuencia] = useState<FrecuenciaNominaOficina>('quincenal');
+  const [frecuencia, setFrecuencia] = useState<FrecuenciaNominaOficina>('semanal');
   const [fecha, setFecha] = useState<string>(hoyCaracas());
   const [entidadId, setEntidadId] = useState<string>('');
   const [data, setData] = useState<NominaOficinaRespuesta | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(true);
+  const [periodoId, setPeriodoId] = useState<string>('');
+  const [guardado, setGuardado] = useState<PeriodoGuardadoOficina | null>(null);
+  const [esAdmin, setEsAdmin] = useState(false);
+  const [historico, setHistorico] = useState<PeriodoGuardadoOficina[]>([]);
+  const [verHistorico, setVerHistorico] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
+  const [aviso, setAviso] = useState<string | null>(null);
 
   const query = useMemo(() => {
     const q = new URLSearchParams({ frecuencia, fecha });
     if (entidadId) q.set('entidad_id', entidadId);
+    if (periodoId) q.set('periodo_id', periodoId);
     return q.toString();
-  }, [frecuencia, fecha, entidadId]);
+  }, [frecuencia, fecha, entidadId, periodoId]);
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -126,6 +147,9 @@ export default function NominaOficinaClient() {
       const j = await r.json();
       if (!r.ok) throw new Error(j.error ?? 'No se pudo calcular la nómina de oficina');
       setData(j as NominaOficinaRespuesta);
+      const jj = j as { guardado?: PeriodoGuardadoOficina | null; es_admin?: boolean };
+      setGuardado(jj.guardado ?? null);
+      setEsAdmin(Boolean(jj.es_admin));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -137,10 +161,81 @@ export default function NominaOficinaClient() {
     void cargar();
   }, [cargar]);
 
+  const cargarHistorico = useCallback(async () => {
+    try {
+      const r = await fetch(apiUrl('/api/rrhh/nomina-oficina/historial' + (entidadId ? '?entidad_id=' + encodeURIComponent(entidadId) : '')), {
+        cache: 'no-store',
+      });
+      const j = await r.json();
+      if (r.ok) setHistorico((j.periodos ?? []) as PeriodoGuardadoOficina[]);
+    } catch {
+      /* histórico opcional */
+    }
+  }, [entidadId]);
+
+  useEffect(() => {
+    void cargarHistorico();
+  }, [cargarHistorico, guardado]);
+
+  const guardar = async (borrador: boolean) => {
+    setOcupado(true);
+    setError(null);
+    setAviso(null);
+    try {
+      const r = await fetch(apiUrl('/api/rrhh/nomina-oficina'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ frecuencia, fecha: data?.periodo.inicio ?? fecha, entidad_id: entidadId || null, borrador }),
+      });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error ?? 'No se pudo guardar');
+      setAviso(borrador ? 'Borrador guardado.' : 'Nómina guardada.');
+      setPeriodoId('');
+      await cargar();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  const cambiarEstado = async (hacia: 'aprobado' | 'pagado' | 'calculado') => {
+    if (!guardado) return;
+    if (hacia === 'calculado' && !window.confirm('¿Reabrir esta nómina? Volverá a poder modificarse.')) return;
+    setOcupado(true);
+    setError(null);
+    setAviso(null);
+    try {
+      const r = await fetch(apiUrl('/api/rrhh/nomina-oficina/estado'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ periodo_id: guardado.id, hacia }),
+      });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error ?? 'No se pudo cambiar el estado');
+      setAviso(hacia === 'aprobado' ? 'Nómina aprobada y cerrada.' : hacia === 'pagado' ? 'Nómina marcada como pagada.' : 'Nómina reabierta.');
+      await cargar();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  const abrirGuardada = (h: PeriodoGuardadoOficina) => {
+    setFrecuencia(h.frecuencia);
+    setFecha(h.periodo_inicio);
+    setEntidadId(h.entidad_id ?? '');
+    setPeriodoId(h.id);
+    setVerHistorico(false);
+  };
+
   const mover = (delta: -1 | 1) => {
+    setPeriodoId('');
     if (data) setFecha(moverPeriodoOficina(data.periodo, delta));
   };
 
+  const congelada = guardado?.estado === 'aprobado' || guardado?.estado === 'pagado';
   const t = data?.totales;
   const tasa = data?.tasa_bcv ?? 0;
   const u = (v: number) => (tasa > 0 ? v / tasa : null);
@@ -182,7 +277,7 @@ export default function NominaOficinaClient() {
               <button
                 key={f.v}
                 type="button"
-                onClick={() => setFrecuencia(f.v)}
+                onClick={() => { setPeriodoId(''); setFrecuencia(f.v); }}
                 className={`min-h-[2.5rem] rounded-lg text-xs font-semibold ${
                   frecuencia === f.v ? 'bg-sky-600/70 text-white' : 'text-zinc-300 hover:bg-white/5'
                 }`}
@@ -202,6 +297,9 @@ export default function NominaOficinaClient() {
             </button>
             <div className="flex-1 text-center">
               <p className="text-sm font-semibold">{data?.periodo.etiqueta ?? '…'}</p>
+              {data?.periodo.fechaPago ? (
+                <p className="text-xs font-semibold text-sky-300">Pago: viernes {fmtFecha(data.periodo.fechaPago)}</p>
+              ) : null}
               {data ? (
                 <p className="text-[11px] text-zinc-500">
                   {data.periodo.semanas} {data.periodo.semanas === 1 ? 'lunes' : 'lunes'} en el período · fracción del mes{' '}
@@ -224,7 +322,7 @@ export default function NominaOficinaClient() {
               <input
                 type="date"
                 value={fecha}
-                onChange={(e) => e.target.value && setFecha(e.target.value)}
+                onChange={(e) => { if (e.target.value) { setPeriodoId(''); setFecha(e.target.value); } }}
                 className="mt-1 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100"
               />
             </label>
@@ -232,7 +330,7 @@ export default function NominaOficinaClient() {
               Entidad / empresa
               <select
                 value={entidadId}
-                onChange={(e) => setEntidadId(e.target.value)}
+                onChange={(e) => { setPeriodoId(''); setEntidadId(e.target.value); }}
                 className="mt-1 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100"
               >
                 <option value="">Todas las entidades</option>
@@ -272,6 +370,127 @@ export default function NominaOficinaClient() {
             </p>
           ) : null}
         </section>
+
+        {data ? (
+          <section className={card + ' mb-4'}>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold">Guardar y cerrar</h2>
+              <span
+                className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                  !guardado
+                    ? 'bg-zinc-700/60 text-zinc-200'
+                    : guardado.estado === 'pagado'
+                      ? 'bg-sky-600/40 text-sky-100'
+                      : guardado.estado === 'aprobado'
+                        ? 'bg-emerald-600/40 text-emerald-100'
+                        : 'bg-amber-600/40 text-amber-100'
+                }`}
+              >
+                {!guardado ? 'Sin guardar' : ETIQUETA_ESTADO[guardado.estado] ?? guardado.estado}
+              </span>
+            </div>
+            {guardado?.guardado_at ? (
+              <p className="mb-2 text-[11px] text-zinc-500">
+                Último guardado: {new Date(guardado.guardado_at).toLocaleString('es-VE', { timeZone: 'America/Caracas' })}
+                {guardado.aprobado_at
+                  ? ` · aprobada ${new Date(guardado.aprobado_at).toLocaleString('es-VE', { timeZone: 'America/Caracas' })}`
+                  : ''}
+              </p>
+            ) : null}
+            <div className="flex flex-wrap gap-2">
+              {!congelada ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={ocupado}
+                    onClick={() => void guardar(true)}
+                    className="min-h-[2.5rem] rounded-xl border border-white/10 px-3 text-xs font-semibold hover:bg-white/5 disabled:opacity-50"
+                  >
+                    Guardar borrador
+                  </button>
+                  <button
+                    type="button"
+                    disabled={ocupado}
+                    onClick={() => void guardar(false)}
+                    className="min-h-[2.5rem] rounded-xl bg-sky-600/80 px-3 text-xs font-semibold text-white hover:bg-sky-600 disabled:opacity-50"
+                  >
+                    {guardado ? 'Guardar y recalcular' : 'Guardar nómina'}
+                  </button>
+                  {guardado ? (
+                    <button
+                      type="button"
+                      disabled={ocupado || !esAdmin}
+                      title={esAdmin ? '' : 'Solo un administrador puede aprobar'}
+                      onClick={() => void cambiarEstado('aprobado')}
+                      className="min-h-[2.5rem] rounded-xl bg-emerald-600/80 px-3 text-xs font-semibold text-white hover:bg-emerald-600 disabled:opacity-50"
+                    >
+                      Aprobar y cerrar
+                    </button>
+                  ) : null}
+                </>
+              ) : null}
+              {guardado?.estado === 'aprobado' ? (
+                <button
+                  type="button"
+                  disabled={ocupado}
+                  onClick={() => void cambiarEstado('pagado')}
+                  className="min-h-[2.5rem] rounded-xl bg-sky-600/80 px-3 text-xs font-semibold text-white hover:bg-sky-600 disabled:opacity-50"
+                >
+                  Marcar pagada
+                </button>
+              ) : null}
+              {congelada ? (
+                <button
+                  type="button"
+                  disabled={ocupado || !esAdmin}
+                  title={esAdmin ? '' : 'Solo un administrador puede reabrir'}
+                  onClick={() => void cambiarEstado('calculado')}
+                  className="min-h-[2.5rem] rounded-xl border border-amber-400/40 px-3 text-xs font-semibold text-amber-200 hover:bg-amber-500/10 disabled:opacity-50"
+                >
+                  Reabrir
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => setVerHistorico((v) => !v)}
+                className="min-h-[2.5rem] rounded-xl border border-white/10 px-3 text-xs font-semibold hover:bg-white/5"
+              >
+                Histórico ({historico.length})
+              </button>
+            </div>
+            {guardado && !esAdmin && guardado.estado !== 'pagado' ? (
+              <p className="mt-2 text-[11px] text-zinc-500">Aprobar, cerrar y reabrir: solo un administrador.</p>
+            ) : null}
+            {aviso ? <p className="mt-2 text-xs text-emerald-300">{aviso}</p> : null}
+            {verHistorico ? (
+              <ul className="mt-3 divide-y divide-white/5 text-xs">
+                {historico.length === 0 ? <li className="py-2 text-zinc-500">Todavía no hay nóminas guardadas.</li> : null}
+                {historico.map((h) => (
+                  <li key={h.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                    <div>
+                      <p className="font-semibold">
+                        {h.clave} · pago viernes {fmtFecha(h.fecha_pago)}
+                      </p>
+                      <p className="text-zinc-500">
+                        {[h.entidad_nombre ?? 'Todas las entidades', ETIQUETA_ESTADO[h.estado] ?? h.estado,
+                          h.totales && 'neto_ves' in h.totales ? `neto ${bs(h.totales.neto_ves)} Bs` : null]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => abrirGuardada(h)}
+                      className="rounded-lg border border-white/10 px-2.5 py-1.5 font-semibold hover:bg-white/5"
+                    >
+                      Ver
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </section>
+        ) : null}
 
         {error ? <p className="mb-3 rounded-xl bg-red-500/10 px-3 py-2 text-xs text-red-300">{error}</p> : null}
         {cargando && !data ? <p className="text-xs text-zinc-500">Calculando nómina de oficina…</p> : null}
@@ -326,7 +545,7 @@ export default function NominaOficinaClient() {
               </ul>
             )}
             <p className="mt-4 text-[11px] text-zinc-500">
-              Vista previa de cálculo: esta pantalla no guarda ni cierra la nómina. Los montos en USD usan la tasa BCV indicada.
+              Los montos en USD usan la tasa BCV indicada.
             </p>
           </>
         ) : null}
