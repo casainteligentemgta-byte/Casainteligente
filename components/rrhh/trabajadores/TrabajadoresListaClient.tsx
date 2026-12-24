@@ -221,6 +221,12 @@ export default function TrabajadoresListaClient() {
           >
             <FileSpreadsheet className="h-4 w-4" /> Importar Excel/CSV
           </Link>
+          <Link
+            href="/rrhh/postulaciones"
+            className="inline-flex min-h-[2.75rem] items-center gap-1.5 rounded-xl border border-sky-400/40 px-4 text-xs font-bold text-sky-200"
+          >
+            Hoja de vida y test (enlace)
+          </Link>
         </div>
         <div className="mt-2 flex flex-wrap gap-2 text-[11px]">
           <Link href="/rrhh/trabajadores/obreros" className="text-sky-300 underline">
