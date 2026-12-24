@@ -128,6 +128,9 @@ export const APIS_SIN_SESION = [
   '/api/netvision/compartido',
   // PDF / JSON del presupuesto comercial por token firmado (el cliente no tiene sesión).
   '/api/budgets/documento',
+  // App contable del suegro: pide la foto de una factura con su propio token
+  // (LECTURA_SUEGRO_FOTOS_TOKEN) y solo recibe enlaces firmados temporales.
+  '/api/externo/lectura-suegro',
 ];
 
 /** Abiertas solo en esa dirección exacta (lo que cuelga de ellas sí pide sesión). */
