@@ -37,6 +37,8 @@ export type PeriodoOficina = {
   fraccionMes: number;
   /** Lunes que contiene el período (para topes). */
   semanas: number;
+  /** Fecha de pago: viernes de la semana (semanal) o último viernes del período. */
+  fechaPago: string;
 };
 
 function iso(y: number, m: number, d: number): string {
@@ -54,6 +56,16 @@ const MESES = [
 
 function fechaValida(s: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(s) && Number.isFinite(Date.parse(s + 'T00:00:00Z'));
+}
+
+function sumarDias(s: string, n: number): string {
+  return new Date(Date.parse(s + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+}
+
+/** Último viernes (incluido) en o antes de la fecha. */
+export function viernesEnOAntes(s: string): string {
+  const dow = new Date(s + 'T00:00:00Z').getUTCDay(); // 5 = viernes
+  return sumarDias(s, -((dow - 5 + 7) % 7));
 }
 
 function fmtCorta(s: string): string {
@@ -81,6 +93,7 @@ export function periodoOficina(
       etiqueta: `Semana ${fmtCorta(inicio)} – ${fmtCorta(fin)}`,
       fraccionMes: 12 / anio,
       semanas: 1,
+      fechaPago: sumarDias(inicio, 4),
     };
   }
   if (frecuencia === 'mensual') {
@@ -94,6 +107,7 @@ export function periodoOficina(
       etiqueta: `Mes de ${MESES[m - 1]} ${y}`,
       fraccionMes: 1,
       semanas: semanasLunesEnPeriodo(inicio, fin),
+      fechaPago: viernesEnOAntes(fin),
     };
   }
   const primera = d <= 15;
@@ -107,6 +121,7 @@ export function periodoOficina(
     etiqueta: `${primera ? '1.ª' : '2.ª'} quincena de ${MESES[m - 1]} ${y} (${fmtCorta(inicio)} – ${fmtCorta(fin)})`,
     fraccionMes: 0.5,
     semanas: semanasLunesEnPeriodo(inicio, fin),
+    fechaPago: viernesEnOAntes(fin),
   };
 }
 
@@ -160,6 +175,8 @@ export type ResultadoNominaOficinaPeriodo = {
   deducciones: ResultadoDeducciones;
   netoVes: number;
   netoUsd: number;
+  /** true si el complemento se aumentó para que el neto alcance el mínimo garantizado. */
+  garantiaNetaAplicada: boolean;
 };
 
 export function calcularNominaOficinaPeriodo(input: NominaOficinaPeriodoInput): ResultadoNominaOficinaPeriodo {
@@ -178,26 +195,46 @@ export function calcularNominaOficinaPeriodo(input: NominaOficinaPeriodoInput): 
   const complementoGarantiaUsd = cfg.oficina_garantiza_ingreso_minimo && faltaUsd > 0 ? faltaUsd : 0;
   const complementoGarantiaVes = tasa > 0 ? roundHalfUp2(complementoGarantiaUsd * tasa) : 0;
 
-  const deducciones = calcularDeducciones({
-    salarioNormalVes: salarioPeriodoVes,
-    tasaBcvPago: tasa,
-    config: cfg,
-    semanasPeriodo: semanas,
-    regimen: 'ley',
-    bonosNoSalarialesVes: cestaticketVes + complementoGarantiaVes,
-    contextoPatronal: input.contextoPatronal,
-  });
+  const calcularDed = (compVes: number) =>
+    calcularDeducciones({
+      salarioNormalVes: salarioPeriodoVes,
+      tasaBcvPago: tasa,
+      config: cfg,
+      semanasPeriodo: semanas,
+      regimen: 'ley',
+      bonosNoSalarialesVes: cestaticketVes + compVes,
+      contextoPatronal: input.contextoPatronal,
+    });
 
-  const brutoVes = roundHalfUp2(salarioPeriodoVes + cestaticketVes + complementoGarantiaVes);
+  let complementoVes = complementoGarantiaVes;
+  let deducciones = calcularDed(complementoVes);
+  let garantiaNetaAplicada = false;
+  // Garantía del ingreso mínimo integral: el NETO (después de IVSS, RPE y FAOV) no puede quedar por debajo
+  // del mínimo del período. Si las deducciones lo bajan, se aumenta el complemento no salarial.
+  if (cfg.oficina_garantiza_ingreso_minimo && tasa > 0) {
+    const minimoVes = roundHalfUp2(minimoUsd * tasa);
+    for (let i = 0; i < 5; i++) {
+      const neto = roundHalfUp2(salarioPeriodoVes + cestaticketVes + complementoVes - deducciones.totalTrabajadorVes);
+      const falta = roundHalfUp2(minimoVes - neto);
+      if (falta <= 0) break;
+      complementoVes = roundHalfUp2(complementoVes + falta);
+      garantiaNetaAplicada = true;
+      deducciones = calcularDed(complementoVes);
+    }
+  }
+  const complementoFinalUsd = tasa > 0 ? vesAUsd(complementoVes, tasa) : complementoGarantiaUsd;
+
+  const brutoVes = roundHalfUp2(salarioPeriodoVes + cestaticketVes + complementoVes);
   const netoVes = roundHalfUp2(brutoVes - deducciones.totalTrabajadorVes);
   return {
     salarioPeriodoVes,
     salarioPeriodoUsd: salarioUsd,
     cestaticketUsd,
     cestaticketVes,
-    complementoGarantiaUsd,
-    complementoGarantiaVes,
-    ingresoIntegralUsd: roundHalfUp2(salarioUsd + cestaticketUsd + complementoGarantiaUsd),
+    complementoGarantiaUsd: complementoFinalUsd,
+    complementoGarantiaVes: complementoVes,
+    garantiaNetaAplicada,
+    ingresoIntegralUsd: roundHalfUp2(salarioUsd + cestaticketUsd + complementoFinalUsd),
     brutoVes,
     brutoUsd: vesAUsd(brutoVes, tasa),
     deducciones,

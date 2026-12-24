@@ -132,7 +132,7 @@ export async function calcularNominaOficina(
   db: SupabaseClient,
   opts: { frecuencia?: string | null; fecha?: string | null; entidadId?: string | null },
 ): Promise<NominaOficinaRespuesta> {
-  const frecuencia: FrecuenciaNominaOficina = esFrecuenciaOficina(opts.frecuencia) ? opts.frecuencia : 'quincenal';
+  const frecuencia: FrecuenciaNominaOficina = esFrecuenciaOficina(opts.frecuencia) ? opts.frecuencia : 'semanal';
   const fecha = (opts.fecha ?? '').slice(0, 10) || new Date().toISOString().slice(0, 10);
   const entidadId = (opts.entidadId ?? '').trim() || null;
 
@@ -300,6 +300,7 @@ export function bufferExcelNominaOficina(r: NominaOficinaRespuesta): Buffer {
   const resumen = [
     ['Nómina del personal de oficina (LOTTT)'],
     ['Período', r.periodo.etiqueta],
+    ['Fecha de pago', r.periodo.fechaPago],
     ['Entidad', entidad],
     ['Tasa BCV (Bs/USD)', r.tasa_bcv, r.tasa_bcv_fecha],
     [],
