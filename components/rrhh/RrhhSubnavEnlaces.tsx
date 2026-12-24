@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { ClipboardList, FileText, QrCode, UserRound, Users, CalendarCheck, Wallet } from 'lucide-react';
+import { ClipboardList, FileText, QrCode, UserRound, Users, CalendarCheck, Wallet, Briefcase } from 'lucide-react';
 import { hrefListaContratosExpress } from '@/lib/talento/hrefListaContratosExpress';
 import { leerProyectoRrhhContexto } from '@/lib/rrhh/proyectoRrhhContexto';
 import { hrefCaptacion, hrefRrhhHub, hrefSolicitudPersonalObrero } from '@/lib/rrhh/hrefSolicitudPersonal';
@@ -38,19 +38,20 @@ export default function RrhhSubnavEnlaces({ proyectoModuloId = null, className =
     ? `/rrhh/asistencia?proyecto_id=${encodeURIComponent(mod)}`
     : '/rrhh/asistencia';
 
+  const activoOficina = path.startsWith('/rrhh/nomina-oficina');
   const enHub = path.startsWith('/rrhh/hojas-vida') && !path.includes('/archivo');
   const vista = (search.get('vista') ?? '').trim();
   const activoSolicitar = path.startsWith('/rrhh/solicitud-personal');
   const activoCandidatos = enHub && (vista === 'candidatos' || vista === '');
   const activoContratos =
     path.startsWith('/rrhh/contrato-trabajo-obrero') || path.startsWith('/rrhh/contratos-obra');
-  const activoNomina = path.startsWith('/rrhh/nomina');
+  const activoNomina = path.startsWith('/rrhh/nomina') && !activoOficina;
   const activoCaptacion = path.startsWith('/rrhh/captacion');
   const activoTrabajadores = path.startsWith('/rrhh/trabajadores');
   const activoAsistencia = path.startsWith('/rrhh/asistencia');
 
   return (
-    <nav className={`grid grid-cols-3 gap-2 sm:grid-cols-7 ${className}`.trim()} aria-label="Acciones RRHH">
+    <nav className={`grid grid-cols-3 gap-2 sm:grid-cols-8 ${className}`.trim()} aria-label="Acciones RRHH">
       <Link
         href={hrefSolicitar}
         className={btnActivo(
@@ -105,6 +106,17 @@ export default function RrhhSubnavEnlaces({ proyectoModuloId = null, className =
       >
         <Wallet className="h-3.5 w-3.5 shrink-0" aria-hidden />
         Nómina
+      </Link>
+      <Link
+        href="/rrhh/nomina-oficina"
+        className={btnActivo(
+          activoOficina,
+          'border-sky-500/40 bg-sky-950/35 text-sky-100 hover:bg-sky-900/50',
+          'border-sky-300/70 bg-sky-600/40 text-white',
+        )}
+      >
+        <Briefcase className="h-3.5 w-3.5 shrink-0" aria-hidden />
+        Nómina oficina
       </Link>
       <Link
         href={hrefTrabajadores}
