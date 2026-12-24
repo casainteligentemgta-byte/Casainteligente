@@ -141,7 +141,7 @@ export function normalizarTipo(raw: unknown): TipoTrabajador | null {
 
 export function normalizarFrecuencia(raw: unknown, tipo: TipoTrabajador): FrecuenciaPago | null {
   const t = sinAcentos(String(raw ?? ''));
-  if (!t) return tipo === 'oficina' ? 'quincenal' : 'semanal';
+  if (!t) return 'semanal';
   if (t.startsWith('seman')) return 'semanal';
   if (t.startsWith('quincen')) return 'quincenal';
   if (t.startsWith('mens')) return 'mensual';
@@ -270,7 +270,7 @@ export function validarRegistro(e: EntradaRegistro, cat: Catalogos): RegistroVal
     pago_movil: s(e.pago_movil),
     fecha_ingreso: fechaIngreso || null,
     modalidad: modalidad ?? (tipoEf === 'oficina' ? 'ley' : 'paquete'),
-    frecuencia_pago: frecuencia ?? (tipoEf === 'oficina' ? 'quincenal' : 'semanal'),
+    frecuencia_pago: frecuencia ?? 'semanal',
     salario_mensual: salarioMensual,
     salario_mensual_moneda: moneda,
     errores,

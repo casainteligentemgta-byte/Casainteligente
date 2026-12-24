@@ -90,7 +90,7 @@ export default function NuevoTrabajadorClient() {
     setTipo(t);
     if (t === 'oficina') {
       setModalidad('ley');
-      setFrecuencia('quincenal');
+      setFrecuencia('semanal');
     } else {
       setModalidad('paquete');
       setFrecuencia('semanal');

@@ -32,13 +32,13 @@ test('código de cargo obligatorio y cédula con E', () => {
   assert.equal(v.cedula, 'E-81234567');
 });
 
-test('oficina: cargo y salario mensual, quincenal y ley por defecto', () => {
+test('oficina: cargo y salario mensual, semanal y ley por defecto', () => {
   const v = validarRegistro(
     { nombre: 'Carla Díaz', cedula: 'V-9999999', tipo: 'oficina', cargo_oficina: 'Contadora', entidad: 'DIMAQUINAS', fecha_ingreso: '2026-02-01', salario_mensual: '1.500,50' },
     cat,
   );
   assert.deepEqual(v.errores, []);
-  assert.equal(v.frecuencia_pago, 'quincenal');
+  assert.equal(v.frecuencia_pago, 'semanal');
   assert.equal(v.modalidad, 'ley');
   assert.equal(v.salario_mensual, 1500.5);
 });
