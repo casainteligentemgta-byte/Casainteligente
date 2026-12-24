@@ -27,6 +27,8 @@ export const RUTAS_PUBLICAS = [
   '/control-obra/demo',
   '/control-obra/publico',
   '/muestra-control-obra',
+  // Enlace de hoja de vida + test por cargo (token del enlace de RRHH).
+  '/postulacion',
 ];
 
 /** Piden sesión: sin ella se redirige a /login. */
@@ -170,6 +172,8 @@ export const APIS_DEL_CANDIDATO = [
   '/api/registro/contrato-laboral',
   // Examen con el token de la invitación
   '/api/talento/examen',
+  // Hoja de vida + test por cargo: valida el token del enlace en cada llamada.
+  '/api/postulacion',
 ];
 
 /** ¿Esta ruta de API debe rechazar a quien llama sin sesión? */
