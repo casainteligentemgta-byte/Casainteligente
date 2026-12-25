@@ -9,6 +9,8 @@ import { tipoVacantePorNivel } from '@/lib/constants/cargosObreros';
 import { registrarEtapa } from '@/lib/rrhh/captacion/server';
 import { cargoPostulacionPorCodigo } from '@/lib/rrhh/postulaciones/cargosPostulacion';
 import type { HojaVidaPostulacion } from '@/lib/rrhh/postulaciones/postulacionesLogica';
+import { generarContratoTrabajoObrero } from '@/lib/talento/generarContratoTrabajoObrero';
+import { signedUrlContratoLaboralBucket } from '@/lib/talento/contratoLaboralRegistroStorage';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -60,14 +62,53 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     const { data: en } = await admin.client.from('ci_entidades').select('nombre').eq('id', entId).maybeSingle();
     entidadNombre = (en as { nombre?: string } | null)?.nombre ?? null;
   }
-  return NextResponse.json({ postulacion: { ...p, archivos, entidad_nombre: entidadNombre }, empleado: existente });
+  const { data: aud } = await admin.client
+    .from('rrhh_postulacion_auditoria')
+    .select('id,actor_id,accion,cambios,created_at')
+    .eq('postulacion_id', id)
+    .order('created_at', { ascending: false })
+    .limit(100);
+  let obraNombre: string | null = null;
+  const proyId = (p as { proyecto_id?: string | null }).proyecto_id;
+  if (proyId) {
+    const { data: pr } = await admin.client.from('ci_proyectos').select('nombre').eq('id', proyId).maybeSingle();
+    obraNombre = (pr as { nombre?: string } | null)?.nombre ?? null;
+  }
+  const { data: tab } = await admin.client
+    .from('ci_config_nomina')
+    .select('id,cargo_codigo,cargo_nombre,salario_base_mensual,cestaticket_mensual,nivel_salarial')
+    .limit(300);
+  const tabulador = ((tab ?? []) as Array<Record<string, unknown>>)
+    .filter((t) => t.cargo_codigo)
+    .map((t) => ({
+      id: t.id,
+      cargo_codigo: String(t.cargo_codigo),
+      cargo_nombre: t.cargo_nombre ?? null,
+      salario_base_mensual: t.salario_base_mensual != null ? Number(t.salario_base_mensual) : null,
+      cestaticket_mensual: t.cestaticket_mensual != null ? Number(t.cestaticket_mensual) : null,
+      salario_semanal: t.salario_base_mensual != null ? Math.round((Number(t.salario_base_mensual) / 4) * 100) / 100 : null,
+    }));
+  let contratoUrl: string | null = null;
+  const cpath = (p as { contrato_pdf_path?: string | null }).contrato_pdf_path;
+  if (cpath) {
+    const su = await signedUrlContratoLaboralBucket(admin.client, cpath, 3600).catch(() => null);
+    contratoUrl = su && 'url' in su ? su.url : null;
+  }
+  return NextResponse.json({
+    postulacion: { ...p, archivos, entidad_nombre: entidadNombre, obra_nombre: obraNombre },
+    empleado: existente,
+    auditoria: aud ?? [],
+    contrato_url: contratoUrl,
+    tabulador,
+  });
 }
 
 function hojaParaEmpleado(p: Post, previa: unknown): Record<string, unknown> {
   const base = previa && typeof previa === 'object' && !Array.isArray(previa) ? { ...(previa as Record<string, unknown>) } : {};
   const hv = p.hoja_vida;
   const dpPrev = (base.datosPersonales && typeof base.datosPersonales === 'object' ? base.datosPersonales : {}) as Record<string, unknown>;
-  const foto = (p.archivos ?? []).find((a) => a.tipo === 'foto');
+  const selfiePost = (p.archivos ?? []).find((a) => a.tipo === 'selfie');
+  const foto = (p.archivos ?? []).find((a) => a.tipo === 'foto') ?? selfiePost;
   const fotoCed = (p.archivos ?? []).find((a) => a.tipo === 'cedula');
   return {
     ...base,
@@ -93,6 +134,9 @@ function hojaParaEmpleado(p: Post, previa: unknown): Record<string, unknown> {
       hoja_vida: hv,
       foto_path: foto?.path ?? null,
       cedula_path: fotoCed?.path ?? null,
+      selfie_path: (p as { selfie_path?: string | null }).selfie_path ?? selfiePost?.path ?? null,
+      consentimiento_biometrico: (p as { consentimiento_biometrico?: boolean }).consentimiento_biometrico ?? false,
+      consentimiento_biometrico_at: (p as { consentimiento_biometrico_at?: string | null }).consentimiento_biometrico_at ?? null,
       vinculada_at: new Date().toISOString(),
     },
   };
@@ -115,7 +159,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const actorId = (acceso as { userId?: string | null }).userId ?? null;
   const { id } = await ctx.params;
 
-  let b: { accion?: string; empleado_id?: string; cargo_codigo?: string; cargo_oficina?: string; entidad_id?: string; modalidad?: string; nota?: string };
+  let b: { accion?: string; empleado_id?: string; cargo_codigo?: string; cargo_oficina?: string; entidad_id?: string; modalidad?: string; nota?: string; motivo?: string; cambios?: Record<string, unknown>; proyecto_id?: string; fecha_ingreso?: string; generar_contrato?: boolean };
   try {
     b = await req.json();
   } catch {
@@ -131,7 +175,21 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const accion = String(b.accion ?? '');
   if (accion === 'aprobar' || accion === 'rechazar' || accion === 'recibida') {
     const estado = accion === 'aprobar' ? 'aprobada' : accion === 'rechazar' ? 'rechazada' : 'recibida';
-    const { error } = await db.from('rrhh_postulaciones').update({ estado, ...revision } as never).eq('id', id);
+    const upd: Record<string, unknown> = { estado, ...revision };
+    if (accion === 'rechazar') upd.motivo_rechazo = String(b.motivo ?? '').trim().slice(0, 1000) || null;
+    if (accion === 'recibida') upd.motivo_rechazo = null;
+    let { error } = await db.from('rrhh_postulaciones').update(upd as never).eq('id', id);
+    if (error && /motivo_rechazo/.test(error.message)) {
+      ({ error } = await db.from('rrhh_postulaciones').update({ estado, ...revision } as never).eq('id', id));
+    }
+    if (!error && p.estado !== estado) {
+      await db.from('rrhh_postulacion_auditoria').insert({
+        postulacion_id: id,
+        actor_id: actorId,
+        accion,
+        cambios: [{ campo: 'estado', antes: p.estado, despues: estado }, ...(accion === 'rechazar' && upd.motivo_rechazo ? [{ campo: 'motivo_rechazo', antes: null, despues: upd.motivo_rechazo }] : [])],
+      } as never);
+    }
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({ ok: true, estado });
   }
@@ -142,6 +200,80 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       .eq('id', id);
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({ ok: true });
+  }
+
+  if (accion === 'editar') {
+    const cambiosIn = b.cambios && typeof b.cambios === 'object' ? b.cambios : {};
+    const upd: Record<string, unknown> = {};
+    const registro: Array<{ campo: string; antes: unknown; despues: unknown }> = [];
+    const limpio = (v: unknown, max: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+    for (const [k, max] of [['nombre_completo', 160], ['telefono', 30], ['email', 120]] as Array<[string, number]>) {
+      if (k in cambiosIn) {
+        const v = limpio(cambiosIn[k], max) || null;
+        if (k === 'nombre_completo' && (!v || v.length < 3)) return NextResponse.json({ error: 'El nombre no puede quedar vacío.' }, { status: 400 });
+        if (((p as Record<string, unknown>)[k] ?? null) !== v) {
+          upd[k] = v;
+          registro.push({ campo: k, antes: (p as Record<string, unknown>)[k] ?? null, despues: v });
+        }
+      }
+    }
+    if ('cedula' in cambiosIn) {
+      const ced = limpio(cambiosIn.cedula, 20).toUpperCase();
+      const dig = ced.replace(/\D/g, '').replace(/^0+/, '');
+      if (dig.length < 5) return NextResponse.json({ error: 'La cédula no es válida.' }, { status: 400 });
+      if (ced !== p.cedula) {
+        upd.cedula = ced;
+        upd.cedula_digitos = dig;
+        registro.push({ campo: 'cedula', antes: p.cedula, despues: ced });
+      }
+    }
+    // Hoja de vida: rutas tipo «datosPersonales.celular» o «gaceta.datosPersonales.celular».
+    const hojaIn = cambiosIn.hoja && typeof cambiosIn.hoja === 'object' ? (cambiosIn.hoja as Record<string, unknown>) : {};
+    const hoja = JSON.parse(JSON.stringify(p.hoja_vida ?? {})) as Record<string, unknown>;
+    for (const [ruta, valor] of Object.entries(hojaIn)) {
+      if (!/^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+){0,3}$/.test(ruta)) continue;
+      const partes = ruta.split('.');
+      let cur: Record<string, unknown> = hoja;
+      for (let i = 0; i < partes.length - 1; i++) {
+        const sig = cur[partes[i]];
+        if (!sig || typeof sig !== 'object' || Array.isArray(sig)) cur[partes[i]] = {};
+        cur = cur[partes[i]] as Record<string, unknown>;
+      }
+      const ult = partes[partes.length - 1];
+      const antes = cur[ult] ?? null;
+      const despues = typeof valor === 'string' ? valor.trim().slice(0, 1000) : valor;
+      if (JSON.stringify(antes) !== JSON.stringify(despues)) {
+        cur[ult] = despues;
+        registro.push({ campo: 'hoja.' + ruta, antes, despues });
+      }
+    }
+    const rpIn = cambiosIn.respuestas_plantilla && typeof cambiosIn.respuestas_plantilla === 'object' ? (cambiosIn.respuestas_plantilla as Record<string, unknown>) : {};
+    if (Object.keys(rpIn).length) {
+      const rp = { ...(((p as { respuestas_plantilla?: Record<string, unknown> }).respuestas_plantilla) ?? {}) };
+      for (const [k, v] of Object.entries(rpIn)) {
+        if (!/^[a-zA-Z0-9_]+$/.test(k)) continue;
+        const despues = String(v ?? '').trim().slice(0, 1000);
+        if (String(rp[k] ?? '') !== despues) {
+          registro.push({ campo: 'plantilla.' + k, antes: rp[k] ?? null, despues });
+          rp[k] = despues;
+        }
+      }
+      upd.respuestas_plantilla = rp;
+    }
+    if (registro.some((r) => r.campo.startsWith('hoja.'))) upd.hoja_vida = hoja;
+    if (!registro.length) return NextResponse.json({ ok: true, sin_cambios: true });
+    upd.updated_at = ahora;
+    upd.editado_por = actorId;
+    upd.editado_at = ahora;
+    let { error } = await db.from('rrhh_postulaciones').update(upd as never).eq('id', id);
+    if (error && /editado_/.test(error.message)) {
+      delete upd.editado_por;
+      delete upd.editado_at;
+      ({ error } = await db.from('rrhh_postulaciones').update(upd as never).eq('id', id));
+    }
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    const { error: errAud } = await db.from('rrhh_postulacion_auditoria').insert({ postulacion_id: id, actor_id: actorId, accion: 'editar', cambios: registro } as never);
+    return NextResponse.json({ ok: true, cambios: registro.length, auditoria: !errAud });
   }
 
   if (accion === 'vincular') {
@@ -203,6 +335,16 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       const { data: ent } = await db.from('ci_entidades').select('id').eq('id', entidadReg).maybeSingle();
       if (!ent) return NextResponse.json({ error: 'La empresa elegida no existe.' }, { status: 400 });
     }
+    const proyectoReg = String(b.proyecto_id ?? '').trim() || (p as { proyecto_id?: string | null }).proyecto_id || '';
+    if (proyectoReg) {
+      if (!/^[0-9a-f-]{36}$/i.test(proyectoReg)) return NextResponse.json({ error: 'La obra elegida no es válida.' }, { status: 400 });
+      const { data: pr } = await db.from('ci_proyectos').select('id').eq('id', proyectoReg).maybeSingle();
+      if (!pr) return NextResponse.json({ error: 'La obra elegida no existe.' }, { status: 400 });
+    } else if (!esOficina) {
+      return NextResponse.json({ error: 'Elige la obra donde trabajará el obrero (así aparece en su nómina semanal).' }, { status: 400 });
+    }
+    const fechaIngreso = String(b.fecha_ingreso ?? '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaIngreso)) return NextResponse.json({ error: 'Indica la fecha de ingreso.' }, { status: 400 });
     const hv = p.hoja_vida;
     const token = randomUUID();
     const row: Record<string, unknown> = {
@@ -220,6 +362,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       contacto_emergencia_nombre: hv.contacto?.emergenciaNombre || null,
       contacto_emergencia_telefono: hv.contacto?.emergenciaTelefono || null,
       entidad_id: entidadReg || null,
+      proyecto_modulo_id: proyectoReg || null,
       cargo_codigo: cargoCodigo,
       cargo_nombre: cargoNombre,
       cargo_nivel: nivel,
@@ -250,6 +393,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         empleado_id: empId,
         entidad_id: entidadReg || null,
         modalidad_override: esOficina ? 'ley' : modalidadReg,
+        fecha_ingreso: fechaIngreso,
         updated_by: actorId,
       } as never,
       { onConflict: 'empleado_id' },
@@ -261,8 +405,67 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       actorId,
       nota: `Aprobado desde postulación por enlace (${p.cargo_codigo} ${p.cargo_nombre}, test ${p.puntaje}/${p.puntaje_max}).`,
     });
-    await db.from('rrhh_postulaciones').update({ estado: 'registrada', empleado_id: empId, ...revision } as never).eq('id', id);
-    return NextResponse.json({ ok: true, empleado_id: empId });
+    // Contrato de trabajo del obrero (el mismo generador de «contratos rápidos»).
+    let contrato: { id: string; pdf_storage_path: string; signed_url: string | null } | null = null;
+    let contratoError: string | null = null;
+    if (!esOficina && b.generar_contrato !== false && proyectoReg) {
+      const { data: cfg } = await db
+        .from('ci_config_nomina')
+        .select('id,cargo_codigo')
+        .eq('cargo_codigo', cargoCodigo)
+        .limit(1)
+        .maybeSingle();
+      const cfgId = (cfg as { id?: string } | null)?.id;
+      if (!cfgId) contratoError = 'No hay fila del tabulador (ci_config_nomina) para el cargo ' + cargoCodigo + '; el contrato no se generó.';
+      else {
+        const hvx = hv as unknown as { datosPersonales?: Record<string, string> };
+        const rc = await generarContratoTrabajoObrero(
+          db,
+          {
+            proyecto_id: proyectoReg,
+            config_nomina_id: cfgId,
+            obrero_nombre: p.nombre_completo,
+            obrero_cedula: p.cedula,
+            obrero_direccion: hvx.datosPersonales?.direccion || null,
+            estado_civil: hvx.datosPersonales?.estadoCivil || null,
+            nacionalidad: hvx.datosPersonales?.nacionalidad || null,
+            entidad_patrono_id: entidadReg || null,
+            fecha_ingreso: fechaIngreso,
+            formalizado_empleado_id: empId,
+          },
+          { createdBy: actorId },
+        );
+        if (rc.ok) contrato = { id: rc.id, pdf_storage_path: rc.pdf_storage_path, signed_url: rc.signed_url };
+        else contratoError = rc.error;
+      }
+    }
+    const updPost: Record<string, unknown> = { estado: 'registrada', empleado_id: empId, ...revision };
+    if (contrato) {
+      updPost.contrato_id = contrato.id;
+      updPost.contrato_pdf_path = contrato.pdf_storage_path;
+    }
+    const { error: errPost } = await db.from('rrhh_postulaciones').update(updPost as never).eq('id', id);
+    if (errPost && contrato) await db.from('rrhh_postulaciones').update({ estado: 'registrada', empleado_id: empId, ...revision } as never).eq('id', id);
+    await db.from('rrhh_postulacion_auditoria').insert({
+      postulacion_id: id,
+      actor_id: actorId,
+      accion: 'registrar',
+      cambios: [
+        { campo: 'estado', antes: p.estado, despues: 'registrada' },
+        { campo: 'obra', antes: null, despues: proyectoReg || null },
+        { campo: 'empresa', antes: null, despues: entidadReg || null },
+        { campo: 'fecha_ingreso', antes: null, despues: fechaIngreso },
+        { campo: 'cargo', antes: p.cargo_codigo, despues: cargoCodigo },
+        { campo: 'modalidad', antes: null, despues: esOficina ? 'ley' : modalidadReg },
+      ],
+    } as never);
+    return NextResponse.json({
+      ok: true,
+      empleado_id: empId,
+      contrato_url: contrato?.signed_url ?? null,
+      contrato_error: contratoError,
+      contrato_omitido: esOficina ? 'Personal de oficina o técnico: no se genera contrato de obrero.' : null,
+    });
   }
 
   return NextResponse.json({ error: 'Acción no reconocida.' }, { status: 400 });

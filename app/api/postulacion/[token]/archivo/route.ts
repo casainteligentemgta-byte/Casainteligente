@@ -44,10 +44,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
   const tipo = String(form.get('tipo') ?? '');
   if (!(file instanceof File)) return NextResponse.json({ error: 'No se recibió el archivo.' }, { status: 400 });
   const esCampo = /^campo_c_[a-zA-Z0-9_]{1,50}$/.test(tipo);
-  if (!['foto', 'cedula', 'cv'].includes(tipo) && !esCampo) return NextResponse.json({ error: 'Tipo de archivo inválido.' }, { status: 400 });
+  if (!['foto', 'selfie', 'cedula', 'cv'].includes(tipo) && !esCampo) return NextResponse.json({ error: 'Tipo de archivo inválido.' }, { status: 400 });
   if (file.size > MAX_BYTES) return NextResponse.json({ error: 'El archivo pesa más de 6 MB.' }, { status: 413 });
   const ext = MIMES[file.type];
-  if (!ext || (tipo !== 'cv' && !esCampo && ext === 'pdf')) {
+  if (!ext || (tipo !== 'cv' && !esCampo && ext === 'pdf') || (tipo === 'selfie' && !file.type.startsWith('image/'))) {
     return NextResponse.json({ error: 'Formato no permitido. Usa una foto (JPG, PNG) o, para el CV, un PDF.' }, { status: 415 });
   }
 

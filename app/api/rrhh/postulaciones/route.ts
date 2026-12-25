@@ -11,7 +11,7 @@ import {
   HINT_MIGRACION_438,
   type EnlaceRow,
 } from '@/lib/rrhh/postulaciones/postulacionesServer';
-import { esTipoPersonal, nombreTipoPersonal } from '@/lib/rrhh/postulaciones/plantillasHojaVida';
+import { esCategoria, nombreCategoria, type CategoriaReclutamiento } from '@/lib/rrhh/postulaciones/categoriasReclutamiento';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -23,7 +23,7 @@ function conUrl(e: EnlaceRow, base: string) {
     url: base + '/postulacion/' + e.token,
     cargo_nombre: c?.nombre ?? null,
     vencido: enlaceVencido(e),
-    tipo_personal_nombre: nombreTipoPersonal(e.tipo_personal) || null,
+    tipo_personal_nombre: nombreCategoria(e.categoria ?? e.tipo_personal) || null,
   };
 }
 
@@ -45,6 +45,7 @@ export async function GET(req: Request) {
     db.from('rrhh_test_preguntas').select('familia,activa').limit(5000),
     db.from('ci_entidades').select('id,nombre').order('nombre').limit(300),
   ]);
+  const proy = await db.from('ci_proyectos').select('id,nombre,entidad_id').order('nombre').limit(500);
   const err = enl.error ?? pos.error ?? preg.error;
   if (err) {
     return NextResponse.json(
@@ -81,13 +82,21 @@ export async function GET(req: Request) {
     entidad_nombre: p.entidad_id ? nomEnt.get(String(p.entidad_id)) ?? null : null,
     tipo_personal: p.tipo_personal ?? null,
     formato: p.formato ?? null,
+    categoria: p.categoria ?? p.tipo_personal ?? null,
+    proyecto_id: p.proyecto_id ?? null,
+    colores_dominante: p.colores_dominante ?? null,
+    motivo_rechazo: p.motivo_rechazo ?? null,
   }));
+  const proyectos = ((proy.data ?? []) as Array<{ id: string; nombre: string | null; entidad_id: string | null }>).map((x) => ({ id: x.id, nombre: x.nombre ?? 'Obra', entidad_id: x.entidad_id }));
+  const nomProy = new Map(proyectos.map((x) => [x.id, x.nombre]));
   return NextResponse.json({
     enlaces: ((enl.data ?? []) as EnlaceRow[]).map((e) => ({
       ...conUrl(e, base),
       entidad_nombre: e.entidad_id ? nomEnt.get(e.entidad_id) ?? null : null,
+      obra_nombre: e.proyecto_id ? nomProy.get(e.proyecto_id) ?? null : null,
     })),
     entidades,
+    proyectos,
     postulaciones,
     preguntas_por_familia: conteo,
     familias: FAMILIAS_TEST,
@@ -107,7 +116,7 @@ export async function POST(req: Request) {
   if (!acceso.ok) return acceso.response;
   const admin = supabaseAdminForRoute();
   if (!admin.ok) return admin.response;
-  let b: { tipo?: string; cargo_codigo?: string; etiqueta?: string; entidad_id?: string; tipo_personal?: string; vence_el?: string | null };
+  let b: { tipo?: string; cargo_codigo?: string; etiqueta?: string; entidad_id?: string; tipo_personal?: string; categoria?: string; proyecto_id?: string; vence_el?: string | null };
   try {
     b = await req.json();
   } catch {
@@ -117,9 +126,20 @@ export async function POST(req: Request) {
   if (vence && !FECHA.test(vence)) return NextResponse.json({ error: 'La fecha de vencimiento no es válida.' }, { status: 400 });
 
   if (b.tipo === 'entidad_tipo') {
-    const entidadId = String(b.entidad_id ?? '').trim();
-    if (!UUID.test(entidadId)) return NextResponse.json({ error: 'Elige la empresa (entidad).' }, { status: 400 });
-    if (!esTipoPersonal(b.tipo_personal)) return NextResponse.json({ error: 'Elige el tipo de personal: obreros, técnicos u oficina.' }, { status: 400 });
+    let entidadId = String(b.entidad_id ?? '').trim();
+    const proyectoId = String(b.proyecto_id ?? '').trim();
+    const categoria = String(b.categoria ?? b.tipo_personal ?? '').trim();
+    let nombreObra = '';
+    if (proyectoId) {
+      if (!UUID.test(proyectoId)) return NextResponse.json({ error: 'La obra elegida no es válida.' }, { status: 400 });
+      const { data: pr } = await admin.client.from('ci_proyectos').select('id,nombre,entidad_id').eq('id', proyectoId).maybeSingle();
+      if (!pr) return NextResponse.json({ error: 'La obra elegida no existe.' }, { status: 400 });
+      const p = pr as { nombre: string | null; entidad_id: string | null };
+      nombreObra = p.nombre ?? '';
+      if (!entidadId && p.entidad_id) entidadId = p.entidad_id;
+    }
+    if (!UUID.test(entidadId)) return NextResponse.json({ error: 'Elige la empresa (entidad) o una obra que tenga empresa.' }, { status: 400 });
+    if (!esCategoria(categoria)) return NextResponse.json({ error: 'Elige la categoría: obreros, obreros de confianza, empleados, técnicos u oficina.' }, { status: 400 });
     const { data: ent } = await admin.client.from('ci_entidades').select('id,nombre').eq('id', entidadId).maybeSingle();
     if (!ent) return NextResponse.json({ error: 'La empresa elegida no existe.' }, { status: 400 });
     const nombreEnt = (ent as { nombre: string }).nombre;
@@ -129,9 +149,11 @@ export async function POST(req: Request) {
         token: randomBytes(18).toString('base64url'),
         tipo: 'entidad_tipo',
         entidad_id: entidadId,
-        tipo_personal: b.tipo_personal,
+        tipo_personal: categoria as CategoriaReclutamiento,
+        categoria,
+        proyecto_id: proyectoId || null,
         vence_el: vence || null,
-        etiqueta: String(b.etiqueta ?? '').trim().slice(0, 120) || nombreEnt + ' – ' + nombreTipoPersonal(b.tipo_personal),
+        etiqueta: String(b.etiqueta ?? '').trim().slice(0, 120) || [nombreEnt, nombreObra, nombreCategoria(categoria)].filter(Boolean).join(' – '),
         created_by: (acceso as { userId?: string | null }).userId ?? null,
       } as never)
       .select('*')
