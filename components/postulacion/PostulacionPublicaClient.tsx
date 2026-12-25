@@ -530,7 +530,7 @@ export default function PostulacionPublicaClient({ token }: { token: string }) {
 
 function Marco({ children, subtitulo }: { children: React.ReactNode; subtitulo?: string | null }) {
   return (
-    <div className="min-h-screen bg-zinc-100 pb-16 text-zinc-900">
+    <div className="registro-campos min-h-screen bg-zinc-100 pb-16 text-zinc-900">
       <header className="bg-sky-700 px-4 py-5 text-white">
         <div className="mx-auto max-w-xl">
           <p className="text-xs font-semibold uppercase tracking-wider text-sky-100">{subtitulo || 'Casa Inteligente C.A.'}</p>

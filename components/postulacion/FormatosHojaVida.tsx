@@ -1,3 +1,5 @@
+import CampoParentesco from '@/components/registro/CampoParentesco';
+import { OPCIONES_TIPO_SANGRE, esTipoSangreConocido, valorSelectTipoSangre } from '@/lib/registro/tipoSangre';
 'use client';
 
 /** Piezas del formulario público: hoja de vida fija del obrero (Gaceta) y plantilla de técnico/oficina. */
@@ -356,9 +358,10 @@ export function HojaObreroGaceta({ paso, g, setG, e }: { paso: 1 | 2 | 3; g: Gac
           <label className={lab}>Fecha del examen médico<input type="date" className={inp} value={me.fechaExamenMedico} onChange={(ev) => setMe('fechaExamenMedico', ev.target.value)} /></label>
         </div>
         <label className={lab}>Tipo de sangre
-          <select className={inp} value={me.tipoSangre} onChange={(ev) => setMe('tipoSangre', ev.target.value)}>
-            <option value="">—</option>
-            {['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'].map((x) => <option key={x}>{x}</option>)}
+          <select className={inp} value={valorSelectTipoSangre(me.tipoSangre)} onChange={(ev) => setMe('tipoSangre', ev.target.value)}>
+            <option value="">Elige…</option>
+            {OPCIONES_TIPO_SANGRE.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}
+            {!esTipoSangreConocido(me.tipoSangre) ? <option value={me.tipoSangre}>{me.tipoSangre}</option> : null}
           </select>
         </label>
         <label className={lab}>Enfermedades padecidas<textarea className={inp} rows={2} value={me.enfermedadesPadecidas} onChange={(ev) => setMe('enfermedadesPadecidas', ev.target.value)} /></label>
@@ -382,7 +385,7 @@ export function HojaObreroGaceta({ paso, g, setG, e }: { paso: 1 | 2 | 3; g: Gac
               <input className={inp} placeholder="Apellido" value={f.apellido} onChange={(ev) => setG({ ...g, familiaresDependientes: g.familiaresDependientes.map((x, j) => (j === i ? { ...x, apellido: ev.target.value } : x)) })} />
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <input className={inp} placeholder="Parentesco" value={f.parentesco} onChange={(ev) => setG({ ...g, familiaresDependientes: g.familiaresDependientes.map((x, j) => (j === i ? { ...x, parentesco: ev.target.value } : x)) })} />
+              <CampoParentesco inputClassName={inp} value={f.parentesco} onChange={(v) => setG({ ...g, familiaresDependientes: g.familiaresDependientes.map((x, j) => (j === i ? { ...x, parentesco: v } : x)) })} />
               <input className={inp} type="date" value={f.fechaNacimiento} onChange={(ev) => setG({ ...g, familiaresDependientes: g.familiaresDependientes.map((x, j) => (j === i ? { ...x, fechaNacimiento: ev.target.value } : x)) })} />
             </div>
             <input className={inp} placeholder="Observaciones" value={f.observaciones} onChange={(ev) => setG({ ...g, familiaresDependientes: g.familiaresDependientes.map((x, j) => (j === i ? { ...x, observaciones: ev.target.value } : x)) })} />

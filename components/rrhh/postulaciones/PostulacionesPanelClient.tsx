@@ -1,5 +1,7 @@
 'use client';
 
+import { etiquetaTipoSangre } from '@/lib/registro/tipoSangre';
+
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BancoEntidad, PlantillasEditor } from './PlantillasYBancoEntidad';
@@ -720,7 +722,7 @@ function GacetaDetalle({ g }: { g?: Record<string, unknown> }) {
     ['Examen médico previo', SN(me.examenMedicoPrevio)],
     ['Efectuado por', s(me.efectuadoPor)],
     ['Fecha examen médico', s(me.fechaExamenMedico)],
-    ['Tipo de sangre', s(me.tipoSangre)],
+    ['Tipo de sangre', etiquetaTipoSangre(s(me.tipoSangre))],
     ['Enfermedades padecidas', s(me.enfermedadesPadecidas)],
     ['Incapacidades', s(me.incapacidadesFisicasOFuncionales)],
     ['Peso / estatura', [pm.peso, pm.estatura].map(s).filter(Boolean).join(' / ')],
