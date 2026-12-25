@@ -83,6 +83,7 @@ export async function GET(_req: Request, ctx: Ctx) {
       estado_proceso: row.estado_proceso,
       estatus_evaluacion: row.estatus_evaluacion,
       semaforo: row.semaforo,
+      perfil_color: row.perfil_color ?? null,
       token_registro: row.token_registro,
       foto_url: fotoUrl,
       cedula_foto_url: cedulaFoto,

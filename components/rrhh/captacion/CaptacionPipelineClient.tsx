@@ -32,6 +32,12 @@ type Candidato = {
   etapa: EtapaCandidato;
   entidad_id: string | null;
   obras: string[];
+  obra_nombres?: string[];
+  perfil_color?: string | null;
+  semaforo?: string | null;
+  hoja_lista?: boolean;
+  solicitud_personal?: boolean;
+  evaluacion?: string;
 };
 
 const card = 'rounded-2xl border border-white/[0.06] bg-white/[0.03] p-4';
@@ -283,7 +289,16 @@ export default function CaptacionPipelineClient() {
                 <p className="truncate text-sm font-semibold text-white">{c.nombre || 'Sin nombre'}</p>
                 <p className="truncate text-[11px] text-zinc-500">
                   {c.cedula || 'Sin cédula'} · {c.oficio || 'Sin oficio'}
-                  {c.obras.length > 1 ? ` · ${c.obras.length} obras` : ''}
+                  {c.obra_nombres?.length ? ` · ${c.obra_nombres.join(', ')}` : c.obras.length > 1 ? ` · ${c.obras.length} obras` : ''}
+                </p>
+                <p className="mt-1 flex flex-wrap gap-1 text-[10px] font-bold uppercase">
+                  {c.solicitud_personal ? <span className="rounded-full bg-violet-900/50 px-2 py-0.5 text-violet-200">Solicitud de personal</span> : null}
+                  {c.hoja_lista ? <span className="rounded-full bg-emerald-900/50 px-2 py-0.5 text-emerald-200">Hoja de vida lista</span> : null}
+                  {c.evaluacion === 'hecha' ? (
+                    <span className="rounded-full bg-amber-900/40 px-2 py-0.5 text-amber-100">
+                      Evaluado{c.perfil_color ? ` · perfil ${c.perfil_color}` : ''}{c.semaforo ? ` · semáforo ${c.semaforo}` : ''}
+                    </span>
+                  ) : null}
                 </p>
               </div>
               <span className="shrink-0 rounded-full border border-white/10 px-2 py-0.5 text-[10px] font-bold uppercase text-zinc-300">

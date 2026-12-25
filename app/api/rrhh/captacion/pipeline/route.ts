@@ -8,7 +8,7 @@ import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
 export const dynamic = 'force-dynamic';
 
 const EMP_SELECT =
-  'id,nombre_completo,cedula,documento,celular,telefono,cargo_codigo,cargo_nombre,estado_proceso,estado,estatus_evaluacion,semaforo,entidad_id,proyecto_modulo_id,recruitment_need_id,token_registro,created_at';
+  'id,nombre_completo,cedula,documento,celular,telefono,cargo_codigo,cargo_nombre,estado_proceso,estado,estatus_evaluacion,semaforo,perfil_color,entidad_id,proyecto_modulo_id,recruitment_need_id,token_registro,created_at';
 
 type Emp = {
   id: string;
@@ -23,6 +23,7 @@ type Emp = {
   estado: string | null;
   estatus_evaluacion: string | null;
   semaforo: string | null;
+  perfil_color: string | null;
   entidad_id: string | null;
   proyecto_modulo_id: string | null;
   recruitment_need_id: string | null;
@@ -110,11 +111,25 @@ export async function GET(req: Request) {
       cargo_codigo: principal.cargo_codigo,
       etapa,
       evaluacion: principal.estatus_evaluacion === 'completado' ? 'hecha' : principal.semaforo ?? '',
+      perfil_color: principal.perfil_color,
+      semaforo: principal.semaforo,
+      hoja_lista: principal.estado_proceso === 'cv_completado',
+      solicitud_personal: Boolean(principal.recruitment_need_id),
       entidad_id: principal.entidad_id,
       obras,
       whatsapp: principal.celular && !/pendiente/i.test(principal.celular) ? principal.celular : principal.telefono,
       created_at: principal.created_at,
     });
+  }
+
+  const obraIds = Array.from(new Set(candidatos.flatMap((c) => c.obras)));
+  const nomObra = new Map<string, string>();
+  if (obraIds.length) {
+    const { data: prs } = await db.from('ci_proyectos').select('id,nombre').in('id', obraIds);
+    for (const pr of (prs ?? []) as Array<{ id: string; nombre: string | null }>) nomObra.set(pr.id, pr.nombre ?? '');
+  }
+  for (const c of candidatos) {
+    (c as { obra_nombres?: string[] }).obra_nombres = c.obras.map((id) => nomObra.get(id) ?? '').filter(Boolean);
   }
 
   const { data: ents } = await db.from('ci_entidades').select('id,nombre').limit(200);

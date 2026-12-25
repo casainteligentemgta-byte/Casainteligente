@@ -38,13 +38,14 @@ type EmpRow = {
   estado: string | null;
   estatus_evaluacion: string | null;
   semaforo: string | null;
+  perfil_color: string | null;
   token_registro: string | null;
   recruitment_need_id: string | null;
   created_at: string;
 };
 
 const EMP_SELECT =
-  'id,nombre_completo,cedula,celular,telefono,cargo_codigo,cargo_nombre,estado_proceso,estado,estatus_evaluacion,semaforo,token_registro,recruitment_need_id,created_at';
+  'id,nombre_completo,cedula,celular,telefono,cargo_codigo,cargo_nombre,estado_proceso,estado,estatus_evaluacion,semaforo,perfil_color,token_registro,recruitment_need_id,created_at';
 
 /**
  * GET ?proyecto_id= → solicitudes de personal de la obra, sus enlaces abiertos (con y sin evaluación)
@@ -111,7 +112,7 @@ export async function GET(req: Request) {
       cargo_codigo: e.cargo_codigo,
       etapa,
       evaluacion,
-      resultado: evaluado ? (e.semaforo ?? e.estado ?? '') : '',
+      resultado: evaluado ? [e.perfil_color ? 'perfil ' + e.perfil_color : '', e.semaforo ? 'semáforo ' + e.semaforo : ''].filter(Boolean).join(' · ') || (e.estado ?? '') : '',
       enlace_hoja_vida: etapa === 'enlace_enviado' && token && base ? `${base}/reclutamiento/onboarding/${token}` : null,
       enlace_evaluacion:
         evaluacion === 'pendiente' && token && base ? `${base}/talento/evaluacion?token=${encodeURIComponent(token)}` : null,
