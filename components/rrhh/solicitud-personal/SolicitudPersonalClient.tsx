@@ -108,6 +108,7 @@ export default function SolicitudPersonalClient() {
   const [copiado, setCopiado] = useState<string | null>(null);
   /** Enlaces recién generados por persona, listos para tocar «WhatsApp». */
   const [enlaces, setEnlaces] = useState<Record<string, EnlaceListo>>({});
+  const [repetir, setRepetir] = useState<Record<string, string>>({});
   const [persona, setPersona] = useState<Record<string, { nombre: string; whatsapp: string; cedula: string; evaluacion: boolean }>>({});
   const [formAbierto, setFormAbierto] = useState<string | null>(null);
 
@@ -315,6 +316,21 @@ export default function SolicitudPersonalClient() {
     void cargar();
   };
 
+  const repetirTest = async (r: Registrado) => {
+    if (!window.confirm(`¿Pedir a ${r.nombre || 'esta persona'} que repita el test? El resultado anterior se guarda en su historial.`)) return;
+    setOcupado(r.id);
+    const j = await llamar('/api/rrhh/solicitudes-personal/repetir-test', {
+      method: 'POST',
+      body: JSON.stringify({ empleado_id: r.id }),
+    });
+    setOcupado(null);
+    if (!j) return;
+    const enlace = typeof j.enlace === 'string' ? j.enlace : '';
+    if (enlace) setRepetir((prev) => ({ ...prev, [r.id]: enlace }));
+    setAviso('Evaluación reiniciada. Copia el enlace o envíalo por WhatsApp.');
+    void cargar();
+  };
+
   const cambiarOficio = async (r: Registrado, codigo: string) => {
     if (!codigo) return;
     setOcupado(r.id);
@@ -392,6 +408,11 @@ export default function SolicitudPersonalClient() {
               <MessageCircle size={14} /> Reenviar evaluación
             </a>
           ) : null}
+          {r.evaluacion === 'hecha' && r.etapa !== 'descartado' && !repetir[r.id] ? (
+            <button type="button" disabled={trabajando} onClick={() => void repetirTest(r)} className={btnGhost}>
+              Repetir test
+            </button>
+          ) : null}
           {r.etapa === 'descartado' ? (
             <button type="button" disabled={trabajando} onClick={() => void accionPersona(r, 'reactivar')} className={btnGhost}>
               Reactivar
@@ -402,6 +423,30 @@ export default function SolicitudPersonalClient() {
             </button>
           )}
         </div>
+        {repetir[r.id] ? (
+          <div className="mt-2 space-y-2 rounded-lg border border-sky-500/30 bg-sky-500/10 p-2">
+            <p className="text-xs font-semibold text-sky-200">Enlace para repetir el test (vence en 7 días)</p>
+            <input
+              readOnly
+              value={repetir[r.id]}
+              onFocus={(e) => e.currentTarget.select()}
+              className="w-full min-w-0 rounded-lg border border-white/10 bg-black/40 px-2 py-1 text-xs text-white"
+            />
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => void copiar(repetir[r.id])} className={btnGhost}>
+                <Copy size={14} /> {copiado === repetir[r.id] ? 'Copiado' : 'Copiar enlace'}
+              </button>
+              <a
+                href={waA(r.whatsapp, mensajeEvaluacion(r.nombre, repetir[r.id]))}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`${btn} bg-emerald-500 text-black`}
+              >
+                <MessageCircle size={14} /> Enviar por WhatsApp
+              </a>
+            </div>
+          </div>
+        ) : null}
       </div>
     );
   };
