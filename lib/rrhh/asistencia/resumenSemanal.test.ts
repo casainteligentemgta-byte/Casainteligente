@@ -42,7 +42,7 @@ describe('resumen semanal de asistencia', () => {
     assert.equal(diasLaboradosDesdeResumen(r), 2);
   });
 
-  it('feriado bancario VE se cuenta aunque no esté marcado', () => {
+  it('Nochebuena (feriado LOTTT) se cuenta aunque no esté marcado', () => {
     // 2026-12-24 es Nochebuena (jueves) — semana lun 21
     const r = resumirSemanaEmpleado('e1', '2026-12-21', [
       { empleado_id: 'e1', fecha: '2026-12-21', estado: 'presente' },

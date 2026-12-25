@@ -29,6 +29,10 @@ export const RUTAS_PUBLICAS = [
   '/muestra-control-obra',
   // Enlace de hoja de vida + test por cargo (token del enlace de RRHH).
   '/postulacion',
+  // Kiosco de asistencia facial de la obra (token del kiosco).
+  '/asistencia/kiosco',
+  // Enlace de solo lectura del sindicato (token revocable).
+  '/sindicato',
 ];
 
 /** Piden sesión: sin ella se redirige a /login. */
@@ -133,6 +137,12 @@ export const APIS_SIN_SESION = [
   // App contable del suegro: pide la foto de una factura con su propio token
   // (LECTURA_SUEGRO_FOTOS_TOKEN) y solo recibe enlaces firmados temporales.
   '/api/externo/lectura-suegro',
+  // Kiosco de asistencia: valida el token del kiosco en cada llamada.
+  '/api/asistencia/kiosco',
+  // Terminal Hikvision: valida el secreto del equipo en cada llamada.
+  '/api/asistencia/hikvision',
+  // Enlace de solo lectura del sindicato: valida el token y registra el acceso.
+  '/api/sindicato',
 ];
 
 /** Abiertas solo en esa dirección exacta (lo que cuelga de ellas sí pide sesión). */

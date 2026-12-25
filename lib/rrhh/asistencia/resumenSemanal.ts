@@ -1,4 +1,5 @@
-import { esFeriadoBancarioVE, utcDesdeIso } from '@/lib/finanzas/feriadosBancariosVE';
+import { utcDesdeIso } from '@/lib/finanzas/feriadosBancariosVE';
+import { combinarFeriados, FERIADOS_LOTTT_RESPALDO } from '@/lib/rrhh/feriadosLaborales';
 import { domingoDeSemanaIso, lunesDeSemanaIso } from '@/lib/nomina/semanaIsoNomina';
 import {
   estadoCuentaComoLaborado,
@@ -66,10 +67,21 @@ function num(n: unknown): number {
   return Number.isFinite(v) ? v : 0;
 }
 
+/** Feriados LOTTT art. 184 de respaldo (cuando no se pasa la lista configurada). */
+export const FERIADOS_LOTTT_DEFECTO: ReadonlySet<string> = new Set(
+  Array.from(combinarFeriados('lottt', FERIADOS_LOTTT_RESPALDO).keys()),
+);
+
+/**
+ * `feriados`: lista configurada para la entidad (ver lib/rrhh/feriadosLaborales).
+ * Si no se pasa, se usan solo los feriados nacionales LOTTT art. 184.
+ * Ya no se usa el calendario bancario ni la marca `feriado` guardada, que se llenaba con ese calendario.
+ */
 export function resumirSemanaEmpleado(
   empleadoId: string,
   semanaInicio: string,
   marcas: MarcaResumen[],
+  feriados: ReadonlySet<string> = FERIADOS_LOTTT_DEFECTO,
 ): ResumenSemanalEmpleado {
   const lunes = lunesDeSemanaIso(semanaInicio);
   const domingo = domingoDeSemanaIso(lunes);
@@ -100,7 +112,7 @@ export function resumirSemanaEmpleado(
 
   for (const fecha of dias) {
     const m = porDia.get(fecha);
-    const feriadoCal = esFeriadoBancarioVE(fecha) || Boolean(m?.feriado);
+    const feriadoCal = feriados.has(fecha);
     if (feriadoCal) diasFeriado += 1;
 
     if (!m) {
@@ -161,9 +173,13 @@ export function resumirSemanaEmpleado(
   };
 }
 
-export function resumirSemanaObra(semanaInicio: string, marcas: MarcaResumen[]): ResumenSemanalEmpleado[] {
+export function resumirSemanaObra(
+  semanaInicio: string,
+  marcas: MarcaResumen[],
+  feriados: ReadonlySet<string> = FERIADOS_LOTTT_DEFECTO,
+): ResumenSemanalEmpleado[] {
   const ids = Array.from(new Set(marcas.map((m) => m.empleado_id).filter(Boolean)));
-  return ids.map((id) => resumirSemanaEmpleado(id, semanaInicio, marcas));
+  return ids.map((id) => resumirSemanaEmpleado(id, semanaInicio, marcas, feriados));
 }
 
 /** Prefill de días laborados para calcularSemanaObra (0–5, override manual). */

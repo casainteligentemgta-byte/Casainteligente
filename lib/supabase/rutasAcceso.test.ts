@@ -324,6 +324,12 @@ describe('toda ruta abierta del proyecto está revisada', () => {
       '/api/webhook-logs',
       // Foto de factura para la app contable del suegro: valida su propia clave (Bearer)
       '/api/externo/lectura-suegro/factura-foto',
+      // Asistencia facial: el kiosco valida su token, la terminal Hikvision su secreto por equipo
+      '/api/asistencia/kiosco/[token]',
+      '/api/asistencia/kiosco/[token]/marcar',
+      '/api/asistencia/hikvision/[dispositivoId]',
+      // Enlace de solo lectura del sindicato: valida el token revocable y registra el acceso
+      '/api/sindicato/[token]',
       '/api/telegram',
       '/api/telegram/registrar-webhook',
       // Mini App del depositario: valida la firma de Telegram (initData) antes de entregar nada

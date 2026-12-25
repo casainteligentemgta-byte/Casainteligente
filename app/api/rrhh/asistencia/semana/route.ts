@@ -7,6 +7,7 @@ import { prefillDiasNominaDesdeAsistencia } from '@/lib/rrhh/asistencia/prefillN
 import { fechasDeSemanaIso, resumirSemanaEmpleado, type MarcaResumen } from '@/lib/rrhh/asistencia/resumenSemanal';
 import { listarTrabajadoresActivosSitio, resolverSitioAsistencia } from '@/lib/rrhh/asistencia/server';
 import { domingoDeSemanaIso, lunesDeSemanaIso } from '@/lib/nomina/semanaIsoNomina';
+import { cargarFeriadosLaborales } from '@/lib/rrhh/feriadosLaborales';
 import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
 
 export const dynamic = 'force-dynamic';
@@ -69,7 +70,10 @@ export async function GET(req: Request) {
     };
   });
 
-  const resumenes = trabajadores.map((t) => resumirSemanaEmpleado(t.id, lunes, marcas));
+  // Misma lista de feriados que la planilla de asistencia (por defecto solo LOTTT art. 184).
+  const politicaFeriados = await cargarFeriadosLaborales(admin.client, { proyectoId: sitio.proyecto_id });
+  const feriados = new Set(Array.from(politicaFeriados.feriados.keys()));
+  const resumenes = trabajadores.map((t) => resumirSemanaEmpleado(t.id, lunes, marcas, feriados));
   const prefill = prefillDiasNominaDesdeAsistencia({
     empleadoIds: trabajadores.map((t) => t.id),
     resumenes,

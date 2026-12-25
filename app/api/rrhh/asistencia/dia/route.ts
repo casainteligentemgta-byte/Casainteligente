@@ -9,6 +9,7 @@ import {
   resolverSitioAsistencia,
 } from '@/lib/rrhh/asistencia/server';
 import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
+import { cargarFeriadosLaborales } from '@/lib/rrhh/feriadosLaborales';
 
 export const dynamic = 'force-dynamic';
 
@@ -63,9 +64,14 @@ export async function GET(req: Request) {
     ((marcas ?? []) as Array<{ empleado_id: string }>).map((m) => [m.empleado_id, m]),
   );
 
+  const politicaFeriados = await cargarFeriadosLaborales(admin.client, { proyectoId: sitio.proyecto_id });
   return NextResponse.json({
     sitio,
     fecha,
+    // Feriado según la lista configurada de la entidad (por defecto solo LOTTT art. 184).
+    feriado: politicaFeriados.feriados.has(fecha),
+    feriado_nombre: politicaFeriados.feriados.get(fecha) ?? null,
+    fuente_feriados: politicaFeriados.fuente,
     trabajadores: trabajadores.map((t) => ({
       ...t,
       marca: porEmpleado.get(t.id) ?? null,
@@ -109,6 +115,10 @@ export async function POST(req: Request) {
   if (!filas.length) {
     return NextResponse.json({ error: 'No hay marcas válidas' }, { status: 400 });
   }
+
+  // La marca feriado se guarda según la lista configurada, no según lo que mande el teléfono.
+  const politicaFeriados = await cargarFeriadosLaborales(admin.client, { proyectoId: sitio.proyecto_id });
+  for (const f of filas) f.feriado = politicaFeriados.feriados.has(f.fecha);
 
   const { error } = await admin.client.from('rrhh_asistencias_diarias').upsert(filas as never, {
     onConflict: 'empleado_id,sitio_id,fecha',

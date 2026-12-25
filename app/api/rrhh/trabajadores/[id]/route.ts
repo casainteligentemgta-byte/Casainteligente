@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { requireAlgunPermisoWebO503 } from '@/lib/rrhh/asistencia/accesoWeb';
 import { resumirSemanaEmpleado, type MarcaResumen } from '@/lib/rrhh/asistencia/resumenSemanal';
+import { cargarFeriadosLaborales } from '@/lib/rrhh/feriadosLaborales';
 import { clasificarEstadoFicha } from '@/lib/rrhh/asistencia/clasificarEstado';
 import { esEstadoAsistencia, HINT_MIGRACION_427 } from '@/lib/rrhh/asistencia/estados';
 import {
@@ -162,8 +163,13 @@ export async function GET(_req: Request, ctx: Ctx) {
     };
   });
 
-  const semanaActual = resumirSemanaEmpleado(id, lunesHaceSemanas(0), marcas);
-  const ultimas4 = [0, 1, 2, 3].map((n) => resumirSemanaEmpleado(id, lunesHaceSemanas(n), marcas));
+  const politicaFeriados = await cargarFeriadosLaborales(db, {
+    proyectoId: proyectoId || null,
+    entidadId: entidadId || null,
+  });
+  const feriadosFicha = new Set(Array.from(politicaFeriados.feriados.keys()));
+  const semanaActual = resumirSemanaEmpleado(id, lunesHaceSemanas(0), marcas, feriadosFicha);
+  const ultimas4 = [0, 1, 2, 3].map((n) => resumirSemanaEmpleado(id, lunesHaceSemanas(n), marcas, feriadosFicha));
 
   const estadoFicha = clasificarEstadoFicha({
     estado: String(row.estado ?? ''),
