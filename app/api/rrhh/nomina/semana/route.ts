@@ -22,6 +22,7 @@ import { cargarConfigNominaLegal } from '@/lib/nomina/cargarConfigLegal';
 import { cargarContextoPatronalProyecto } from '@/lib/nomina/contextoPatronal';
 import { configNominaConPoliticaEntidad } from '@/lib/nomina/perfilPoliticaServer';
 import { cargarPorcentajesIslr } from '@/lib/nomina/islrServer';
+import { cargarConceptosAsignados } from '@/lib/nomina/conceptosAplicados';
 import { aplicarTabuladorAItems, cargarTabuladorNomina } from '@/lib/nomina/tabuladorObreroServer';
 
 import { requireAlgunPermisoWeb } from '@/lib/auth/requirePermisoRoute';
@@ -209,6 +210,7 @@ export async function POST(req: Request) {
         itemsTab.map((it) => it.empleado_id),
         { proyectoId, semanaInicio: semana },
       );
+      const conceptosPorEmpleado = await cargarConceptosAsignados(db, itemsTab.map((it) => it.empleado_id));
       const previews = previewItemsNomina({
         items: itemsTab,
         historialPorEmpleado,
@@ -219,6 +221,7 @@ export async function POST(req: Request) {
         configLegal,
         contextoPatronal,
         islrPorEmpleado,
+        conceptosPorEmpleado,
       });
       return NextResponse.json({
         preview: true,

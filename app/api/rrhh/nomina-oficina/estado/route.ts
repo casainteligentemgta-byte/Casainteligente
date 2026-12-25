@@ -3,6 +3,7 @@ import { requireAlgunPermisoWeb } from '@/lib/auth/requirePermisoRoute';
 import { actorPuedeAprobarContratacion } from '@/lib/rrhh/captacion/aprobacion';
 import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
 import { cambiarEstadoNominaOficina } from '@/lib/nomina/nominaOficinaGuardar';
+import { generarAsientoAlAprobar } from '@/lib/nomina/asientoNominaServer';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -30,7 +31,9 @@ export async function POST(req: Request) {
       esAdmin: actorPuedeAprobarContratacion(acceso.actor),
       actorId: acceso.userId ?? null,
     });
-    return NextResponse.json({ ok: true, periodo });
+    // Al aprobar se genera el asiento contable en ese momento. La nómina aprobada ya no se puede modificar.
+    const asiento = hacia === 'aprobado' ? await generarAsientoAlAprobar(admin.client, 'oficina', periodoId, acceso.userId ?? null) : null;
+    return NextResponse.json({ ok: true, periodo, asiento });
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'No se pudo cambiar el estado.';
     return NextResponse.json({ error: msg }, { status: /administrador/i.test(msg) ? 403 : 400 });
