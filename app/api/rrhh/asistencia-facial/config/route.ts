@@ -39,15 +39,21 @@ export async function PUT(req: Request) {
   const n = (v: unknown) => (v == null || v === '' ? null : Number(v));
   // Si no se envía, se conserva lo guardado (por defecto sí).
   const previa = await cargarConfigObra((admin.client as any), s.sitio.proyecto_id);
+  const guardada = await (admin.client as any)
+    .from('rrhh_asistencia_config')
+    .select('horas_jornada')
+    .eq('proyecto_id', s.sitio.proyecto_id)
+    .maybeSingle();
+  // Los campos que no se envían conservan lo guardado (así la pantalla de feriados puede cambiar solo el interruptor).
   const { error } = await (admin.client as any).from('rrhh_asistencia_config').upsert({
     proyecto_id: s.sitio.proyecto_id,
-    horas_jornada: n(b.horas_jornada),
-    minutos_descanso: n(b.minutos_descanso) ?? 0,
-    redondeo_extra_min: n(b.redondeo_extra_min) ?? 0,
-    tolerancia_extra_min: n(b.tolerancia_extra_min) ?? 0,
-    umbral_similitud: n(b.umbral_similitud) ?? 0.55,
-    margen_similitud: n(b.margen_similitud) ?? 0.05,
-    exigir_vivacidad: b.exigir_vivacidad == null ? true : Boolean(b.exigir_vivacidad),
+    horas_jornada: 'horas_jornada' in b ? n(b.horas_jornada) : ((guardada.data as { horas_jornada?: number | null } | null)?.horas_jornada ?? null),
+    minutos_descanso: b.minutos_descanso == null ? previa.minutosDescanso : (n(b.minutos_descanso) ?? 0),
+    redondeo_extra_min: b.redondeo_extra_min == null ? previa.redondeoExtraMin : (n(b.redondeo_extra_min) ?? 0),
+    tolerancia_extra_min: b.tolerancia_extra_min == null ? previa.toleranciaExtraMin : (n(b.tolerancia_extra_min) ?? 0),
+    umbral_similitud: b.umbral_similitud == null ? previa.umbralSimilitud : (n(b.umbral_similitud) ?? 0.55),
+    margen_similitud: b.margen_similitud == null ? previa.margenSimilitud : (n(b.margen_similitud) ?? 0.05),
+    exigir_vivacidad: b.exigir_vivacidad == null ? previa.exigirVivacidad : Boolean(b.exigir_vivacidad),
     // Por defecto sí: horas sobre la jornada en sábado/domingo/feriado también como extra.
     extra_en_descanso_feriado:
       b.extra_en_descanso_feriado == null ? previa.extraEnDescansoFeriado : Boolean(b.extra_en_descanso_feriado),
