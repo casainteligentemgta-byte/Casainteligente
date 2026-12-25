@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
+import { requireAlgunPermisoWebO503 } from '@/lib/rrhh/asistencia/accesoWeb';
 import {
   accesoRrhhObra,
   consentimientoEnFicha,
@@ -14,6 +15,8 @@ export const dynamic = 'force-dynamic';
 
 /** Trabajadores de la obra con su estado de registro facial, consentimiento y PIN. */
 export async function GET(req: Request) {
+  const sesionPermiso = await requireAlgunPermisoWebO503(['equipo.gestionar', 'procura.solicitar', 'almacen.despacho']);
+  if (!sesionPermiso.ok) return sesionPermiso.response;
   const url = new URL(req.url);
   const admin = supabaseAdminForRoute();
   if (!admin.ok) return admin.response;
