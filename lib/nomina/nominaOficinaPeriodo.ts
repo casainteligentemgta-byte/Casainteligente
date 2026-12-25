@@ -160,6 +160,8 @@ export type NominaOficinaPeriodoInput = {
   tasaBcvPago: number;
   config?: ConfigNominaLegal;
   contextoPatronal?: ContextoPatronal;
+  /** ISLR: porcentaje de retención del trabajador (AR-I). */
+  islrPorcentaje?: number | null;
 };
 
 export type ResultadoNominaOficinaPeriodo = {
@@ -204,6 +206,7 @@ export function calcularNominaOficinaPeriodo(input: NominaOficinaPeriodoInput): 
       regimen: 'ley',
       bonosNoSalarialesVes: cestaticketVes + compVes,
       contextoPatronal: input.contextoPatronal,
+      islrPorcentaje: input.islrPorcentaje,
     });
 
   let complementoVes = complementoGarantiaVes;

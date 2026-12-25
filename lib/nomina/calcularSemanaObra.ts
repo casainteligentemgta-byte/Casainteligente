@@ -38,6 +38,8 @@ export type CalcularSemanaObraInput = {
   diarioTabuladorVes?: number | null;
   /** Tabulador vigente por nivel 1–9 (Bs./día), cargado de rrhh_tabulador_niveles. */
   tabuladorDiarioPorNivel?: readonly number[] | null;
+  /** Política laboral: cestaticket mensual del obrero (Bs.). Si falta, el homologado Bs. 135.188,00. */
+  cestaMensualVes?: number | null;
 };
 
 export type LineaRecibo = {
@@ -119,7 +121,12 @@ export function calcularSemanaObra(input: CalcularSemanaObraInput): ResultadoSem
   const salarioBasicoVes = round2(oficio.diarioVes * diasPagados);
   const salarioBasicoUsd = vesAUsd(salarioBasicoVes, tasa);
 
-  const cestaSemanalRef = cestaSemanalUsdAnclada(ancla);
+  // Política laboral de la entidad: cestaticket mensual del obrero en Bs., si lo fija.
+  const cestaMensualPolitica = Number(input.cestaMensualVes);
+  const cestaSemanalRef =
+    input.cestaMensualVes != null && Number.isFinite(cestaMensualPolitica) && cestaMensualPolitica >= 0
+      ? cestaSemanalUsdAnclada(ancla, cestaMensualPolitica)
+      : cestaSemanalUsdAnclada(ancla);
   const cestaUsdAnclada = tipo === 'semanal' ? cestaSemanalRef : 0;
   const pisoLegalUsd = round2(salarioBasicoUsd + cestaUsdAnclada);
   /**
