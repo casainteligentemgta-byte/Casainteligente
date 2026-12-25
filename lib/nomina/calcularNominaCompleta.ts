@@ -43,6 +43,8 @@ export type CalcularNominaCompletaInput = CalcularSemanaObraInput &
     /** Semanas (lunes) del período; nómina semanal = 1. */
     semanasPeriodo?: number;
     contextoPatronal?: ContextoPatronal;
+    /** ISLR: porcentaje de retención del trabajador (AR-I). */
+    islrPorcentaje?: number | null;
   };
 
 /**
@@ -52,7 +54,10 @@ export type CalcularNominaCompletaInput = CalcularSemanaObraInput &
  */
 export function calcularNominaCompleta(input: CalcularNominaCompletaInput): ResultadoNominaCompleta {
   const cfg = input.configLegal ?? CONFIG_NOMINA_LEGAL_2026;
-  const semanal = calcularSemanaObra(input);
+  const cestaPolitica = (cfg as { cestaticket_obrero_mensual_ves?: number | null }).cestaticket_obrero_mensual_ves;
+  const semanal = calcularSemanaObra(
+    input.cestaMensualVes == null && cestaPolitica != null ? { ...input, cestaMensualVes: cestaPolitica } : input,
+  );
   const recargos = calcularRecargos({
     diarioVes: semanal.oficio.diarioVes,
     tasaBcvPago: input.tasaBcvPago,
@@ -75,6 +80,7 @@ export function calcularNominaCompleta(input: CalcularNominaCompletaInput): Resu
     regimen: 'convencion',
     bonosNoSalarialesVes: noSalarialesVes,
     contextoPatronal: input.contextoPatronal,
+    islrPorcentaje: input.islrPorcentaje,
   });
 
   const asignacionesSalarialesVes = salarioNormalVes;

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, Download, RefreshCw, Settings } from 'lucide-react';
 import RrhhSubnavEnlaces from '@/components/rrhh/RrhhSubnavEnlaces';
 import { apiUrl } from '@/lib/http/apiUrl';
+import ComparacionPaquetePanel from '@/components/rrhh/ComparacionPaquetePanel';
 import type { NominaOficinaRespuesta, FilaNominaOficina } from '@/lib/nomina/nominaOficinaServer';
 import type { PeriodoGuardadoOficina } from '@/lib/nomina/nominaOficinaGuardar';
 import { moverPeriodoOficina, type FrecuenciaNominaOficina } from '@/lib/nomina/nominaOficinaPeriodo';
@@ -548,6 +549,9 @@ export default function NominaOficinaClient() {
               Los montos en USD usan la tasa BCV indicada.
             </p>
           </>
+        ) : null}
+        {periodoId ? (
+          <ComparacionPaquetePanel origen="oficina" periodoId={periodoId} titulo="Nómina de oficina: beneficios por paquete y por convención / LOTTT" />
         ) : null}
       </div>
     </div>
