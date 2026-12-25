@@ -14,7 +14,7 @@ export async function GET() {
   if (!s.ok) return s.response;
   const admin = supabaseAdminForRoute();
   if (!admin.ok) return admin.response;
-  const { data, error } = await admin.client.from('rrhh_feriados').select('fecha,nombre,ambito,activo').order('fecha');
+  const { data, error } = await (admin.client as any).from('rrhh_feriados').select('fecha,nombre,ambito,activo').order('fecha');
   if (error) return respuestaErrorDb(error);
   return NextResponse.json({ feriados: data ?? [] });
 }
@@ -29,7 +29,7 @@ export async function POST(req: Request) {
   const fecha = String(b.fecha ?? '').slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return NextResponse.json({ error: 'Fecha inválida' }, { status: 400 });
   const ambito = ['nacional', 'regional', 'contractual'].includes(String(b.ambito)) ? String(b.ambito) : 'nacional';
-  const { error } = await admin.client.from('rrhh_feriados').upsert({
+  const { error } = await (admin.client as any).from('rrhh_feriados').upsert({
     fecha,
     nombre: String(b.nombre ?? 'Feriado').slice(0, 120),
     ambito,

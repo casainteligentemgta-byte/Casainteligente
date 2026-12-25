@@ -12,14 +12,14 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const admin = supabaseAdminForRoute();
   if (!admin.ok) return admin.response;
-  const s = await resolverSitio(admin.client, {
+  const s = await resolverSitio((admin.client as any), {
     obraId: url.searchParams.get('obra_id'),
     proyectoId: url.searchParams.get('proyecto_id'),
   });
   if (!s.sitio) return NextResponse.json({ error: s.error ?? 'Sitio no válido' }, { status: 400 });
   const acc = await accesoRrhhObra(s.sitio.proyecto_id);
   if (!acc.ok) return acc.response;
-  const { data, error } = await admin.client
+  const { data, error } = await (admin.client as any)
     .from('rrhh_asistencia_kioscos')
     .select('id,nombre,token_pista,activo,created_at,ultimo_uso_at,revocado_at,obra_id')
     .eq('proyecto_id', s.sitio.proyecto_id)
@@ -35,7 +35,7 @@ export async function POST(req: Request) {
   const admin = supabaseAdminForRoute();
   if (!admin.ok) return admin.response;
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-  const s = await resolverSitio(admin.client, {
+  const s = await resolverSitio((admin.client as any), {
     obraId: body.obra_id ? String(body.obra_id) : null,
     proyectoId: body.proyecto_id ? String(body.proyecto_id) : null,
   });
@@ -43,7 +43,7 @@ export async function POST(req: Request) {
   const acc = await accesoRrhhObra(s.sitio.proyecto_id);
   if (!acc.ok) return acc.response;
   const token = generarToken();
-  const { data, error } = await admin.client
+  const { data, error } = await (admin.client as any)
     .from('rrhh_asistencia_kioscos')
     .insert({
       proyecto_id: s.sitio.proyecto_id,
@@ -68,12 +68,12 @@ export async function PATCH(req: Request) {
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const id = String(body.id ?? '');
   if (!id) return NextResponse.json({ error: 'Falta id' }, { status: 400 });
-  const { data: k } = await admin.client.from('rrhh_asistencia_kioscos').select('id,proyecto_id').eq('id', id).maybeSingle();
+  const { data: k } = await (admin.client as any).from('rrhh_asistencia_kioscos').select('id,proyecto_id').eq('id', id).maybeSingle();
   if (!k) return NextResponse.json({ error: 'Kiosco no encontrado' }, { status: 404 });
   const acc = await accesoRrhhObra((k as { proyecto_id: string }).proyecto_id);
   if (!acc.ok) return acc.response;
   const activo = Boolean(body.activo);
-  const { error } = await admin.client
+  const { error } = await (admin.client as any)
     .from('rrhh_asistencia_kioscos')
     .update({ activo, revocado_at: activo ? null : new Date().toISOString(), updated_at: new Date().toISOString() })
     .eq('id', id);

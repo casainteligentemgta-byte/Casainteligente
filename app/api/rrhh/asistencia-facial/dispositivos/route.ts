@@ -13,20 +13,20 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const admin = supabaseAdminForRoute();
   if (!admin.ok) return admin.response;
-  const s = await resolverSitio(admin.client, {
+  const s = await resolverSitio((admin.client as any), {
     obraId: url.searchParams.get('obra_id'),
     proyectoId: url.searchParams.get('proyecto_id'),
   });
   if (!s.sitio) return NextResponse.json({ error: s.error ?? 'Sitio no válido' }, { status: 400 });
   const acc = await accesoRrhhObra(s.sitio.proyecto_id);
   if (!acc.ok) return acc.response;
-  const { data, error } = await admin.client
+  const { data, error } = await (admin.client as any)
     .from('rrhh_asistencia_dispositivos')
     .select('id,nombre,modelo,numero_serie,activo,modo_tipo,zona_minutos,ultimo_evento_at,ultimo_evento_resumen,created_at')
     .eq('proyecto_id', s.sitio.proyecto_id)
     .order('created_at', { ascending: false });
   if (error) return respuestaErrorDb(error);
-  const mapas = await admin.client
+  const mapas = await (admin.client as any)
     .from('rrhh_asistencia_hik_mapa')
     .select('id,dispositivo_id,employee_no,empleado_id')
     .in('dispositivo_id', ((data ?? []) as Array<{ id: string }>).map((d) => d.id).concat(['00000000-0000-0000-0000-000000000000']));
@@ -39,7 +39,7 @@ export async function POST(req: Request) {
   const admin = supabaseAdminForRoute();
   if (!admin.ok) return admin.response;
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-  const s = await resolverSitio(admin.client, {
+  const s = await resolverSitio((admin.client as any), {
     obraId: body.obra_id ? String(body.obra_id) : null,
     proyectoId: body.proyecto_id ? String(body.proyecto_id) : null,
   });
@@ -47,7 +47,7 @@ export async function POST(req: Request) {
   const acc = await accesoRrhhObra(s.sitio.proyecto_id);
   if (!acc.ok) return acc.response;
   const secreto = generarToken();
-  const { data, error } = await admin.client
+  const { data, error } = await (admin.client as any)
     .from('rrhh_asistencia_dispositivos')
     .insert({
       proyecto_id: s.sitio.proyecto_id,
@@ -77,7 +77,7 @@ export async function PATCH(req: Request) {
   const admin = supabaseAdminForRoute();
   if (!admin.ok) return admin.response;
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-  const db = admin.client;
+  const db = (admin.client as any);
 
   if (body.mapa && typeof body.mapa === 'object') {
     const m = body.mapa as { dispositivo_id?: string; employee_no?: string; empleado_id?: string };

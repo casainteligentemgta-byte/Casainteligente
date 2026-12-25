@@ -18,7 +18,7 @@ export async function POST(req: Request) {
   const admin = supabaseAdminForRoute();
   if (!admin.ok) return admin.response;
   const body = (await req.json().catch(() => ({}))) as { dispositivo_id?: string; respuesta?: unknown };
-  const { data: d, error } = await admin.client
+  const { data: d, error } = await (admin.client as any)
     .from('rrhh_asistencia_dispositivos')
     .select('id,proyecto_id,obra_id,nombre,activo,modo_tipo,zona_minutos,secreto_hash')
     .eq('id', String(body.dispositivo_id ?? ''))
@@ -34,6 +34,6 @@ export async function POST(req: Request) {
   } catch {
     return NextResponse.json({ error: 'La respuesta no es un JSON de AcsEvent válido' }, { status: 400 });
   }
-  const r = await registrarEventosHikvision(admin.client, disp, parsed.eventos, null);
+  const r = await registrarEventosHikvision((admin.client as any), disp, parsed.eventos, null);
   return NextResponse.json({ ok: true, ...r, mas_resultados: parsed.masResultados });
 }
