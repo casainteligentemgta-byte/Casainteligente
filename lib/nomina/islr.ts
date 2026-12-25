@@ -31,9 +31,20 @@ export const TARIFA_1_DEFECTO: TramoTarifa1[] = [
   { hasta_ut: null, porcentaje: 34, sustraendo_ut: 875 },
 ];
 
+export type ModoUnidadTributaria = 'fijo' | 'tasa_bcv_moneda_mayor';
+
+export const AVISO_REFORMA_UT =
+  'La reforma del Código Orgánico Tributario aprobada el 21/12/2026 está pendiente de publicación en la Gaceta Oficial y se espera que rija desde el 31/12/2026. Podría cambiar la unidad tributaria: con ella, la UT sería la tasa BCV de la moneda de mayor valor (hoy el euro) hasta 2028. Cuando se publique, agrega una nueva vigencia aquí.';
+
 export type ParametrosIslr = {
   vigente_desde: string;
+  /** Valor efectivo de la UT en Bs. (ya resuelto según el modo). */
   unidad_tributaria_ves: number | null;
+  ut_modo: ModoUnidadTributaria;
+  /** UT fija en Bs., tal como se guardó. */
+  ut_fija_ves: number | null;
+  /** Tasa BCV de la moneda de mayor valor (euro), escrita a mano. */
+  ut_tasa_bcv_moneda_mayor_ves: number | null;
   tarifa: TramoTarifa1[];
   deduccion_unica_ut: number;
   rebaja_personal_ut: number;
@@ -42,8 +53,11 @@ export type ParametrosIslr = {
 };
 
 export const PARAMETROS_ISLR_DEFECTO: ParametrosIslr = {
-  vigente_desde: '2026-01-01',
-  unidad_tributaria_ves: null,
+  vigente_desde: '2025-06-02',
+  unidad_tributaria_ves: 43,
+  ut_modo: 'fijo',
+  ut_fija_ves: 43,
+  ut_tasa_bcv_moneda_mayor_ves: null,
   tarifa: TARIFA_1_DEFECTO,
   deduccion_unica_ut: 774,
   rebaja_personal_ut: 10,
@@ -80,10 +94,20 @@ export function parametrosIslrDesdeFila(row: Record<string, unknown> | null | un
     const n = Number(row[k]);
     return row[k] != null && row[k] !== '' && Number.isFinite(n) ? n : fb;
   };
-  const ut = row.unidad_tributaria_ves == null || row.unidad_tributaria_ves === '' ? null : Number(row.unidad_tributaria_ves);
+  const pos = (v: unknown) => {
+    const n = v == null || v === '' ? null : Number(v);
+    return n != null && Number.isFinite(n) && n > 0 ? n : null;
+  };
+  const modo: ModoUnidadTributaria = row.ut_modo === 'tasa_bcv_moneda_mayor' ? 'tasa_bcv_moneda_mayor' : 'fijo';
+  const fija = pos(row.unidad_tributaria_ves);
+  const tasaMayor = pos(row.ut_tasa_bcv_moneda_mayor_ves);
+  const ut = modo === 'tasa_bcv_moneda_mayor' ? tasaMayor : fija;
   return {
     vigente_desde: String(row.vigente_desde ?? d.vigente_desde).slice(0, 10),
-    unidad_tributaria_ves: ut != null && Number.isFinite(ut) && ut > 0 ? ut : null,
+    unidad_tributaria_ves: ut,
+    ut_modo: modo,
+    ut_fija_ves: fija,
+    ut_tasa_bcv_moneda_mayor_ves: tasaMayor,
     tarifa: tarifaDesdeJson(row.tarifa),
     deduccion_unica_ut: num('deduccion_unica_ut', d.deduccion_unica_ut),
     rebaja_personal_ut: num('rebaja_personal_ut', d.rebaja_personal_ut),

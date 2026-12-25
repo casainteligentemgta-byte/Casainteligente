@@ -86,6 +86,9 @@ export default function IslrAriFicha({ empleadoId }: { empleadoId: string }) {
       ) : (
         <p className="text-xs text-zinc-500">Este trabajador no tiene AR-I registrado. Sin AR-I la nómina no le retiene ISLR.</p>
       )}
+      <p className="mt-2 text-[11px] text-amber-200">
+        La reforma del Código Orgánico Tributario aprobada el 21/12/2026 está pendiente de publicación y podría cambiar la unidad tributaria desde el 31/12/2026.
+      </p>
       <a
         className="mt-2 inline-block text-[11px] text-sky-300 underline"
         href={apiUrl(`/api/rrhh/islr/arc/${empleadoId}?anio=${anio ?? anioActual}`)}

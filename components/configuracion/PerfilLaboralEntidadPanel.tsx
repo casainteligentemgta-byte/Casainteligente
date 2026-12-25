@@ -163,7 +163,7 @@ export default function PerfilLaboralEntidadPanel({ entidadId }: { entidadId: st
               <option value="si">Sí</option>
               <option value="no">No</option>
             </select>
-            <p className="mt-1 text-[11px] text-zinc-500">Si es «No», no se calcula el INCES patronal.</p>
+            <p className="mt-1 text-[11px] text-zinc-500">Dato informativo. «No» no cambia el cálculo del INCES; para no calcularlo usa la opción de INCES.</p>
           </div>
           <div>
             <label className={labelClass}>Tasa LOPCYMAT (%)</label>

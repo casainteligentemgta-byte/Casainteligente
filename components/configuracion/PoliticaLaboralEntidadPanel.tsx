@@ -340,7 +340,7 @@ export default function PoliticaLaboralEntidadPanel({ entidadId }: { entidadId: 
                 value={form.pensiones_prorrateo}
                 onChange={(e) => set('pensiones_prorrateo')(e.target.value)}
               >
-                <option value="">Actual: prorrateado por semanas (lunes)</option>
+                <option value="">Por defecto: prorrateado por semana (confirmado)</option>
                 <option value="semanas_lunes">Prorrateado: mensual × 12 ÷ 52 × semanas del período</option>
                 <option value="mensual_completo">Piso mensual completo en cada período (sin prorratear)</option>
               </select>
