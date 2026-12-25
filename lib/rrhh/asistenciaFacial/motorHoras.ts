@@ -179,7 +179,7 @@ export function calcularDia(args: {
     sabado_trabajado: estado === 'presente' && tipo === 'sabado',
     domingo_trabajado: estado === 'presente' && tipo === 'domingo',
     feriado_trabajado: estado === 'presente' && tipo === 'feriado',
-    falta: estado === 'falta_injustificada' || estado === 'ausente' ? tipo === 'laborable' && estado !== 'presente' && !presente && estado === 'falta_injustificada' : false,
+    falta: estado === 'falta_injustificada',
     incompleto: p.incompleto,
     revisar,
     pares: p.pares,
