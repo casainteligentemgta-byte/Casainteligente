@@ -134,6 +134,8 @@ export function previewItemsNomina(args: {
   semanasPeriodo?: number;
   /** Trabajadores de la entidad y tasa LOPCYMAT (INCES / LOPCYMAT patronales). */
   contextoPatronal?: ContextoPatronal;
+  /** ISLR: porcentaje de retención por trabajador (AR-I del año). */
+  islrPorEmpleado?: Record<string, number>;
 }): PreviewItemNomina[] {
   const cfg = args.configLegal ?? CONFIG_NOMINA_LEGAL_2026;
   return args.items.map((it) => {
@@ -176,6 +178,7 @@ export function previewItemsNomina(args: {
       configLegal: cfg,
       semanasPeriodo: args.semanasPeriodo ?? 1,
       contextoPatronal: args.contextoPatronal,
+      islrPorcentaje: args.islrPorEmpleado?.[it.empleado_id] ?? null,
     });
     /** Cl. SÉPTIMA: el derecho nace cada 4 semanas, pero el pago es al finiquito. */
     const adelanto = null;
@@ -242,6 +245,8 @@ export async function guardarPeriodoNomina(
     reabrir?: boolean;
     configLegal?: ConfigNominaLegal;
     contextoPatronal?: ContextoPatronal;
+  /** ISLR: porcentaje de retención por trabajador (AR-I del año). */
+  islrPorEmpleado?: Record<string, number>;
     formaPago?: string;
   },
 ): Promise<{ periodo_id: string; previews: PreviewItemNomina[]; item_ids: Record<string, string> }> {
@@ -264,6 +269,7 @@ export async function guardarPeriodoNomina(
     tasaBcvFecha: tasaFecha,
     configLegal: cfg,
     contextoPatronal: args.contextoPatronal,
+    islrPorEmpleado: args.islrPorEmpleado,
   });
 
   const { data: existente, error: eExist } = await db

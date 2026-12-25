@@ -149,7 +149,7 @@ function totalesDe(filas: Reporte['filas'], columnas: Columna[]) {
   return t;
 }
 
-export async function generarReporte(db: SupabaseClient, f: FiltrosReporte): Promise<Reporte> {
+async function generarReporteBase(db: SupabaseClient, f: FiltrosReporte): Promise<Reporte> {
   if (f.tipo === 'acumulados') return reporteAcumulados(db, f);
   if (f.tipo === 'liquidaciones') return reporteLiquidaciones(db, f);
 
@@ -531,4 +531,22 @@ async function reporteAcumulados(db: SupabaseClient, f: FiltrosReporte): Promise
       'El salario diario sale de la ficha o, si no hay, del tabulador según el cargo a la tasa BCV del día.',
     ],
   };
+}
+
+/**
+ * Reporte con los registros del patrono (perfil laboral de la entidad filtrada) al inicio de las notas,
+ * que en CSV/XLSX salen como encabezado.
+ */
+export async function generarReporte(db: SupabaseClient, f: FiltrosReporte): Promise<Reporte> {
+  const rep = await generarReporteBase(db, f);
+  if (!f.entidadId) return rep;
+  try {
+    const { cargarPerfilLaboralEntidad } = await import('@/lib/nomina/perfilPoliticaServer');
+    const { lineaRegistrosPatrono } = await import('@/lib/nomina/perfilLaboral');
+    const linea = lineaRegistrosPatrono(await cargarPerfilLaboralEntidad(db, f.entidadId));
+    if (linea) return { ...rep, notas: [linea, ...rep.notas] };
+  } catch {
+    /* sin perfil: reporte igual que antes */
+  }
+  return rep;
 }

@@ -1,7 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import * as XLSX from 'xlsx';
 import { cargarConfigNominaLegal } from '@/lib/nomina/cargarConfigLegal';
-import { contarTrabajadoresEntidad, type DetalleContextoPatronal } from '@/lib/nomina/contextoPatronal';
+import { aplicarPerfilAlContexto, contarTrabajadoresEntidad, type DetalleContextoPatronal } from '@/lib/nomina/contextoPatronal';
+import { configNominaConPoliticaEntidad } from '@/lib/nomina/perfilPoliticaServer';
+import type { ConfigNominaConPolitica } from '@/lib/nomina/politicaLaboral';
+import { lineaRegistrosPatrono } from '@/lib/nomina/perfilLaboral';
+import { cargarPorcentajesIslr } from '@/lib/nomina/islrServer';
 import { obtenerTasaBcvVesPorUsd } from '@/lib/finanzas/bcvTasaPorFecha';
 import { roundHalfUp2, vesAUsd } from '@/lib/nomina/redondeoBcv';
 import { clasificarEstadoFicha } from '@/lib/rrhh/asistencia/clasificarEstado';
@@ -85,6 +89,8 @@ export type NominaOficinaRespuesta = {
   };
   filas: FilaNominaOficina[];
   totales: TotalesNominaOficina;
+  /** Registros del patrono (perfil laboral) de la entidad elegida, para encabezados. */
+  registros_patrono?: string | null;
 };
 
 async function contextoPatronalEntidad(
@@ -102,11 +108,13 @@ async function contextoPatronalEntidad(
   try {
     let lopcymatTasa: number | null = null;
     let declarados: number | null = null;
+    // select('*'): incluye el perfil laboral (migración 460) y funciona aunque aún no esté aplicada.
     const { data: par } = await db
       .from('rrhh_nomina_parametros_entidad')
-      .select('lopcymat_tasa, trabajadores_declarados')
+      .select('*')
       .eq('entidad_id', entidadId)
       .maybeSingle();
+    const filaPar = (par ?? null) as Record<string, unknown> | null;
     if (par) {
       const p = par as { lopcymat_tasa: unknown; trabajadores_declarados: unknown };
       if (p.lopcymat_tasa != null && Number.isFinite(Number(p.lopcymat_tasa))) lopcymatTasa = Number(p.lopcymat_tasa);
@@ -116,10 +124,16 @@ async function contextoPatronalEntidad(
     }
     const sistema = await contarTrabajadoresEntidad(db, entidadId);
     if (declarados != null) {
-      return { entidadId, lopcymatTasa, trabajadoresEntidad: declarados, fuenteTrabajadores: 'declarado', trabajadoresSistema: sistema };
+      return aplicarPerfilAlContexto(
+        { entidadId, lopcymatTasa, trabajadoresEntidad: declarados, fuenteTrabajadores: 'declarado', trabajadoresSistema: sistema },
+        filaPar,
+      );
     }
-    if (sistema === 0) return { ...vacio, lopcymatTasa };
-    return { entidadId, lopcymatTasa, trabajadoresEntidad: sistema, fuenteTrabajadores: 'sistema', trabajadoresSistema: sistema };
+    if (sistema === 0) return aplicarPerfilAlContexto({ ...vacio, lopcymatTasa }, filaPar);
+    return aplicarPerfilAlContexto(
+      { entidadId, lopcymatTasa, trabajadoresEntidad: sistema, fuenteTrabajadores: 'sistema', trabajadoresSistema: sistema },
+      filaPar,
+    );
   } catch {
     return vacio;
   }
@@ -185,6 +199,17 @@ export async function calcularNominaOficina(
     return ctxCache.get(k)!;
   };
 
+  // Política laboral vigente de cada entidad a la fecha de fin del período.
+  const cfgCache = new Map<string, ConfigNominaConPolitica>();
+  const cfgDe = async (eid: string | null): Promise<ConfigNominaConPolitica> => {
+    const k = eid ?? '';
+    if (!cfgCache.has(k)) cfgCache.set(k, await configNominaConPoliticaEntidad(db, config, eid, periodo.fin));
+    return cfgCache.get(k)!;
+  };
+
+  // ISLR: porcentaje de retención de cada trabajador según su AR-I (migración 462).
+  const islrPorEmpleado = await cargarPorcentajesIslr(db, activos.map((e) => String(e.id)), periodo.fechaPago ?? periodo.fin);
+
   const filas: FilaNominaOficina[] = [];
   for (const e of activos) {
     const sal = salarioMensualFichaOficina(e.hoja_vida_obrero);
@@ -200,8 +225,9 @@ export async function calcularNominaOficina(
             fraccionMes: periodo.fraccionMes,
             semanasPeriodo: periodo.semanas,
             tasaBcvPago: tasaBcv,
-            config,
-            contextoPatronal: { trabajadoresEntidad: ctx.trabajadoresEntidad, lopcymatTasa: ctx.lopcymatTasa },
+            config: await cfgDe(entidadId ?? eid),
+            contextoPatronal: ctx,
+            islrPorcentaje: islrPorEmpleado[String(e.id)] ?? null,
           });
     filas.push({
       id: String(e.id),
@@ -290,6 +316,7 @@ export async function calcularNominaOficina(
     },
     filas,
     totales: t,
+    registros_patrono: ctxSel?.perfil ? lineaRegistrosPatrono(ctxSel.perfil) || null : null,
   };
 }
 
@@ -302,6 +329,7 @@ export function bufferExcelNominaOficina(r: NominaOficinaRespuesta): Buffer {
     ['Período', r.periodo.etiqueta],
     ['Fecha de pago', r.periodo.fechaPago],
     ['Entidad', entidad],
+    ...(r.registros_patrono ? [['Registros del patrono', r.registros_patrono]] : []),
     ['Tasa BCV (Bs/USD)', r.tasa_bcv, r.tasa_bcv_fecha],
     [],
     ['Concepto', 'Bs', 'USD'],
