@@ -17,7 +17,7 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const admin = supabaseAdminForRoute();
   if (!admin.ok) return admin.response;
-  const db = admin.client;
+  const db = (admin.client as any);
   const s = await resolverSitio(db, {
     obraId: url.searchParams.get('obra_id'),
     proyectoId: url.searchParams.get('proyecto_id'),
@@ -58,7 +58,7 @@ export async function PATCH(req: Request) {
   if (!sesionPermiso.ok) return sesionPermiso.response;
   const admin = supabaseAdminForRoute();
   if (!admin.ok) return admin.response;
-  const db = admin.client;
+  const db = (admin.client as any);
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const s = await resolverSitio(db, {
     obraId: body.obra_id ? String(body.obra_id) : null,

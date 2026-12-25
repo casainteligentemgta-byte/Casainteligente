@@ -18,19 +18,19 @@ export const dynamic = 'force-dynamic';
 async function validar(req: Request, empleadoId: string, body: Record<string, unknown>) {
   const admin = supabaseAdminForRoute();
   if (!admin.ok) return { ok: false as const, response: admin.response };
-  const s = await resolverSitio(admin.client, {
+  const s = await resolverSitio((admin.client as any), {
     obraId: body.obra_id ? String(body.obra_id) : null,
     proyectoId: body.proyecto_id ? String(body.proyecto_id) : null,
   });
   if (!s.sitio) return { ok: false as const, response: NextResponse.json({ error: s.error ?? 'Sitio no válido' }, { status: 400 }) };
   const acc = await accesoRrhhObra(s.sitio.proyecto_id);
   if (!acc.ok) return { ok: false as const, response: acc.response };
-  const trabajadores = await trabajadoresDelSitio(admin.client, s.sitio.proyecto_id);
+  const trabajadores = await trabajadoresDelSitio((admin.client as any), s.sitio.proyecto_id);
   if (!trabajadores.some((t) => t.id === empleadoId)) {
     return { ok: false as const, response: NextResponse.json({ error: 'El trabajador no pertenece a esta obra' }, { status: 404 }) };
   }
   void req;
-  return { ok: true as const, db: admin.client, userId: acc.userId ?? null, sitio: s.sitio };
+  return { ok: true as const, db: (admin.client as any), userId: acc.userId ?? null, sitio: s.sitio };
 }
 
 /**

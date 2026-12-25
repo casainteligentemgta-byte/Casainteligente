@@ -11,7 +11,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (!sesionPermiso.ok) return sesionPermiso.response;
   const admin = supabaseAdminForRoute();
   if (!admin.ok) return admin.response;
-  const db = admin.client;
+  const db = (admin.client as any);
   const { data: m, error: e0 } = await db
     .from('rrhh_asistencia_marcajes')
     .select('id,proyecto_id,tipo,revision_estado,anulado,empleado_id')

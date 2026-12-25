@@ -17,7 +17,7 @@ export async function POST(req: Request) {
   if (!sesionPermiso.ok) return sesionPermiso.response;
   const admin = supabaseAdminForRoute();
   if (!admin.ok) return admin.response;
-  const db = admin.client;
+  const db = (admin.client as any);
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const s = await resolverSitio(db, {
     obraId: body.obra_id ? String(body.obra_id) : null,
