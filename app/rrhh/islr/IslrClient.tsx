@@ -20,6 +20,9 @@ type Param = {
   id: string;
   vigente_desde: string;
   unidad_tributaria_ves: number | null;
+  ut_modo?: 'fijo' | 'tasa_bcv_moneda_mayor';
+  ut_fija_ves?: number | null;
+  ut_tasa_bcv_moneda_mayor_ves?: number | null;
   deduccion_unica_ut: number;
   tarifa: Array<{ hasta_ut: number | null; porcentaje: number; sustraendo_ut: number }>;
 };
@@ -40,7 +43,7 @@ export default function IslrClient() {
   const [buscar, setBuscar] = useState('');
   const [sel, setSel] = useState<Trabajador | null>(null);
   const [form, setForm] = useState({ rem: '', tipo: 'unica', det: '', cargas: '0', manual: false, pct: '' });
-  const [pForm, setPForm] = useState({ vigente_desde: `${new Date().getFullYear()}-01-01`, ut: '', deduccion: '774' });
+  const [pForm, setPForm] = useState({ vigente_desde: `${new Date().getFullYear()}-01-01`, ut: '', deduccion: '774', modo: 'fijo', tasa: '' });
   const [cargando, setCargando] = useState(true);
 
   const cargar = useCallback(async () => {
@@ -124,6 +127,8 @@ export default function IslrClient() {
         tipo: 'parametros',
         vigente_desde: pForm.vigente_desde,
         unidad_tributaria_ves: pForm.ut,
+        ut_modo: pForm.modo,
+        ut_tasa_bcv_moneda_mayor_ves: pForm.tasa,
         deduccion_unica_ut: pForm.deduccion,
       }),
     });
@@ -162,6 +167,12 @@ export default function IslrClient() {
             {utVigente != null
               ? `Unidad tributaria vigente: Bs. ${utVigente.toLocaleString('es-VE')}`
               : 'La unidad tributaria no está definida. Mientras no se indique, la nómina no retiene ISLR.'}
+          <p className="rounded-lg border border-amber-500/30 bg-amber-950/20 px-3 py-2 text-xs text-amber-200">
+            La reforma del Código Orgánico Tributario aprobada el 21/12/2026 está pendiente de publicación en la Gaceta Oficial y se espera que rija desde el 31/12/2026. Podría cambiar la unidad tributaria. Cuando se publique, agrega una nueva vigencia con su fecha.
+          </p>
+          <p className="text-xs text-zinc-500">
+            Para el ISLR anual se usa la UT vigente al cierre del ejercicio (31 de diciembre). Para los demás períodos, la UT vigente al inicio del período.
+          </p>
           </p>
           <div className="grid gap-3 sm:grid-cols-4">
             <label className={label}>
@@ -169,9 +180,22 @@ export default function IslrClient() {
               <input type="date" className={input} value={pForm.vigente_desde} onChange={(e) => setPForm({ ...pForm, vigente_desde: e.target.value })} />
             </label>
             <label className={label}>
-              Unidad tributaria (Bs.)
-              <input className={input} inputMode="decimal" value={pForm.ut} onChange={(e) => setPForm({ ...pForm, ut: e.target.value })} />
+              Modo de la UT
+              <select className={input} value={pForm.modo} onChange={(e) => setPForm({ ...pForm, modo: e.target.value })}>
+                <option value="fijo">Fijo (valor en Bs.)</option>
+                <option value="tasa_bcv_moneda_mayor">Tasa BCV de la moneda de mayor valor</option>
+              </select>
             </label>
+            <label className={label}>
+              Unidad tributaria fija (Bs.)
+              <input className={input} inputMode="decimal" value={pForm.ut} onChange={(e) => setPForm({ ...pForm, ut: e.target.value })} placeholder="43" />
+            </label>
+            {pForm.modo === 'tasa_bcv_moneda_mayor' ? (
+              <label className={label}>
+                Tasa BCV del euro (Bs. por EUR)
+                <input className={input} inputMode="decimal" value={pForm.tasa} onChange={(e) => setPForm({ ...pForm, tasa: e.target.value })} />
+              </label>
+            ) : null}
             <label className={label}>
               Deducción única (UT)
               <input className={input} inputMode="decimal" value={pForm.deduccion} onChange={(e) => setPForm({ ...pForm, deduccion: e.target.value })} />
@@ -186,7 +210,7 @@ export default function IslrClient() {
             <ul className="text-xs text-zinc-400">
               {params.map((p) => (
                 <li key={p.id}>
-                  Desde {p.vigente_desde}: UT {p.unidad_tributaria_ves ?? 'sin definir'} · deducción única {p.deduccion_unica_ut} UT ·{' '}
+                  Desde {p.vigente_desde}: UT {p.unidad_tributaria_ves ?? 'sin definir'} ({p.ut_modo === 'tasa_bcv_moneda_mayor' ? 'tasa BCV moneda de mayor valor' : 'fijo'}) · deducción única {p.deduccion_unica_ut} UT ·{' '}
                   {p.tarifa.length} tramos de la tarifa N° 1
                 </li>
               ))}

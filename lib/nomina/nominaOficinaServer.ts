@@ -208,7 +208,7 @@ export async function calcularNominaOficina(
   };
 
   // ISLR: porcentaje de retención de cada trabajador según su AR-I (migración 462).
-  const islrPorEmpleado = await cargarPorcentajesIslr(db, activos.map((e) => String(e.id)), periodo.fechaPago ?? periodo.fin);
+  const islrPorEmpleado = await cargarPorcentajesIslr(db, activos.map((e) => String(e.id)), periodo.inicio);
 
   const filas: FilaNominaOficina[] = [];
   for (const e of activos) {

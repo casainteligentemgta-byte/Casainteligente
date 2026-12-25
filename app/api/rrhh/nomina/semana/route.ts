@@ -173,11 +173,8 @@ export async function POST(req: Request) {
   );
 
   // ISLR: porcentaje de retención de cada trabajador según su AR-I (migración 462).
-  const islrPorEmpleado = await cargarPorcentajesIslr(
-    db,
-    items.map((it) => it.empleado_id),
-    domingoDeSemanaIso(semana),
-  );
+  // La UT de un período distinto al anual es la vigente al inicio del período (lunes de la semana).
+  const islrPorEmpleado = await cargarPorcentajesIslr(db, items.map((it) => it.empleado_id), semana);
 
   // Etapa 6: salario básico del obrero según el tabulador vigente y su cargo
   // (con override de la ficha). El cargo sale de la ficha si la pantalla no lo envía.

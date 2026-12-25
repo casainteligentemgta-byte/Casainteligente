@@ -65,7 +65,22 @@ export async function POST(req: Request) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(vigente)) return NextResponse.json({ error: 'Indica la vigencia (AAAA-MM-DD).' }, { status: 400 });
     const ut = numONull(b.unidad_tributaria_ves);
     if (ut != null && ut <= 0) return NextResponse.json({ error: 'La unidad tributaria debe ser mayor que cero.' }, { status: 400 });
-    const fila: Record<string, unknown> = { vigente_desde: vigente, unidad_tributaria_ves: ut, updated_at: new Date().toISOString() };
+    const modo = b.ut_modo === 'tasa_bcv_moneda_mayor' ? 'tasa_bcv_moneda_mayor' : 'fijo';
+    const tasaMayor = numONull(b.ut_tasa_bcv_moneda_mayor_ves);
+    if (tasaMayor != null && tasaMayor <= 0) {
+      return NextResponse.json({ error: 'La tasa BCV de la moneda de mayor valor debe ser mayor que cero.' }, { status: 400 });
+    }
+    if (modo === 'fijo' && ut == null) return NextResponse.json({ error: 'Indica el valor fijo de la unidad tributaria.' }, { status: 400 });
+    if (modo === 'tasa_bcv_moneda_mayor' && tasaMayor == null) {
+      return NextResponse.json({ error: 'Indica la tasa BCV del euro (moneda de mayor valor).' }, { status: 400 });
+    }
+    const fila: Record<string, unknown> = {
+      vigente_desde: vigente,
+      unidad_tributaria_ves: ut,
+      ut_modo: modo,
+      ut_tasa_bcv_moneda_mayor_ves: tasaMayor,
+      updated_at: new Date().toISOString(),
+    };
     if (b.tarifa !== undefined) fila.tarifa = tarifaDesdeJson(b.tarifa);
     for (const k of ['deduccion_unica_ut', 'rebaja_personal_ut', 'rebaja_carga_familiar_ut', 'minimo_estimado_ut']) {
       const v = numONull(b[k]);
