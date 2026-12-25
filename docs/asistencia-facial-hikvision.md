@@ -61,10 +61,16 @@ Por trabajador y día, a partir de las marcaciones (hora de Venezuela):
 
 - Horas trabajadas: suma de los pares entrada→salida.
 - Día laborable: horas normales = mínimo(trabajadas, jornada). Horas extra = lo que pase de la jornada. La jornada sale de `ci_config_nomina_legal.horas_jornada_diaria` (8) o de la configuración de la obra.
-- Sábado, domingo o feriado trabajado: el día cuenta como descanso o feriado trabajado. Las horas por encima de la jornada se anotan como extra (criterio a confirmar).
+- Sábado, domingo o feriado trabajado: el día cuenta como descanso o feriado trabajado (con su recargo en la nómina). Además, las horas por encima de la jornada se pagan también como hora extra (decidido por Luis el 25/12/2026). Es configurable por obra en `rrhh_asistencia_config.extra_en_descanso_feriado` (por defecto sí).
 - Falta: día laborable que no es feriado, sin marcaciones y sin permiso o reposo cargado.
 - Configuración por obra (`rrhh_asistencia_config`): minutos de descanso a descontar, redondeo y tolerancia de horas extra, umbral de similitud.
 
 Los recargos no se recalculan aquí. Al aprobar la planilla, las celdas pasan a `rrhh_asistencias_diarias` (origen `planilla`), y la nómina semanal de obra ya prefija desde ahí días laborados, horas extra, feriados trabajados y descansos trabajados, con los recargos existentes en `lib/nomina/calcularRecargos.ts` y `ci_config_nomina_legal` (hora extra 50 %, feriado y descanso trabajado 50 %, LOTTT / CCT, el mayor).
 
-Feriados: `rrhh_feriados`, cargada con los feriados nacionales de la LOTTT (art. 184) de 2026 y 2027. Se pueden agregar o desactivar con `/api/rrhh/asistencia-facial/feriados`.
+Feriados: por defecto solo los nacionales de la LOTTT (art. 184), cargados en `rrhh_feriados` para 2026 y 2027. La fuente se configura por entidad en `rrhh_feriados_politica.fuente`:
+
+- `lottt` (por defecto): solo LOTTT art. 184.
+- `lottt_bancarios`: LOTTT más el calendario bancario SUDEBAN.
+- `personalizada`: lista propia de la entidad o su convención, en `rrhh_feriados_entidad`. Si está vacía, se usa la LOTTT.
+
+Se consulta y cambia con `/api/rrhh/asistencia-facial/feriados` (GET `?entidad_id=…`, PUT `{ entidad_id, fuente }` o `{ entidad_id, feriado: { fecha, nombre } }`). La planilla de asistencia, la asistencia diaria y el resumen semanal que prefija la nómina usan la misma lista. Migración 452.
