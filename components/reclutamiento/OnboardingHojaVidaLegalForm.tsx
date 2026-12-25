@@ -1,5 +1,8 @@
 'use client';
 
+import { etiquetaTipoSangre } from '@/lib/registro/tipoSangre';
+import CampoParentesco from '@/components/registro/CampoParentesco';
+
 import type { HojaVidaObreroCompleta, SiNo } from '@/lib/talento/hojaVidaObreroCompleta';
 
 type Props = {
@@ -347,7 +350,7 @@ export default function OnboardingHojaVidaLegalForm({ value, onChange, cargoFijo
               {value.antecedentesMedicos.tipoSangre.trim() ? (
                 <div>
                   <dt className="inline font-semibold">Tipo de sangre: </dt>
-                  <dd className="inline">{value.antecedentesMedicos.tipoSangre}</dd>
+                  <dd className="inline">{etiquetaTipoSangre(value.antecedentesMedicos.tipoSangre)}</dd>
                 </div>
               ) : null}
               {value.antecedentesMedicos.enfermedadesPadecidas.trim() ? (
@@ -415,11 +418,10 @@ export default function OnboardingHojaVidaLegalForm({ value, onChange, cargoFijo
                 value={dep.apellido}
                 onChange={(e) => setDep(i, { apellido: e.target.value })}
               />
-              <input
-                placeholder="Parentesco"
-                className={inpCls()}
+              <CampoParentesco
+                inputClassName={inpCls()}
                 value={dep.parentesco}
-                onChange={(e) => setDep(i, { parentesco: e.target.value })}
+                onChange={(v) => setDep(i, { parentesco: v })}
               />
               <input
                 placeholder="Fecha nac."
