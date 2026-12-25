@@ -10,6 +10,7 @@ import {
   ultimaEtapaEmpleado,
 } from '@/lib/rrhh/captacion/server';
 import { resolverSrcMediaRrhh } from '@/lib/storage/signedUrlRrhh';
+import { completarChecklistConHojaVida, refCedulaHojaVida } from '@/lib/rrhh/captacion/documentosHojaVida';
 import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
 
 export const dynamic = 'force-dynamic';
@@ -46,11 +47,15 @@ export async function GET(_req: Request, ctx: Ctx) {
     db.from('ci_examenes').select('id,usado_at,completado,created_at').eq('empleado_id', id).order('created_at', { ascending: false }).limit(3),
   ]);
 
-  const items = (docs ?? []) as Array<{ tipo: string; estado: string; storage_path?: string | null }>;
+  const items = await completarChecklistConHojaVida(
+    db,
+    row,
+    (docs ?? []) as Array<{ tipo: string; estado: string; storage_path?: string | null }>,
+  );
   const checklist = resumenChecklist(items as never);
   const fotoRaw = String(row.foto_perfil_url ?? '');
   const fotoUrl = await resolverSrcMediaRrhh(db, fotoRaw);
-  const cedulaFoto = await resolverSrcMediaRrhh(db, String(row.foto_cedula_url ?? ''));
+  const cedulaFoto = await resolverSrcMediaRrhh(db, refCedulaHojaVida(row));
 
   let obraNombre: string | null = null;
   let entidadNombre: string | null = null;
@@ -92,7 +97,7 @@ export async function GET(_req: Request, ctx: Ctx) {
     transiciones: transicionesDisponibles(etapa, { esAdmin }),
     puede_aprobar: esAdmin,
     checklist,
-    documentos: docs ?? [],
+    documentos: items,
     historial: hist ?? [],
     contrataciones: contrs ?? [],
     parafiscales: paraf ?? [],

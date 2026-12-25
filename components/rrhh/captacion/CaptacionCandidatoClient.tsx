@@ -24,6 +24,7 @@ type Doc = {
   estado: 'pendiente' | 'cargado' | 'validado';
   storage_path?: string | null;
   url?: string | null;
+  origen?: 'hoja_vida' | 'captacion';
 };
 
 type Contratacion = {
@@ -58,7 +59,7 @@ type Detalle = {
   etapa: EtapaCandidato;
   transiciones: EtapaCandidato[];
   puede_aprobar: boolean;
-  checklist: { completo: boolean; validados: number; total: number };
+  checklist: { completo: boolean; validados: number; cargados: number; total: number };
   documentos: Doc[];
   contrataciones: Contratacion[];
   parafiscales: Parafiscal[];
@@ -245,7 +246,7 @@ export default function CaptacionCandidatoClient({ empleadoId }: Props) {
 
           <section className={card}>
             <p className="text-xs font-semibold uppercase tracking-wide text-zinc-400">
-              Documentos {d.checklist.validados}/{d.checklist.total}
+              Documentos {d.checklist.validados + d.checklist.cargados}/{d.checklist.total} cargados
               {d.checklist.completo ? ' · completo' : ''}
             </p>
             <ul className="mt-3 space-y-3">
@@ -273,6 +274,19 @@ export default function CaptacionCandidatoClient({ empleadoId }: Props) {
                           }}
                         />
                       </label>
+                      {item?.url ? (
+                        <>
+                          <a href={item.url} target="_blank" rel="noopener noreferrer" className={`${btn} border border-sky-400/40 text-sky-200`}>
+                            Ver
+                          </a>
+                          <a href={item.url} download target="_blank" rel="noopener noreferrer" className={`${btn} border border-white/10 text-zinc-200`}>
+                            Descargar
+                          </a>
+                        </>
+                      ) : null}
+                      {item?.origen === 'hoja_vida' ? (
+                        <span className="self-center text-[11px] text-zinc-500">Enviado con la hoja de vida</span>
+                      ) : null}
                       {item?.storage_path ? (
                         <button
                           type="button"

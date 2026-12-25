@@ -15,6 +15,7 @@ import {
 import { WORKER_DOCS_BUCKET } from '@/lib/reclutamiento/personCandidateDocuments';
 import { refStorageATexto, signedUrlRrhh } from '@/lib/storage/signedUrlRrhh';
 import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
+import { completarChecklistConHojaVida } from '@/lib/rrhh/captacion/documentosHojaVida';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -36,15 +37,12 @@ export async function GET(_req: Request, ctx: Ctx) {
   }
   const { data, error } = await admin.client.from('rrhh_candidato_documentos_check').select('*').eq('empleado_id', id);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  const items = [];
-  for (const d of (data ?? []) as Array<{ storage_path?: string | null; [k: string]: unknown }>) {
-    let url: string | null = null;
-    if (d.storage_path) {
-      const signed = await signedUrlRrhh(admin.client, String(d.storage_path));
-      url = 'url' in signed ? signed.url : null;
-    }
-    items.push({ ...d, url });
-  }
+  const { data: emp } = await admin.client.from('ci_empleados').select('*').eq('id', id).maybeSingle();
+  const items = await completarChecklistConHojaVida(
+    admin.client,
+    (emp ?? {}) as Record<string, unknown>,
+    (data ?? []) as Array<{ tipo: string; estado: string; storage_path?: string | null; [k: string]: unknown }>,
+  );
   return NextResponse.json({ documentos: items });
 }
 
