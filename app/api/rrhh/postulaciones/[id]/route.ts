@@ -54,7 +54,13 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     const { data: e } = await admin.client.from('ci_empleados').select('id,nombre_completo,cargo_codigo,estado').eq('id', empId).maybeSingle();
     existente = (e as typeof existente) ?? null;
   }
-  return NextResponse.json({ postulacion: { ...p, archivos }, empleado: existente });
+  let entidadNombre: string | null = null;
+  const entId = (p as { entidad_id?: string | null }).entidad_id;
+  if (entId) {
+    const { data: en } = await admin.client.from('ci_entidades').select('nombre').eq('id', entId).maybeSingle();
+    entidadNombre = (en as { nombre?: string } | null)?.nombre ?? null;
+  }
+  return NextResponse.json({ postulacion: { ...p, archivos, entidad_nombre: entidadNombre }, empleado: existente });
 }
 
 function hojaParaEmpleado(p: Post, previa: unknown): Record<string, unknown> {
@@ -199,7 +205,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       direccion_domicilio: hv.datosPersonales?.direccion || null,
       contacto_emergencia_nombre: hv.contacto?.emergenciaNombre || null,
       contacto_emergencia_telefono: hv.contacto?.emergenciaTelefono || null,
-      entidad_id: String(b.entidad_id ?? '').trim() || null,
+      entidad_id: String(b.entidad_id ?? '').trim() || (p as { entidad_id?: string | null }).entidad_id || null,
       cargo_codigo: cargoCodigo,
       cargo_nombre: cargoNombre,
       cargo_nivel: nivel,
