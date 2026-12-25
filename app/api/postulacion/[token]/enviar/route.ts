@@ -14,20 +14,21 @@ import {
   preguntasParaEntidad,
 } from '@/lib/rrhh/postulaciones/postulacionesServer';
 import {
-  esTipoPersonal,
   faltantesBaseRequeridos,
-  grupoDeTipo,
-  tipoDeGrupo,
+
+
   validarRespuestasPlantilla,
   type CampoPlantilla,
-  type TipoPersonal,
 } from '@/lib/rrhh/postulaciones/plantillasHojaVida';
+import { esCategoria, formatoHojaVida, gruposDeCategoria, type CategoriaReclutamiento } from '@/lib/rrhh/postulaciones/categoriasReclutamiento';
+import { empleadoAHojaEstandar, erroresHojaEmpleado, normalizarHojaEmpleado } from '@/lib/rrhh/postulaciones/hojaVidaEmpleado';
+import { corregirColores, faltanColores } from '@/lib/rrhh/postulaciones/testColores';
 import { erroresGacetaObrero, gacetaAHojaEstandar, normalizarGacetaObrero } from '@/lib/rrhh/postulaciones/hojaVidaObreroGaceta';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-type Entrada = EntradaPostulacion & { gaceta?: unknown; respuestas_plantilla?: unknown };
+type Entrada = EntradaPostulacion & { gaceta?: unknown; empleado?: unknown; colores?: unknown; respuestas_plantilla?: unknown; consentimiento_biometrico?: unknown };
 
 /** POST /api/postulacion/[token]/enviar — guarda la hoja de vida y corrige el test en el servidor. */
 export async function POST(req: Request, ctx: { params: Promise<{ token: string }> }) {
@@ -62,19 +63,29 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     return NextResponse.json({ error: 'El formulario se envió demasiado rápido. Revísalo y vuelve a enviarlo.' }, { status: 429 });
   }
 
-  const porEntidad = enlace.tipo === 'entidad_tipo' && esTipoPersonal(enlace.tipo_personal);
-  const tipoFijo = porEntidad ? (enlace.tipo_personal as TipoPersonal) : null;
+  const categoriaEnlace = enlace.categoria ?? enlace.tipo_personal ?? null;
+  const porEntidad = enlace.tipo === 'entidad_tipo' && esCategoria(categoriaEnlace);
+  const tipoFijo = porEntidad ? (categoriaEnlace as CategoriaReclutamiento) : null;
   const entidadId = porEntidad ? enlace.entidad_id ?? null : null;
 
   const fijo = enlace.tipo === 'cargo' ? cargoPostulacionPorCodigo(enlace.cargo_codigo) : null;
 
   // Tipo de personal del cargo elegido (o fijado por el enlace).
   const cargoPedido = fijo ?? cargoPostulacionPorCodigo(typeof body.cargo_codigo === 'string' ? body.cargo_codigo : '');
-  if (cargoPedido && tipoFijo && cargoPedido.grupo !== grupoDeTipo(tipoFijo)) {
+  if (cargoPedido && tipoFijo && !gruposDeCategoria(tipoFijo).includes(cargoPedido.grupo)) {
     return NextResponse.json({ error: 'El cargo elegido no corresponde a este enlace.' }, { status: 400 });
   }
-  const tipoPersonal = cargoPedido ? tipoDeGrupo(cargoPedido.grupo) : tipoFijo;
-  const formato: 'gaceta' | 'plantilla' | 'estandar' = tipoPersonal === 'obrero' ? 'gaceta' : tipoPersonal ? 'plantilla' : 'estandar';
+  const tipoBase = cargoPedido ? (cargoPedido.grupo === 'obra' ? 'obrero' : cargoPedido.grupo) : null;
+  const tipoPersonal: string | null = tipoFijo ?? tipoBase;
+  const formato: 'gaceta' | 'empleado' | 'plantilla' | 'estandar' =
+    tipoFijo || cargoPedido ? formatoHojaVida(tipoFijo, cargoPedido?.grupo ?? null) : 'estandar';
+
+  // Empleado: hoja adaptada de la del obrero.
+  let empleado = null as ReturnType<typeof normalizarHojaEmpleado> | null;
+  if (formato === 'empleado' && body.empleado) {
+    empleado = normalizarHojaEmpleado(body.empleado, '');
+    body = { ...body, hoja_vida: empleadoAHojaEstandar(empleado) };
+  }
 
   // Obrero: hoja de vida fija Gaceta. Se convierte al formato estándar para validar el núcleo.
   let gaceta = null as ReturnType<typeof normalizarGacetaObrero> | null;
@@ -90,6 +101,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     gaceta = normalizarGacetaObrero(body.gaceta, v.cedula);
     errores.push(...erroresGacetaObrero(gaceta));
   }
+  if (empleado) {
+    empleado = normalizarHojaEmpleado(body.empleado, v.cedula);
+    errores.push(...erroresHojaEmpleado(empleado));
+  }
+  // Test de los 4 colores: obligatorio y completo.
+  const faltanC = faltanColores(body.colores);
+  if (faltanC > 0) errores.push('Te faltan ' + faltanC + ' grupo' + (faltanC === 1 ? '' : 's') + ' del test de los 4 colores por responder.');
   if (errores.length || !v.cargo) return NextResponse.json({ error: errores[0] ?? 'Revisa los datos.', errores }, { status: 400 });
 
   // Plantilla de técnico / oficina.
@@ -107,7 +125,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
   // Solo se aceptan archivos subidos para este mismo enlace.
   const clavesArchivo = new Set((campos ?? []).filter((c) => !c.base && c.tipo === 'archivo').map((c) => 'campo_' + c.clave));
   const archivos = v.archivos.filter(
-    (a) => a.path.startsWith(`postulaciones/${enlace.id}/`) && (['foto', 'cedula', 'cv'].includes(a.tipo) || clavesArchivo.has(a.tipo)),
+    (a) => a.path.startsWith(`postulaciones/${enlace.id}/`) && (['foto', 'selfie', 'cedula', 'cv'].includes(a.tipo) || clavesArchivo.has(a.tipo)),
   );
   if (archivos.length) {
     const { data: objs } = await db.storage.from(WORKER_DOCS_BUCKET).list(`postulaciones/${enlace.id}`, { limit: 1000 });
@@ -153,7 +171,20 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
   const preguntas = await preguntasParaEntidad(db, v.cargo.familia, entidadId);
   const res = corregirTest(preguntas, v.respuestas);
 
-  const hoja = gaceta ? { ...(v.hoja as unknown as Record<string, unknown>), gaceta } : v.hoja;
+  // Selfie y consentimiento biométrico: obligatorios en la hoja del obrero (y obrero de confianza) y en la del empleado.
+  const exigeSelfie = formato === 'gaceta' || formato === 'empleado';
+  const selfie = archivos.find((a) => a.tipo === 'selfie') ?? null;
+  const consiente = body.consentimiento_biometrico === true || body.consentimiento_biometrico === 'true' || body.consentimiento_biometrico === 'si';
+  if (exigeSelfie && !selfie) return NextResponse.json({ error: 'Tómate la selfie con la cámara: es obligatoria.' }, { status: 400 });
+  if (exigeSelfie && !consiente) return NextResponse.json({ error: 'Debes autorizar el uso de tu imagen facial para el control de asistencia.' }, { status: 400 });
+  const TEXTO_CONSENTIMIENTO = 'Autorizo a la empresa a usar mi imagen facial (selfie) como referencia para el control de asistencia, incluidas las horas extras, mediante reconocimiento facial.';
+
+  const hoja = gaceta
+    ? { ...(v.hoja as unknown as Record<string, unknown>), gaceta }
+    : empleado
+      ? { ...(v.hoja as unknown as Record<string, unknown>), empleado }
+      : v.hoja;
+  const colores = corregirColores(body.colores);
 
   const fila: Record<string, unknown> = {
     enlace_id: enlace.id,
@@ -182,12 +213,26 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     respuestas_plantilla: respuestasPlantilla,
     plantilla_snapshot: campos,
   };
+  const extra439: Record<string, unknown> = {
+    proyecto_id: enlace.proyecto_id ?? null,
+    categoria: tipoPersonal,
+    colores,
+    colores_dominante: colores.dominante,
+    selfie_path: selfie?.path ?? null,
+    consentimiento_biometrico: consiente,
+    consentimiento_biometrico_at: consiente ? new Date().toISOString() : null,
+    consentimiento_biometrico_texto: consiente ? TEXTO_CONSENTIMIENTO : null,
+  };
 
   let { data: ins, error } = await db
     .from('rrhh_postulaciones')
-    .insert({ ...fila, ...extra } as never)
+    .insert({ ...fila, ...extra, ...extra439 } as never)
     .select('id')
     .single();
+  if (error && /proyecto_id|categoria|colores|selfie_path|consentimiento_biometrico/.test(error.message)) {
+    // Migración 439 aún no aplicada.
+    ({ data: ins, error } = await db.from('rrhh_postulaciones').insert({ ...fila, ...extra } as never).select('id').single());
+  }
   if (error && /entidad_id|tipo_personal|formato|respuestas_plantilla|plantilla_snapshot/.test(error.message)) {
     // Migración 438 aún no aplicada: se guarda como antes.
     ({ data: ins, error } = await db.from('rrhh_postulaciones').insert(fila as never).select('id').single());

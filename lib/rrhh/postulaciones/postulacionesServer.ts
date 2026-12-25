@@ -22,6 +22,8 @@ export type EnlaceRow = {
   entidad_id?: string | null;
   tipo_personal?: string | null;
   vence_el?: string | null;
+  proyecto_id?: string | null;
+  categoria?: string | null;
 };
 
 export const HINT_MIGRACION_438 =
@@ -42,11 +44,17 @@ export async function buscarEnlace(db: SupabaseClient, token: string): Promise<{
   const base = 'id,token,tipo,cargo_codigo,etiqueta,activo,usos,created_at';
   const res = await db
     .from('rrhh_postulacion_enlaces')
-    .select(base + ',entidad_id,tipo_personal,vence_el')
+    .select(base + ',entidad_id,tipo_personal,vence_el,proyecto_id,categoria')
     .eq('token', t)
     .maybeSingle();
   let data: unknown = res.data;
   let error = res.error;
+  if (error && /proyecto_id|categoria/.test(error.message)) {
+    // Migración 439 aún no aplicada.
+    const r1 = await db.from('rrhh_postulacion_enlaces').select(base + ',entidad_id,tipo_personal,vence_el').eq('token', t).maybeSingle();
+    data = r1.data;
+    error = r1.error;
+  }
   if (error && /entidad_id|tipo_personal|vence_el/.test(error.message)) {
     // Migración 438 aún no aplicada: el enlace general sigue funcionando como antes.
     const r2 = await db.from('rrhh_postulacion_enlaces').select(base).eq('token', t).maybeSingle();
@@ -176,6 +184,12 @@ export async function plantillaDeEntidad(
     }
   }
   return { campos: plantillaBase(), propia: false };
+}
+
+export async function nombreProyecto(db: SupabaseClient, proyectoId: string | null | undefined): Promise<string | null> {
+  if (!proyectoId) return null;
+  const { data } = await db.from('ci_proyectos').select('nombre').eq('id', proyectoId).maybeSingle();
+  return (data as { nombre?: string } | null)?.nombre ?? null;
 }
 
 export async function nombreEntidad(db: SupabaseClient, entidadId: string | null | undefined): Promise<string | null> {

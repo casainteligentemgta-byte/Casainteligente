@@ -171,7 +171,7 @@ export function validarPostulacion(e: EntradaPostulacion, opts: { cargoFijo?: st
     for (const a of (e.archivos as Array<Record<string, unknown>>).slice(0, 15)) {
       const tipo = String(a?.tipo ?? '');
       const path = String(a?.path ?? '');
-      if ((tipo === 'foto' || tipo === 'cedula' || tipo === 'cv' || /^campo_c_[a-zA-Z0-9_]{1,50}$/.test(tipo)) && /^postulaciones\/[A-Za-z0-9_./-]+$/.test(path) && !path.includes('..')) {
+      if ((tipo === 'foto' || tipo === 'selfie' || tipo === 'cedula' || tipo === 'cv' || /^campo_c_[a-zA-Z0-9_]{1,50}$/.test(tipo)) && /^postulaciones\/[A-Za-z0-9_./-]+$/.test(path) && !path.includes('..')) {
         archivos.push({ tipo, path, nombre: s(a.nombre, 120), mime: s(a.mime, 80) });
       }
     }

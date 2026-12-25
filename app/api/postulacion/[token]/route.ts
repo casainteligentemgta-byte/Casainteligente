@@ -7,10 +7,12 @@ import {
   enlaceVencido,
   esErrorMigracion435,
   nombreEntidad,
+  nombreProyecto,
   plantillaDeEntidad,
   preguntasParaEntidad,
 } from '@/lib/rrhh/postulaciones/postulacionesServer';
-import { esTipoPersonal, grupoDeTipo, tipoDeGrupo, type TipoPersonal } from '@/lib/rrhh/postulaciones/plantillasHojaVida';
+import { esCategoria, formatoHojaVida, gruposDeCategoria, type CategoriaReclutamiento } from '@/lib/rrhh/postulaciones/categoriasReclutamiento';
+import { itemsColoresPublicos } from '@/lib/rrhh/postulaciones/testColores';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -43,15 +45,16 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string }
   if (!enlace.activo) return NextResponse.json({ error: 'Este enlace ya no está activo. Pide uno nuevo a Recursos Humanos.' }, { status: 410 });
   if (enlaceVencido(enlace)) return NextResponse.json({ error: 'Este enlace venció. Pide uno nuevo a Recursos Humanos.' }, { status: 410 });
 
-  const porEntidad = enlace.tipo === 'entidad_tipo' && esTipoPersonal(enlace.tipo_personal);
-  const tipoFijo: TipoPersonal | null = porEntidad ? (enlace.tipo_personal as TipoPersonal) : null;
-  const grupoFijo = tipoFijo ? grupoDeTipo(tipoFijo) : null;
+  const categoriaEnlace = enlace.categoria ?? enlace.tipo_personal ?? null;
+  const porEntidad = enlace.tipo === 'entidad_tipo' && esCategoria(categoriaEnlace);
+  const tipoFijo: CategoriaReclutamiento | null = porEntidad ? (categoriaEnlace as CategoriaReclutamiento) : null;
+  const gruposFijos = tipoFijo ? gruposDeCategoria(tipoFijo) : null;
   const entidadId = porEntidad ? enlace.entidad_id ?? null : null;
 
   const fijo = enlace.tipo === 'cargo' ? cargoPostulacionPorCodigo(enlace.cargo_codigo) : null;
   const q = new URL(req.url).searchParams;
   let pedido = fijo ?? cargoPostulacionPorCodigo(q.get('cargo'));
-  if (pedido && grupoFijo && pedido.grupo !== grupoFijo) pedido = null;
+  if (pedido && gruposFijos && !gruposFijos.includes(pedido.grupo)) pedido = null;
 
   let preguntas: ReturnType<typeof preguntaPublica>[] | undefined;
   if (pedido) {
@@ -62,17 +65,17 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string }
     }
   }
 
-  const visibles = CARGOS_POSTULACION.filter((c) => !grupoFijo || c.grupo === grupoFijo);
+  const visibles = CARGOS_POSTULACION.filter((c) => !gruposFijos || gruposFijos.includes(c.grupo));
 
   // Plantillas de técnico y oficina (la de obrero no existe: es fija).
-  const [pt, po, entidadNombre] = await Promise.all([
+  const [pt, po, entidadNombre, obraNombre] = await Promise.all([
     plantillaDeEntidad(db, entidadId, 'tecnico'),
     plantillaDeEntidad(db, entidadId, 'oficina'),
     nombreEntidad(db, entidadId),
+    nombreProyecto(db, enlace.proyecto_id),
   ]);
 
-  const tipoPedido = pedido ? tipoDeGrupo(pedido.grupo) : tipoFijo;
-  const formato = tipoPedido ? (tipoPedido === 'obrero' ? 'gaceta' : 'plantilla') : null;
+  const formato = pedido || tipoFijo ? formatoHojaVida(tipoFijo, pedido?.grupo ?? null) : null;
 
   return NextResponse.json(
     {
@@ -82,7 +85,9 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string }
         etiqueta: enlace.etiqueta,
         tipo_personal: tipoFijo,
         entidad_nombre: entidadNombre,
+        obra_nombre: obraNombre,
       },
+      colores: itemsColoresPublicos(),
       cargo_fijo: fijo ? { codigo: fijo.codigo, nombre: fijo.nombre, grupo: fijo.grupo } : null,
       cargos: fijo
         ? []
