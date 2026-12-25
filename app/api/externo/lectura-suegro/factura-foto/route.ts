@@ -28,6 +28,16 @@ function tokenValido(req: Request): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+/**
+ * Detecta que Storage no encontró el archivo. createProcurementDocumentSignedUrl traduce
+ * «Object not found» a un mensaje amigable, así que se reconocen ambos textos.
+ * «Bucket not found» no cuenta: es un problema de configuración y sigue siendo 500.
+ */
+function archivoNoEncontrado(msg: string): boolean {
+  if (/bucket not found|bucket .* no existe/i.test(msg)) return false;
+  return /object not found|not found|\b404\b|ya no está en Storage/i.test(msg);
+}
+
 export async function GET(req: Request) {
   if (!tokenValido(req)) {
     return NextResponse.json({ ok: false, error: 'No autorizado.' }, { status: 401 });
@@ -68,7 +78,12 @@ export async function GET(req: Request) {
       expira_en_segundos: EXPIRA_SEG,
       archivo_nombre: data?.document_file_name ?? ruta.split('/').pop() ?? null,
     });
-  } catch {
+  } catch (e) {
+    // Si el archivo ya no existe en el bucket, es un 404 (no hay foto), no un fallo del servicio.
+    const msg = e instanceof Error ? e.message : String(e ?? '');
+    if (archivoNoEncontrado(msg)) {
+      return NextResponse.json({ ok: false, error: 'Factura no encontrada o sin foto.' }, { status: 404 });
+    }
     return NextResponse.json({ ok: false, error: 'No se pudo abrir la foto.' }, { status: 500 });
   }
 }
