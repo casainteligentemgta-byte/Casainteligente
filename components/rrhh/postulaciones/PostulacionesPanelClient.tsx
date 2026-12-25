@@ -11,7 +11,7 @@ import { EditorPostulacion } from './EditorPostulacion';
 type Entidad = { id: string; nombre: string };
 type Proyecto = { id: string; nombre: string; entidad_id: string | null };
 type Enlace = { id: string; token: string; tipo: 'general' | 'cargo' | 'entidad_tipo'; entidad_id?: string | null; entidad_nombre?: string | null; obra_nombre?: string | null; proyecto_id?: string | null; categoria?: string | null; tipo_personal?: string | null; tipo_personal_nombre?: string | null; vence_el?: string | null; vencido?: boolean; cargo_codigo: string | null; cargo_nombre: string | null; etiqueta: string | null; activo: boolean; usos: number; url: string; created_at: string };
-type Resumen = { id: string; cedula: string; nombre_completo: string; telefono: string | null; cargo_codigo: string; cargo_nombre: string; familia: string; puntaje: number; puntaje_max: number; porcentaje: number; estado: string; empleado_id: string | null; empleado_existente_id: string | null; created_at: string; entidad_nombre?: string | null; tipo_personal?: string | null; formato?: string | null; colores_dominante?: string | null; motivo_rechazo?: string | null; categoria?: string | null; origen?: string | null; obra_nombre?: string | null; semaforo?: string | null; evaluado?: boolean; hoja_lista?: boolean; empleado_solicitud_id?: string | null };
+type Resumen = { id: string; cedula: string; nombre_completo: string; telefono: string | null; cargo_codigo: string; cargo_nombre: string; familia: string; puntaje: number; puntaje_max: number; porcentaje: number; estado: string; empleado_id: string | null; empleado_existente_id: string | null; created_at: string; entidad_nombre?: string | null; tipo_personal?: string | null; formato?: string | null; colores_dominante?: string | null; motivo_rechazo?: string | null; categoria?: string | null; origen?: string | null; obra_nombre?: string | null; semaforo?: string | null; evaluado?: boolean; hoja_lista?: boolean; empleado_solicitud_id?: string | null; foto_url?: string | null };
 type Familia = { familia: string; nombre: string; grupo: string };
 type Cargo = { codigo: string; nombre: string; grupo: string; familia: string };
 type Pregunta = { id: string; familia: string; categoria: 'tecnica' | 'seguridad' | 'actitud'; enunciado: string; opciones: string[]; correcta: number; orden: number; activa: boolean };
@@ -114,7 +114,15 @@ export default function PostulacionesPanelClient() {
               {visibles.filter((p) => p.estado === 'rechazada').map((p) => (
                 <button key={p.id} type="button" onClick={() => setSel(p.id)} className={card + ' block w-full text-left hover:bg-zinc-800/60'}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold">{p.nombre_completo}</span>
+                    <span className="flex min-w-0 items-center gap-2">
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full border border-white/10 bg-white/5">
+                          {p.foto_url ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={p.foto_url} alt="" className="h-full w-full object-cover" />
+                          ) : null}
+                        </span>
+                        <span className="font-semibold">{p.nombre_completo}</span>
+                      </span>
                     <span className="rounded-lg bg-rose-900/50 px-2 py-0.5 text-xs font-semibold text-rose-200">Reprobado</span>
                   </div>
                   <p className="mt-1 text-xs text-zinc-400">{p.cedula} · {p.cargo_codigo} {p.cargo_nombre}{p.entidad_nombre ? ' · ' + p.entidad_nombre : ''}{p.obra_nombre ? ' · ' + p.obra_nombre : ''} · {fecha(p.created_at)}</p>
@@ -364,7 +372,17 @@ function Detalle({ id, cargos, entidades, proyectos, volver }: { id: string; car
       <button type="button" onClick={volver} className="text-xs font-semibold text-sky-300">← Volver a la lista</button>
       <div className={card}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-xl font-bold">{p.nombre_completo}</h2>
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="h-24 w-24 shrink-0 overflow-hidden rounded-2xl border border-white/15 bg-white/5">
+              {(p as { foto_url?: string | null }).foto_url ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={(p as { foto_url?: string | null }).foto_url!} alt={'Foto de ' + p.nombre_completo} className="h-full w-full object-cover" />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center text-[10px] text-zinc-500">Sin foto</div>
+              )}
+            </div>
+            <h2 className="text-xl font-bold">{p.nombre_completo}</h2>
+          </div>
           <span className={'rounded-lg px-2 py-0.5 text-xs font-semibold ' + e.c}>{e.t}</span>
         </div>
         <p className="text-sm text-zinc-400">{p.cedula} · Aspira a: {p.cargo_codigo} {p.cargo_nombre} · {fecha(p.created_at)}</p>

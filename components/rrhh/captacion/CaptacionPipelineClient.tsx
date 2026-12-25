@@ -32,6 +32,7 @@ type Candidato = {
   etapa: EtapaCandidato;
   entidad_id: string | null;
   obras: string[];
+  foto_url?: string | null;
   obra_nombres?: string[];
   perfil_color?: string | null;
   semaforo?: string | null;
@@ -282,8 +283,13 @@ export default function CaptacionPipelineClient() {
               href={hrefCaptacion({ proyectoModuloId: mod || null, candidatoId: c.id })}
               className={`${card} flex items-center gap-3`}
             >
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-sky-950/60 text-sky-200">
-                <UserRound className="h-5 w-5" />
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-sky-950/60 text-sky-200">
+                {c.foto_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={c.foto_url} alt="" className="h-full w-full object-cover" />
+                ) : (
+                  <UserRound className="h-5 w-5" />
+                )}
               </div>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold text-white">{c.nombre || 'Sin nombre'}</p>

@@ -1,5 +1,8 @@
 import { randomBytes } from 'crypto';
 import { NextResponse } from 'next/server';
+import { refFotoHojaVida } from '@/lib/rrhh/captacion/documentosHojaVida';
+import { resolverSrcMediaRrhh } from '@/lib/storage/signedUrlRrhh';
+import { WORKER_DOCS_BUCKET } from '@/lib/reclutamiento/personCandidateDocuments';
 import { digitosCedula, solicitudAResumen, type EmpleadoSolicitud } from '@/lib/rrhh/postulaciones/solicitudComoPostulacion';
 import { requireAlgunPermisoWebO503 } from '@/lib/rrhh/asistencia/accesoWeb';
 import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
@@ -94,7 +97,7 @@ export async function GET(req: Request) {
   // Unión de lectura: quienes respondieron por Solicitud de personal (/registro) viven en ci_empleados.
   const { data: empSol } = await db
     .from('ci_empleados')
-    .select('id,nombre_completo,cedula,documento,celular,telefono,email,cargo_codigo,cargo_nombre,estado_proceso,estado,estatus,estatus_evaluacion,semaforo,semaforo_riesgo,perfil_color,puntaje_total,entidad_id,proyecto_modulo_id,recruitment_need_id,hoja_vida_obrero,created_at')
+    .select('id,nombre_completo,cedula,documento,celular,telefono,email,cargo_codigo,cargo_nombre,estado_proceso,estado,estatus,estatus_evaluacion,semaforo,semaforo_riesgo,perfil_color,puntaje_total,entidad_id,proyecto_modulo_id,recruitment_need_id,hoja_vida_obrero,foto_perfil_url,created_at')
     .not('recruitment_need_id', 'is', null)
     .order('created_at', { ascending: false })
     .limit(1000);
@@ -127,7 +130,32 @@ export async function GET(req: Request) {
       etapaCaptacion: etapasSol.get(e.id) ?? null,
     }),
   );
-  const todas = [...postulaciones, ...desdeSolicitud].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  const fotoSol = new Map<string, string>();
+  for (const e of empleadosSol) {
+    const ref = refFotoHojaVida(e as unknown as Record<string, unknown>);
+    if (ref) fotoSol.set(e.id, ref);
+  }
+  const desdeSolicitudConFoto = [];
+  for (const r of desdeSolicitud) {
+    const ref = fotoSol.get(r.empleado_solicitud_id);
+    desdeSolicitudConFoto.push({ ...r, foto_url: ref ? await resolverSrcMediaRrhh(db, ref) : null });
+  }
+  const postulacionesConFoto = [];
+  const archivosDe = new Map<string, Array<{ tipo: string; path: string }>>();
+  for (const p of (pos.data ?? []) as Array<{ id: string; archivos?: Array<{ tipo: string; path: string }> }>) {
+    archivosDe.set(p.id, Array.isArray(p.archivos) ? p.archivos : []);
+  }
+  for (const p of postulaciones) {
+    const arr = archivosDe.get(String(p.id)) ?? [];
+    const f = arr.find((a) => a.tipo === 'selfie') ?? arr.find((a) => a.tipo === 'foto');
+    let foto_url: string | null = null;
+    if (f?.path) {
+      const { data: sg } = await db.storage.from(WORKER_DOCS_BUCKET).createSignedUrl(f.path, 15 * 60);
+      foto_url = sg?.signedUrl ?? null;
+    }
+    postulacionesConFoto.push({ ...p, foto_url });
+  }
+  const todas = [...postulacionesConFoto, ...desdeSolicitudConFoto].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
   return NextResponse.json({
     enlaces: ((enl.data ?? []) as EnlaceRow[]).map((e) => ({
       ...conUrl(e, base),

@@ -4,11 +4,13 @@ import { etapaDesdeEstadoProceso, esEtapaCandidato, type EtapaCandidato } from '
 import { claveDedupeCedula } from '@/lib/rrhh/captacion/dedupeCedula';
 import { esErrorTablaCaptacion, HINT_MIGRACION_425, ordenarEntidadesDimaquinasPrimero } from '@/lib/rrhh/captacion/server';
 import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
+import { resolverSrcMediaRrhh } from '@/lib/storage/signedUrlRrhh';
+import { refFotoHojaVida } from '@/lib/rrhh/captacion/documentosHojaVida';
 
 export const dynamic = 'force-dynamic';
 
 const EMP_SELECT =
-  'id,nombre_completo,cedula,documento,celular,telefono,cargo_codigo,cargo_nombre,estado_proceso,estado,estatus_evaluacion,semaforo,perfil_color,entidad_id,proyecto_modulo_id,recruitment_need_id,token_registro,created_at';
+  'id,nombre_completo,cedula,documento,celular,telefono,cargo_codigo,cargo_nombre,estado_proceso,estado,estatus_evaluacion,semaforo,perfil_color,entidad_id,proyecto_modulo_id,recruitment_need_id,token_registro,foto_perfil_url,hoja_vida_obrero,created_at';
 
 type Emp = {
   id: string;
@@ -28,6 +30,8 @@ type Emp = {
   proyecto_modulo_id: string | null;
   recruitment_need_id: string | null;
   token_registro: string | null;
+  foto_perfil_url?: string | null;
+  hoja_vida_obrero?: unknown;
   created_at: string;
 };
 
@@ -102,7 +106,9 @@ export async function GET(req: Request) {
       const pid = grupo[j]!.proyecto_modulo_id;
       if (pid) obras.push(pid);
     }
+    const fotoRef = refFotoHojaVida(principal as unknown as Record<string, unknown>);
     candidatos.push({
+      foto_url: fotoRef ? await resolverSrcMediaRrhh(db, fotoRef) : null,
       id: principal.id,
       ids_obras: idsObras,
       nombre: principal.nombre_completo ?? '',
