@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CamposPlantilla, HojaObreroGaceta, gacetaInicial, type Campo, type GacetaForm } from './FormatosHojaVida';
+import { SelfieYConsentimiento } from './SelfieYConsentimiento';
+import { HojaEmpleado, TestColores, empleadoInicial, type EmpleadoForm, type ItemColoresPublico, type RespColores } from './EmpleadoYColores';
 
 type Grupo = 'obra' | 'tecnico' | 'oficina';
 type Cargo = { codigo: string; nombre: string; grupo: Grupo; nivel: number | null };
@@ -27,10 +29,10 @@ type Exp = { empresa: string; cargo: string; desde: string; hasta: string; descr
 type Ref = { nombre: string; relacion: string; telefono: string };
 type For = { nivel: string; institucion: string; titulo: string; anio: string };
 
-const PASOS = ['Cargo', 'Datos personales', 'Formación y experiencia', 'Referencias y documentos', 'Test'];
-const PASOS_GACETA = ['Cargo', 'Datos personales', 'Instrucción y antecedentes', 'Salud, familia y trabajos', 'Test'];
-const PASOS_PLANTILLA = ['Cargo', 'Hoja de vida', 'Test'];
-const TIPO_LABEL: Record<string, string> = { obrero: 'Obreros', tecnico: 'Técnicos', oficina: 'Personal de oficina' };
+const PASOS = ['Cargo', 'Datos personales', 'Formación y experiencia', 'Referencias y documentos', 'Test del oficio', 'Test de los 4 colores'];
+const PASOS_GACETA = ['Cargo', 'Datos personales', 'Instrucción y antecedentes', 'Salud, familia y trabajos', 'Test del oficio', 'Test de los 4 colores'];
+const PASOS_PLANTILLA = ['Cargo', 'Hoja de vida', 'Test del oficio', 'Test de los 4 colores'];
+const TIPO_LABEL: Record<string, string> = { obrero: 'Obreros', obrero_confianza: 'Obreros de confianza', empleado: 'Empleados', tecnico: 'Técnicos', oficina: 'Personal de oficina' };
 
 export default function PostulacionPublicaClient({ token }: { token: string }) {
   const [cargando, setCargando] = useState(true);
@@ -58,7 +60,12 @@ export default function PostulacionPublicaClient({ token }: { token: string }) {
   const [respuestas, setRespuestas] = useState<Record<string, number>>({});
   const [cedulaMsg, setCedulaMsg] = useState<string | null>(null);
   const [trampa, setTrampa] = useState('');
-  const [enlaceInfo, setEnlaceInfo] = useState<{ tipo: string; tipo_personal: string | null; entidad_nombre: string | null } | null>(null);
+  const [enlaceInfo, setEnlaceInfo] = useState<{ tipo: string; tipo_personal: string | null; entidad_nombre: string | null; obra_nombre?: string | null } | null>(null);
+  const [empleado, setEmpleado] = useState<EmpleadoForm>(() => empleadoInicial());
+  const [itemsColores, setItemsColores] = useState<ItemColoresPublico[]>([]);
+  const [colores, setColores] = useState<RespColores>({});
+  const [selfie, setSelfie] = useState<{ path: string; nombre: string } | null>(null);
+  const [consentimiento, setConsentimiento] = useState(false);
   const [plantillas, setPlantillas] = useState<{ tecnico: Campo[]; oficina: Campo[] } | null>(null);
   const [gaceta, setGaceta] = useState<GacetaForm>(() => gacetaInicial());
   const [propios, setPropios] = useState<Record<string, string>>({});
@@ -75,6 +82,7 @@ export default function PostulacionPublicaClient({ token }: { token: string }) {
         setCargos(j.cargos ?? []);
         setEnlaceInfo(j.enlace ?? null);
         setPlantillas(j.plantillas ?? null);
+        setItemsColores(j.colores ?? []);
         if (j.cargo_fijo) {
           setCargoFijo(j.cargo_fijo);
           setCargo(j.cargo_fijo.codigo);
@@ -94,12 +102,14 @@ export default function PostulacionPublicaClient({ token }: { token: string }) {
   );
 
   const grupoSel = cargoSel?.grupo ?? null;
-  const formato: 'estandar' | 'gaceta' | 'plantilla' =
-    grupoSel === 'obra' ? 'gaceta' : grupoSel === 'tecnico' || grupoSel === 'oficina' ? (plantillas ? 'plantilla' : 'estandar') : 'estandar';
+  const formato: 'estandar' | 'gaceta' | 'plantilla' | 'empleado' =
+    enlaceInfo?.tipo_personal === 'empleado' && grupoSel ? 'empleado'
+      : grupoSel === 'obra' ? 'gaceta' : grupoSel === 'tecnico' || grupoSel === 'oficina' ? (plantillas ? 'plantilla' : 'estandar') : 'estandar';
   const camposPlantilla: Campo[] = grupoSel === 'oficina' ? plantillas?.oficina ?? [] : plantillas?.tecnico ?? [];
   const pasos = formato === 'gaceta' ? PASOS_GACETA : formato === 'plantilla' ? PASOS_PLANTILLA : PASOS;
   const ultimoDatos = formato === 'plantilla' ? 1 : 3;
-  const pasoTest = pasos.length - 1;
+  const pasoColores = pasos.length - 1;
+  const pasoTest = pasos.length - 2;
   const tipoFijo = enlaceInfo?.tipo_personal ?? null;
 
   const cargarPreguntas = useCallback(async () => {
@@ -112,7 +122,7 @@ export default function PostulacionPublicaClient({ token }: { token: string }) {
 
   const verificarCedula = async () => {
     setCedulaMsg(null);
-    const ced = formato === 'gaceta' ? gaceta.datosPersonales.cedulaIdentidad : dp.cedula;
+    const ced = formato === 'gaceta' ? gaceta.datosPersonales.cedulaIdentidad : formato === 'empleado' ? empleado.datosPersonales.cedulaIdentidad : dp.cedula;
     if (!ced.trim()) return;
     try {
       const r = await fetch(
@@ -125,6 +135,7 @@ export default function PostulacionPublicaClient({ token }: { token: string }) {
       else {
         setDp((d) => ({ ...d, cedula: j.cedula }));
         setGaceta((g) => ({ ...g, datosPersonales: { ...g.datosPersonales, cedulaIdentidad: j.cedula } }));
+        setEmpleado((h) => ({ ...h, datosPersonales: { ...h.datosPersonales, cedulaIdentidad: j.cedula } }));
         setCedulaMsg('ok');
       }
     } catch {
@@ -157,6 +168,15 @@ export default function PostulacionPublicaClient({ token }: { token: string }) {
   const validarPaso = (p: number): string[] => {
     const e: string[] = [];
     if (p === 0 && !cargo) e.push('Elige el cargo al que aspiras.');
+    if (p === 1 && formato === 'empleado') {
+      const d = empleado.datosPersonales;
+      if ((d.primerNombre ?? '').trim().length < 2) e.push('Escribe tu primer nombre.');
+      if ((d.primerApellido ?? '').trim().length < 2) e.push('Escribe tu primer apellido.');
+      if ((d.cedulaIdentidad ?? '').replace(/\D/g, '').length < 5) e.push('Escribe tu cédula.');
+      if ((d.celular ?? '').replace(/\D/g, '').length < 10) e.push('Escribe un celular válido con código de área.');
+      if (d.correoElectronico && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.correoElectronico)) e.push('El correo electrónico no es válido.');
+      return e;
+    }
     if (p === 1 && formato === 'gaceta') {
       const d = gaceta.datosPersonales;
       if ((d.primerNombre ?? '').trim().length < 2) e.push('Escribe tu primer nombre.');
@@ -201,10 +221,38 @@ export default function PostulacionPublicaClient({ token }: { token: string }) {
     window.scrollTo({ top: 0 });
   };
 
+  const irAColores = () => {
+    const faltan = (preguntas ?? []).filter((p) => respuestas[p.id] == null).length;
+    if (faltan) {
+      setErrores([`Te faltan ${faltan} pregunta${faltan === 1 ? '' : 's'} del test por responder.`]);
+      return;
+    }
+    setErrores([]);
+    setPaso(pasoColores);
+    window.scrollTo({ top: 0 });
+  };
+
   const enviar = async () => {
     const faltan = (preguntas ?? []).filter((p) => respuestas[p.id] == null).length;
     if (faltan) {
       setErrores([`Te faltan ${faltan} pregunta${faltan === 1 ? '' : 's'} del test por responder.`]);
+      setPaso(pasoTest);
+      return;
+    }
+    const faltanC = itemsColores.filter((it) => {
+      const r = colores[it.id];
+      return !r || r.mas == null || r.menos == null;
+    }).length;
+    if ((formato === 'gaceta' || formato === 'empleado') && !selfie) {
+      setErrores(['Tómate la selfie con la cámara: es obligatoria.']);
+      return;
+    }
+    if ((formato === 'gaceta' || formato === 'empleado') && !consentimiento) {
+      setErrores(['Debes autorizar el uso de tu imagen facial para el control de asistencia.']);
+      return;
+    }
+    if (faltanC) {
+      setErrores(['Te faltan ' + faltanC + ' grupo' + (faltanC === 1 ? '' : 's') + ' del test de los 4 colores: marca la frase que más y la que menos se parece a ti.']);
       return;
     }
     setEnviando(true);
@@ -226,8 +274,11 @@ export default function PostulacionPublicaClient({ token }: { token: string }) {
             disponibilidad,
           },
           respuestas,
-          archivos,
+          archivos: selfie ? [...archivos.filter((a) => a.tipo !== 'selfie'), { tipo: 'selfie', path: selfie.path, nombre: selfie.nombre, mime: 'image/jpeg' }] : archivos,
+          consentimiento_biometrico: consentimiento,
           ...(formato === 'gaceta' ? { gaceta } : {}),
+          ...(formato === 'empleado' ? { empleado } : {}),
+          colores,
           ...(formato === 'plantilla' ? { respuestas_plantilla: propios } : {}),
           sitio_web: trampa,
           inicio_ms: inicio.current,
@@ -253,8 +304,8 @@ export default function PostulacionPublicaClient({ token }: { token: string }) {
     cedulaMsg, verificarCedula: () => void verificarCedula(), archivos, subiendo, subir: (t: string, f: File | undefined) => void subir(t, f),
   };
   const subtitulo = enlaceInfo?.entidad_nombre
-    ? enlaceInfo.entidad_nombre + (tipoFijo ? ' · ' + (TIPO_LABEL[tipoFijo] ?? '') : '')
-    : null;
+    ? enlaceInfo.entidad_nombre + (enlaceInfo.obra_nombre ? ' · ' + enlaceInfo.obra_nombre : '') + (tipoFijo ? ' · ' + (TIPO_LABEL[tipoFijo] ?? '') : '')
+    : enlaceInfo?.obra_nombre ?? null;
 
   if (cargando) return <Marco subtitulo={subtitulo}><p className="p-6 text-center text-zinc-600">Cargando…</p></Marco>;
   if (errorEnlace) return <Marco subtitulo={subtitulo}><div className={card}><p className="text-center text-rose-700">{errorEnlace}</p></div></Marco>;
@@ -263,8 +314,8 @@ export default function PostulacionPublicaClient({ token }: { token: string }) {
       <Marco subtitulo={subtitulo}>
         <div className={card + ' text-center'}>
           <p className="text-4xl">✅</p>
-          <h2 className="mt-2 text-xl font-bold text-zinc-900">¡Gracias, {dp.nombres}!</h2>
-          <p className="mt-2 text-zinc-600">Recibimos tu hoja de vida y tu test{cargoSel ? ` para ${cargoSel.nombre}` : ''}. Recursos Humanos revisará tu postulación y te contactará.</p>
+          <h2 className="mt-2 text-xl font-bold text-zinc-900">¡Gracias, {formato === 'gaceta' ? gaceta.datosPersonales.primerNombre : formato === 'empleado' ? empleado.datosPersonales.primerNombre : dp.nombres}!</h2>
+          <p className="mt-2 text-zinc-600">Recibimos tu hoja de vida, tu test del oficio y el test de los 4 colores{cargoSel ? ` para ${cargoSel.nombre}` : ''}. Recursos Humanos revisará tu postulación y te contactará.</p>
         </div>
       </Marco>
     );
@@ -273,11 +324,11 @@ export default function PostulacionPublicaClient({ token }: { token: string }) {
     <Marco subtitulo={subtitulo}>
       <div className="mb-4">
         <div className="flex justify-between text-xs font-semibold text-zinc-500">
-          <span>Paso {(formato === 'plantilla' && paso === pasoTest ? 3 : paso + 1)} de {pasos.length}</span>
-          <span>{paso === pasoTest ? 'Test' : pasos[paso]}</span>
+          <span>Paso {paso + 1} de {pasos.length}</span>
+          <span>{pasos[paso]}</span>
         </div>
         <div className="mt-1 h-2 overflow-hidden rounded-full bg-zinc-200">
-          <div className="h-full bg-sky-600 transition-all" style={{ width: `${((formato === 'plantilla' && paso === pasoTest ? 3 : paso + 1) / pasos.length) * 100}%` }} />
+          <div className="h-full bg-sky-600 transition-all" style={{ width: `${((paso + 1) / pasos.length) * 100}%` }} />
         </div>
       </div>
 
@@ -310,6 +361,7 @@ export default function PostulacionPublicaClient({ token }: { token: string }) {
         </section>
       )}
 
+      {paso === 1 && formato === 'empleado' ? <HojaEmpleado paso={1} h={empleado} setH={setEmpleado} e={estadoBase} /> : null}
       {paso === 1 && formato === 'gaceta' ? <HojaObreroGaceta paso={1} g={gaceta} setG={setGaceta} e={estadoBase} /> : null}
       {paso === 1 && formato === 'plantilla' ? (
         <CamposPlantilla campos={camposPlantilla} e={estadoBase} propios={propios} setPropio={(k, v) => setPropios((p) => ({ ...p, [k]: v }))} />
@@ -345,6 +397,7 @@ export default function PostulacionPublicaClient({ token }: { token: string }) {
         </section>
       )}
 
+      {paso === 2 && formato === 'empleado' ? <HojaEmpleado paso={2} h={empleado} setH={setEmpleado} e={estadoBase} /> : null}
       {paso === 2 && formato === 'gaceta' ? <HojaObreroGaceta paso={2} g={gaceta} setG={setGaceta} e={estadoBase} /> : null}
       {paso === 2 && formato === 'estandar' && (
         <div className="space-y-4">
@@ -386,6 +439,7 @@ export default function PostulacionPublicaClient({ token }: { token: string }) {
         </div>
       )}
 
+      {paso === 3 && formato === 'empleado' ? <HojaEmpleado paso={3} h={empleado} setH={setEmpleado} e={estadoBase} /> : null}
       {paso === 3 && formato === 'gaceta' ? <HojaObreroGaceta paso={3} g={gaceta} setG={setGaceta} e={estadoBase} /> : null}
       {paso === 3 && formato === 'estandar' && (
         <div className="space-y-4">
@@ -447,6 +501,13 @@ export default function PostulacionPublicaClient({ token }: { token: string }) {
         </section>
       )}
 
+      {paso === pasoColores ? <TestColores items={itemsColores} resp={colores} setResp={setColores} /> : null}
+      {paso === pasoColores && (formato === 'gaceta' || formato === 'empleado') ? (
+        <div className="mt-4">
+          <SelfieYConsentimiento token={token} selfie={selfie} setSelfie={setSelfie} consentimiento={consentimiento} setConsentimiento={setConsentimiento} />
+        </div>
+      ) : null}
+
       {errores.length ? (
         <ul className="mt-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
           {errores.map((e) => <li key={e}>• {e}</li>)}
@@ -457,6 +518,8 @@ export default function PostulacionPublicaClient({ token }: { token: string }) {
         {paso > 0 ? <button type="button" className={btnS} onClick={() => { setErrores([]); setPaso(paso === pasoTest ? ultimoDatos : paso - 1); window.scrollTo({ top: 0 }); }}>Atrás</button> : <span />}
         {paso < pasoTest ? (
           <button type="button" className={btnP} onClick={() => void siguiente()} disabled={!!subiendo}>Siguiente</button>
+        ) : paso === pasoTest ? (
+          <button type="button" className={btnP} onClick={irAColores} disabled={preguntas === null}>Siguiente</button>
         ) : (
           <button type="button" className={btnP} onClick={() => void enviar()} disabled={enviando || preguntas === null}>{enviando ? 'Enviando…' : 'Enviar postulación'}</button>
         )}
