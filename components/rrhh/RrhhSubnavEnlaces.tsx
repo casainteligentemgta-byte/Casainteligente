@@ -124,6 +124,7 @@ export default function RrhhSubnavEnlaces({ proyectoModuloId = null, className =
       <Link href="/rrhh/papeles-trabajo" className="rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-white/5">Papeles de trabajo</Link>
       <Link href="/rrhh/prestaciones" className="rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-white/5">Prestaciones</Link>
       <Link href="/rrhh/vacaciones" className="rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-white/5">Vacaciones</Link>
+      <Link href="/rrhh/nominas-especiales" className="rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-white/5">Nóminas especiales</Link>
       <Link
         href={hrefTrabajadores}
         className={btnActivo(

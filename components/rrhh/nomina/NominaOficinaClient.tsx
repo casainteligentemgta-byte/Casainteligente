@@ -122,6 +122,14 @@ export default function NominaOficinaClient() {
   const [frecuencia, setFrecuencia] = useState<FrecuenciaNominaOficina>('semanal');
   const [fecha, setFecha] = useState<string>(hoyCaracas());
   const [entidadId, setEntidadId] = useState<string>('');
+  const [grupoId, setGrupoId] = useState<string>('');
+  const [grupos, setGrupos] = useState<Array<{ id: string; nombre: string; frecuencia: string; moneda: string; cuenta_nomina_por_pagar: string }>>([]);
+  useEffect(() => {
+    void fetch(apiUrl('/api/rrhh/grupos-nomina'), { credentials: 'include' })
+      .then((r) => r.json())
+      .then((j: { grupos?: typeof grupos }) => setGrupos(j.grupos ?? []))
+      .catch(() => setGrupos([]));
+  }, []);
   const [data, setData] = useState<NominaOficinaRespuesta | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(true);
@@ -136,9 +144,10 @@ export default function NominaOficinaClient() {
   const query = useMemo(() => {
     const q = new URLSearchParams({ frecuencia, fecha });
     if (entidadId) q.set('entidad_id', entidadId);
+    if (grupoId) q.set('grupo_id', grupoId);
     if (periodoId) q.set('periodo_id', periodoId);
     return q.toString();
-  }, [frecuencia, fecha, entidadId, periodoId]);
+  }, [frecuencia, fecha, entidadId, periodoId, grupoId]);
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -186,7 +195,7 @@ export default function NominaOficinaClient() {
       const r = await fetch(apiUrl('/api/rrhh/nomina-oficina'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ frecuencia, fecha: data?.periodo.inicio ?? fecha, entidad_id: entidadId || null, borrador }),
+        body: JSON.stringify({ frecuencia, fecha: data?.periodo.inicio ?? fecha, entidad_id: entidadId || null, borrador, grupo_id: grupoId || null }),
       });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error ?? 'No se pudo guardar');
@@ -550,6 +559,16 @@ export default function NominaOficinaClient() {
             </p>
           </>
         ) : null}
+        <label className="mt-3 block text-xs text-zinc-400">
+          Grupo de nómina
+          <select className="mt-1 rounded-lg border border-white/10 bg-white/5 px-2 py-2 text-sm text-white" value={grupoId} onChange={(e) => { setPeriodoId(''); setGrupoId(e.target.value); }}>
+            <option value="">Sin grupo (frecuencia elegida arriba)</option>
+            {grupos.map((g) => (
+              <option key={g.id} value={g.id}>{g.nombre} · {g.frecuencia} · {g.moneda} · {g.cuenta_nomina_por_pagar}</option>
+            ))}
+          </select>
+        </label>
+        {grupoId ? <p className="text-xs text-zinc-500">El grupo define la frecuencia, la moneda y la cuenta de nómina por pagar. Si el grupo tiene trabajadores asignados, solo entran ellos.</p> : null}
         {periodoId ? (
           <ComparacionPaquetePanel origen="oficina" periodoId={periodoId} titulo="Nómina de oficina: beneficios por paquete y por convención / LOTTT" />
         ) : null}

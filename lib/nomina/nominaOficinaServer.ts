@@ -6,6 +6,7 @@ import { configNominaConPoliticaEntidad } from '@/lib/nomina/perfilPoliticaServe
 import type { ConfigNominaConPolitica } from '@/lib/nomina/politicaLaboral';
 import { lineaRegistrosPatrono } from '@/lib/nomina/perfilLaboral';
 import { cargarPorcentajesIslr } from '@/lib/nomina/islrServer';
+import { aplicarConceptosOficina, cargarConceptosAsignados } from '@/lib/nomina/conceptosAplicados';
 import { obtenerTasaBcvVesPorUsd } from '@/lib/finanzas/bcvTasaPorFecha';
 import { roundHalfUp2, vesAUsd } from '@/lib/nomina/redondeoBcv';
 import { clasificarEstadoFicha } from '@/lib/rrhh/asistencia/clasificarEstado';
@@ -68,6 +69,7 @@ export type TotalesNominaOficina = {
 };
 
 export type NominaOficinaRespuesta = {
+  grupo?: { id: string; nombre: string; frecuencia: string; moneda: string; cuenta_nomina_por_pagar: string } | null;
   periodo: PeriodoOficina;
   entidad_id: string | null;
   entidades: Array<{ id: string; nombre: string }>;
@@ -144,9 +146,22 @@ const EMP_SELECT =
 
 export async function calcularNominaOficina(
   db: SupabaseClient,
-  opts: { frecuencia?: string | null; fecha?: string | null; entidadId?: string | null },
+  opts: { frecuencia?: string | null; fecha?: string | null; entidadId?: string | null; grupoId?: string | null },
 ): Promise<NominaOficinaRespuesta> {
-  const frecuencia: FrecuenciaNominaOficina = esFrecuenciaOficina(opts.frecuencia) ? opts.frecuencia : 'semanal';
+  let frecuenciaPedida = opts.frecuencia;
+  let grupo: { id: string; nombre: string; frecuencia: string; moneda: string; cuenta_nomina_por_pagar: string } | null = null as { id: string; nombre: string; frecuencia: string; moneda: string; cuenta_nomina_por_pagar: string } | null;
+  let miembrosGrupo: Set<string> | null = null;
+  if (opts.grupoId) {
+    const { data: g } = await db.from('rrhh_grupos_nomina').select('id, nombre, frecuencia, moneda, cuenta_nomina_por_pagar').eq('id', opts.grupoId).maybeSingle();
+    if (g) {
+      grupo = g as unknown as typeof grupo;
+      frecuenciaPedida = String((g as { frecuencia: string }).frecuencia);
+      const { data: m } = await db.from('rrhh_grupo_nomina_trabajadores').select('empleado_id').eq('grupo_id', opts.grupoId);
+      const ids = ((m ?? []) as Array<{ empleado_id: string }>).map((x) => String(x.empleado_id));
+      if (ids.length) miembrosGrupo = new Set(ids);
+    }
+  }
+  const frecuencia: FrecuenciaNominaOficina = esFrecuenciaOficina(frecuenciaPedida) ? frecuenciaPedida : 'semanal';
   const fecha = (opts.fecha ?? '').slice(0, 10) || new Date().toISOString().slice(0, 10);
   const entidadId = (opts.entidadId ?? '').trim() || null;
 
@@ -181,7 +196,7 @@ export async function calcularNominaOficina(
       if (e.estado !== 'anulado') egresados.add(String(e.empleado_id));
     }
   }
-  const activos = oficina.filter((e) => {
+  const activosTodos = oficina.filter((e) => {
     if (egresados.has(String(e.id))) return false;
     const st = clasificarEstadoFicha({
       estado: e.estado as string | null,
@@ -190,6 +205,7 @@ export async function calcularNominaOficina(
     });
     return st !== 'inactivo' && st !== 'candidato';
   });
+  const activos = miembrosGrupo ? activosTodos.filter((e) => miembrosGrupo!.has(String(e.id))) : activosTodos;
 
   // Contexto patronal: por entidad elegida; sin entidad, se calcula por la entidad de cada trabajador.
   const ctxCache = new Map<string, DetalleContextoPatronal>();
@@ -209,6 +225,8 @@ export async function calcularNominaOficina(
 
   // ISLR: porcentaje de retención de cada trabajador según su AR-I (migración 462).
   const islrPorEmpleado = await cargarPorcentajesIslr(db, activos.map((e) => String(e.id)), periodo.inicio);
+  const conceptosPorEmpleado = await cargarConceptosAsignados(db, activos.map((e) => String(e.id)), entidadId);
+  const diasPeriodoOficina = Math.max(1, Math.round((Date.parse(periodo.fin) - Date.parse(periodo.inicio)) / 86400000) + 1);
 
   const filas: FilaNominaOficina[] = [];
   for (const e of activos) {
@@ -229,6 +247,17 @@ export async function calcularNominaOficina(
             contextoPatronal: ctx,
             islrPorcentaje: islrPorEmpleado[String(e.id)] ?? null,
           });
+    const calculoConConceptos =
+      calculo == null
+        ? null
+        : aplicarConceptosOficina(calculo, conceptosPorEmpleado[String(e.id)] ?? [], {
+            diasLaborados: diasPeriodoOficina,
+            tasa: tasaBcv,
+            semanas: periodo.semanas,
+            config: await cfgDe(entidadId ?? eid),
+            contextoPatronal: ctx,
+            islrPorcentaje: islrPorEmpleado[String(e.id)] ?? null,
+          });
     filas.push({
       id: String(e.id),
       nombre: String(e.nombre_completo ?? '').trim() || 'Sin nombre',
@@ -242,7 +271,7 @@ export async function calcularNominaOficina(
       salario_mensual_ves: salarioVes,
       salario_mensual_usd: salarioVes == null ? null : vesAUsd(salarioVes, tasaBcv),
       sin_salario: salarioVes == null,
-      calculo,
+      calculo: calculoConConceptos,
     });
   }
 
@@ -295,6 +324,7 @@ export async function calcularNominaOficina(
   const incesAplica = filas.find((f) => f.calculo)?.calculo?.deducciones.incesAplica ?? null;
 
   return {
+    grupo,
     periodo,
     entidad_id: entidadId,
     entidades,
