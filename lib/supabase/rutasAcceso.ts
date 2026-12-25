@@ -133,6 +133,9 @@ export const APIS_SIN_SESION = [
   // App contable del suegro: pide la foto de una factura con su propio token
   // (LECTURA_SUEGRO_FOTOS_TOKEN) y solo recibe enlaces firmados temporales.
   '/api/externo/lectura-suegro',
+  // App CCO V10 del suegro: publica su libro contable por lotes con su propia clave
+  // (CCO_SUEGRO_SYNC_TOKEN). La ruta valida la clave antes de guardar nada.
+  '/api/externo/cco-suegro',
 ];
 
 /** Abiertas solo en esa dirección exacta (lo que cuelga de ellas sí pide sesión). */
