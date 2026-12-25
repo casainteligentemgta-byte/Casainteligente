@@ -363,7 +363,9 @@ function Detalle({ id, cargos, entidades, proyectos, volver }: { id: string; car
         {(p as { entidad_id?: string | null }).entidad_id || (p as { formato?: string | null }).formato ? (
           <p className="mt-1 text-xs text-zinc-400">
             {(p as { entidad_nombre?: string | null }).entidad_nombre ? 'Empresa: ' + (p as { entidad_nombre?: string | null }).entidad_nombre + ' · ' : ''}
-            {(p as { formato?: string | null }).formato === 'gaceta' ? 'Hoja de vida de obrero (formato fijo Gaceta Oficial)' : (p as { formato?: string | null }).formato === 'plantilla' ? 'Hoja de vida con plantilla' : ''}
+            {(p as { formato?: string | null }).formato === 'gaceta' ? 'Hoja de vida de obrero (formato fijo Gaceta Oficial)' : (p as { formato?: string | null }).formato === 'plantilla' ? 'Hoja de vida con plantilla' : (p as { formato?: string | null }).formato === 'empleado' ? 'Hoja de vida de empleado' : ''}
+            {(p as { categoria?: string | null }).categoria === 'obrero_confianza' ? ' · Obrero de confianza' : ''}
+            {(p as { consentimiento_biometrico?: boolean }).consentimiento_biometrico ? ' · Autorizó el uso de su imagen facial para asistencia' + ((p as { consentimiento_biometrico_at?: string | null }).consentimiento_biometrico_at ? ' (' + fecha((p as { consentimiento_biometrico_at?: string }).consentimiento_biometrico_at!) + ')' : '') : ''}
           </p>
         ) : null}
         <p className="mt-2 text-lg">Test: <b>{p.puntaje}/{p.puntaje_max}</b> ({Number(p.porcentaje).toFixed(0)} %)</p>
