@@ -5,7 +5,16 @@ import { calcularNominaCompleta } from '@/lib/nomina/calcularNominaCompleta';
 import { inferirClasePagoObra } from '@/lib/nomina/reglasPagoObra';
 import { salarioTabuladorTrabajador } from '@/lib/nomina/tabuladorObreroServer';
 import { obtenerTasaBcvVesPorUsd } from '@/lib/finanzas/bcvTasaPorFecha';
-import { calcularBeneficios, combinarBeneficios, normalizarBeneficios, type Beneficios } from '@/lib/rrhh/beneficiosConfianza';
+import { cargarConfigLiquidacion } from '@/lib/nomina/liquidacionServer';
+import {
+  beneficiosAplicables,
+  calcularBeneficios,
+  calcularBeneficiosCatalogo,
+  combinarBeneficios,
+  normalizarBeneficios,
+  type BeneficioCatalogo,
+  type Beneficios,
+} from '@/lib/rrhh/beneficiosConfianza';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -61,6 +70,13 @@ export async function GET(req: Request) {
   const benEntDe = new Map(((benEnt ?? []) as Array<{ entidad_id: string; beneficios: unknown }>).map((b) => [b.entidad_id, normalizarBeneficios(b.beneficios)]));
   const benTrabDe = new Map(((benTrab ?? []) as Array<{ empleado_id: string; beneficios: unknown }>).map((b) => [b.empleado_id, normalizarBeneficios(b.beneficios)]));
   const nomEnt = new Map(entidades.map((e) => [e.id, e.nombre]));
+  const cfgLiq = await cargarConfigLiquidacion(db, fecha);
+  const { data: cat } = await db.from('rrhh_beneficios_confianza').select('*').limit(5000);
+  const catalogo = ((cat ?? []) as Array<Record<string, unknown>>).map((c) => ({
+    ...(c as unknown as BeneficioCatalogo),
+    valor: Number(c.valor) || 0,
+    activo: c.activo !== false,
+  }));
 
   const filas = [];
   for (const e of empleados) {
@@ -81,7 +97,14 @@ export async function GET(req: Request) {
     });
     const semanalTab = tab?.salarioSemanalVes != null ? Number(tab.salarioSemanalVes) : r2((diario ?? 0) * 7);
     const beneficios: Beneficios = combinarBeneficios(entId ? benEntDe.get(entId) ?? {} : {}, benTrabDe.get(id) ?? {});
-    const ben = calcularBeneficios(beneficios, semanalTab, tasaBcv);
+    const benLegacy = calcularBeneficios(beneficios, semanalTab, tasaBcv);
+    const aplicables = beneficiosAplicables(catalogo, entId, id, fecha);
+    const benCat = calcularBeneficiosCatalogo(aplicables, semanalTab, diario ?? (semanalTab ? semanalTab / 7 : 0), tasaBcv);
+    const ben = {
+      lineas: [...benLegacy.lineas, ...benCat.lineas],
+      salarialVes: r2(benLegacy.salarialVes + benCat.salarialVes),
+      noSalarialVes: r2(benLegacy.noSalarialVes + benCat.noSalarialVes),
+    };
     const tasaOk = tasaBcv > 0;
     // Beneficios salariales entran a la base de deducciones; se recalculan las deducciones sobre esa base.
     let dedExtraVes = 0;
@@ -99,6 +122,46 @@ export async function GET(req: Request) {
       dedExtraVes = Math.max(0, r2(conBen.deducciones.totalTrabajadorVes - base.deducciones.totalTrabajadorVes));
     }
     const netoVes = r2(base.netoVes + ben.salarialVes + ben.noSalarialVes - dedExtraVes);
+    // Convención: los beneficios salariales entran a la base de prestaciones, utilidades,
+    // vacaciones y bono vacacional (provisión semanal según la convención colectiva).
+    // Paquete: todo incluido (una semana de salario por mes trabajado sobre el tabulador);
+    // los beneficios se pagan igual en la semana, pero no generan provisión adicional.
+    const modalidad = String(f.modalidad_override ?? 'paquete');
+    const diarioBase = diario ?? (semanalTab ? semanalTab / 7 : 0);
+    const diarioConv = diarioBase + ben.salarialVes / 7;
+    const prestSem = (cfgLiq.cct_prestaciones_dias_por_mes * 12) / 52;
+    const utilSem = cfgLiq.cct_utilidades_dias_anuales / 52;
+    const vacSem = cfgLiq.cct_vacaciones_bono_dias_anuales / 52;
+    const provConv = {
+      prestaciones_ves: r2(prestSem * diarioConv),
+      utilidades_ves: r2(utilSem * diarioConv),
+      vacaciones_bono_ves: r2(vacSem * diarioConv),
+    };
+    const provConvTotal = r2(provConv.prestaciones_ves + provConv.utilidades_ves + provConv.vacaciones_bono_ves);
+    const provPaquete = r2(((cfgLiq.paquete_dias_por_mes || 7) * 12 / 52) * diarioBase);
+    const usd = (v: number) => (tasaOk ? r2(v / tasaBcv) : null);
+    const vistas = {
+      convencion: {
+        neto_ves: netoVes,
+        neto_usd: usd(netoVes),
+        beneficios_salarial_ves: ben.salarialVes,
+        beneficios_no_salarial_ves: ben.noSalarialVes,
+        provision: provConv,
+        provision_total_ves: provConvTotal,
+        costo_empresa_ves: r2(netoVes + provConvTotal),
+        costo_empresa_usd: usd(netoVes + provConvTotal),
+      },
+      paquete: {
+        neto_ves: netoVes,
+        neto_usd: usd(netoVes),
+        beneficios_salarial_ves: ben.salarialVes,
+        beneficios_no_salarial_ves: ben.noSalarialVes,
+        provision_total_ves: provPaquete,
+        costo_empresa_ves: r2(netoVes + provPaquete),
+        costo_empresa_usd: usd(netoVes + provPaquete),
+      },
+      diferencia_costo_ves: r2(netoVes + provConvTotal - (netoVes + provPaquete)),
+    };
     filas.push({
       empleado_id: id,
       nombre: String(e.nombre_completo ?? ''),
@@ -106,7 +169,8 @@ export async function GET(req: Request) {
       cargo: [e.cargo_codigo, e.cargo_nombre].filter(Boolean).join(' '),
       entidad_id: entId,
       entidad_nombre: entId ? nomEnt.get(entId) ?? null : null,
-      modalidad: f.modalidad_override ?? null,
+      modalidad,
+      vistas,
       salario_diario_ves: diario,
       salario_semanal_tabulador_ves: semanalTab,
       base_neto_ves: base.netoVes,

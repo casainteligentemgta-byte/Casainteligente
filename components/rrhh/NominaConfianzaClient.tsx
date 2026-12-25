@@ -1,12 +1,19 @@
 'use client';
 
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import type { Beneficios, LineaBeneficio, Moneda } from '@/lib/rrhh/beneficiosConfianza';
 
 type Entidad = { id: string; nombre: string };
+type Vista = {
+  neto_ves: number; neto_usd: number | null; beneficios_salarial_ves: number; beneficios_no_salarial_ves: number;
+  provision?: { prestaciones_ves: number; utilidades_ves: number; vacaciones_bono_ves: number };
+  provision_total_ves: number; costo_empresa_ves: number; costo_empresa_usd: number | null;
+};
 type Fila = {
-  empleado_id: string; nombre: string; cedula: string; cargo: string; entidad_nombre: string | null; modalidad: string | null;
+  empleado_id: string; nombre: string; cedula: string; cargo: string; entidad_id?: string | null; entidad_nombre: string | null; modalidad: string | null;
+  vistas?: { convencion: Vista; paquete: Vista; diferencia_costo_ves: number };
   salario_semanal_tabulador_ves: number; base_neto_ves: number;
   beneficios: Array<{ codigo: string; concepto: string; ves: number; salarial: boolean }>;
   beneficios_salarial_ves: number; beneficios_no_salarial_ves: number; deducciones_beneficios_ves: number;
@@ -73,7 +80,8 @@ function EditorBeneficios({ valor, onGuardar, titulo }: { valor: Beneficios; onG
 
 export default function NominaConfianzaClient() {
   const [entidades, setEntidades] = useState<Entidad[]>([]);
-  const [entidad, setEntidad] = useState('');
+  const sp = useSearchParams();
+  const [entidad, setEntidad] = useState(sp.get('entidad_id') ?? '');
   const [filas, setFilas] = useState<Fila[]>([]);
   const [benEnt, setBenEnt] = useState<Beneficios>({});
   const [nota, setNota] = useState('');
@@ -112,7 +120,8 @@ export default function NominaConfianzaClient() {
               {entidades.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}
             </select>
           </label>
-          {entidad ? <button type="button" className={btn + ' border border-white/10 text-zinc-200'} onClick={() => setVerEnt(!verEnt)}>{verEnt ? 'Ocultar beneficios por defecto' : 'Beneficios por defecto de la entidad'}</button> : null}
+          <Link href={'/rrhh/beneficios-confianza' + (entidad ? '?entidad_id=' + entidad : '')} className={btn + ' bg-sky-600 text-white'}>Beneficios obrero de confianza</Link>
+        {entidad ? <button type="button" className={btn + ' border border-white/10 text-zinc-200'} onClick={() => setVerEnt(!verEnt)}>{verEnt ? 'Ocultar beneficios anteriores' : 'Beneficios anteriores (formato simple)'}</button> : null}
         </div>
         {entidad && verEnt ? <EditorBeneficios titulo="Beneficios por defecto de la entidad" valor={benEnt} onGuardar={(b) => guardar('entidad', entidad, b)} /> : null}
         {error ? <p className="mt-3 rounded-xl border border-rose-400/30 bg-rose-950/30 p-3 text-sm text-rose-200">{error}</p> : null}
@@ -134,6 +143,27 @@ export default function NominaConfianzaClient() {
                 <span>Beneficios salariales: {fmt(f.beneficios_salarial_ves)}</span>
                 <span>Beneficios no salariales: {fmt(f.beneficios_no_salarial_ves)}</span>
               </div>
+              {f.vistas ? (
+                <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                  <div className={'rounded-xl border p-2 text-xs ' + (f.modalidad === 'convencion' ? 'border-sky-400/40 bg-sky-500/10' : 'border-white/10')}>
+                    <p className="font-semibold">Convención{f.modalidad === 'convencion' ? ' · modalidad del trabajador' : ''}</p>
+                    <p>Neto semanal: {fmt(f.vistas.convencion.neto_ves)} Bs</p>
+                    <p>Beneficios: {fmt(f.vistas.convencion.beneficios_salarial_ves + f.vistas.convencion.beneficios_no_salarial_ves)} Bs (salariales {fmt(f.vistas.convencion.beneficios_salarial_ves)})</p>
+                    <p>Provisión semanal prestaciones: {fmt(f.vistas.convencion.provision?.prestaciones_ves)}</p>
+                    <p>Provisión semanal utilidades: {fmt(f.vistas.convencion.provision?.utilidades_ves)}</p>
+                    <p>Provisión semanal vacaciones y bono: {fmt(f.vistas.convencion.provision?.vacaciones_bono_ves)}</p>
+                    <p className="font-semibold">Costo empresa: {fmt(f.vistas.convencion.costo_empresa_ves)} Bs{f.vistas.convencion.costo_empresa_usd != null ? ' · ' + fmt(f.vistas.convencion.costo_empresa_usd) + ' USD' : ''}</p>
+                  </div>
+                  <div className={'rounded-xl border p-2 text-xs ' + (f.modalidad !== 'convencion' ? 'border-sky-400/40 bg-sky-500/10' : 'border-white/10')}>
+                    <p className="font-semibold">Paquete{f.modalidad !== 'convencion' ? ' · modalidad del trabajador' : ''}</p>
+                    <p>Neto semanal: {fmt(f.vistas.paquete.neto_ves)} Bs</p>
+                    <p>Beneficios: {fmt(f.vistas.paquete.beneficios_salarial_ves + f.vistas.paquete.beneficios_no_salarial_ves)} Bs</p>
+                    <p>Provisión semanal del paquete (todo incluido): {fmt(f.vistas.paquete.provision_total_ves)}</p>
+                    <p className="font-semibold">Costo empresa: {fmt(f.vistas.paquete.costo_empresa_ves)} Bs{f.vistas.paquete.costo_empresa_usd != null ? ' · ' + fmt(f.vistas.paquete.costo_empresa_usd) + ' USD' : ''}</p>
+                    <p className="mt-1 text-zinc-400">Diferencia de costo convención − paquete: {fmt(f.vistas.diferencia_costo_ves)} Bs</p>
+                  </div>
+                </div>
+              ) : null}
               {f.beneficios.length ? (
                 <ul className="mt-1 text-xs text-zinc-400">
                   {f.beneficios.map((l, i) => <li key={i}>{l.concepto}: {fmt(l.ves)} Bs ({l.salarial ? 'salarial' : 'no salarial'})</li>)}
