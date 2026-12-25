@@ -221,6 +221,18 @@ export default function AsistenciaDiariaMobile(props: {
           >
             Cierre semanal
           </Link>
+          <Link
+            href={`/rrhh/asistencia/planilla${sitio?.proyecto_id ? `?proyecto_id=${encodeURIComponent(sitio.proyecto_id)}` : ''}`}
+            className="inline-flex min-h-[44px] items-center rounded-xl border border-white/10 px-3 text-xs font-semibold"
+          >
+            Planilla semanal
+          </Link>
+          <Link
+            href={`/rrhh/asistencia/facial${sitio?.proyecto_id ? `?proyecto_id=${encodeURIComponent(sitio.proyecto_id)}` : ''}`}
+            className="inline-flex min-h-[44px] items-center rounded-xl border border-white/10 px-3 text-xs font-semibold"
+          >
+            Asistencia facial
+          </Link>
         </div>
 
         {cargando ? <p className="mt-6 text-sm text-zinc-500">Cargando cuadrilla…</p> : null}
