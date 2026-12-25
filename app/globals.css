@@ -1271,3 +1271,46 @@
   }
 
 }
+
+/* Hoja de vida / solicitud de personal: ningún campo se sale de su columna ni del margen. */
+.registro-campos,
+.registro-campos * {
+  box-sizing: border-box;
+}
+.registro-campos .grid > *,
+.registro-campos .flex > * {
+  min-width: 0;
+}
+.registro-campos input,
+.registro-campos select,
+.registro-campos textarea {
+  max-width: 100%;
+  min-width: 0;
+}
+.registro-campos input[type='date'],
+.registro-campos input[type='datetime-local'],
+.registro-campos input[type='month'],
+.registro-campos input[type='time'],
+.registro-campos input[type='week'] {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.registro-campos input[type='date']::-webkit-date-and-time-value {
+  text-align: left;
+  min-width: 0;
+}
+.registro-campos input[type='file']:not(.sr-only):not(.hidden) {
+  width: 100%;
+  max-width: 100%;
+}
+.registro-campos label {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.registro-campos select {
+  text-overflow: ellipsis;
+}

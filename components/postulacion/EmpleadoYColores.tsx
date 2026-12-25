@@ -3,6 +3,8 @@
 /** Hoja de vida de empleado (adaptada de la del obrero) y test de los 4 colores. */
 
 import { card, inp, lab, type EstadoBase } from './FormatosHojaVida';
+import CampoParentesco from '@/components/registro/CampoParentesco';
+import { OPCIONES_TIPO_SANGRE, esTipoSangreConocido, valorSelectTipoSangre } from '@/lib/registro/tipoSangre';
 
 type SiNoV = '' | 'si' | 'no';
 
@@ -187,7 +189,13 @@ export function HojaEmpleado({ paso, h, setH, e }: { paso: 1 | 2 | 3; h: Emplead
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <SiNo label="¿Realiza actividad gremial?" value={h.actividadGremial.realizaActividad} onChange={(v) => setH({ ...h, actividadGremial: { ...h.actividadGremial, realizaActividad: v as SiNoV } })} />
         <label className={lab}>Federación, sindicato o gremio<input className={inp} value={h.actividadGremial.federacionSindicatoGremio} onChange={(ev) => setH({ ...h, actividadGremial: { ...h.actividadGremial, federacionSindicatoGremio: ev.target.value } })} /></label>
-        <label className={lab}>Tipo de sangre<input className={inp} value={h.salud.tipoSangre} onChange={(ev) => setH({ ...h, salud: { ...h.salud, tipoSangre: ev.target.value } })} /></label>
+        <label className={lab}>Tipo de sangre
+          <select className={inp} value={valorSelectTipoSangre(h.salud.tipoSangre)} onChange={(ev) => setH({ ...h, salud: { ...h.salud, tipoSangre: ev.target.value } })}>
+            <option value="">Elige…</option>
+            {OPCIONES_TIPO_SANGRE.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}
+            {!esTipoSangreConocido(h.salud.tipoSangre) ? <option value={h.salud.tipoSangre}>{h.salud.tipoSangre}</option> : null}
+          </select>
+        </label>
         <label className={lab}>Enfermedades o alergias<input className={inp} value={h.salud.enfermedadesOAlergias} onChange={(ev) => setH({ ...h, salud: { ...h.salud, enfermedadesOAlergias: ev.target.value } })} /></label>
       </div>
 
@@ -198,7 +206,7 @@ export function HojaEmpleado({ paso, h, setH, e }: { paso: 1 | 2 | 3; h: Emplead
           <div key={i} className="grid grid-cols-2 gap-2 rounded-xl border border-zinc-200 p-3">
             <label className={lab}>Nombre<input className={inp} value={x.nombre} onChange={(ev) => set('nombre', ev.target.value)} /></label>
             <label className={lab}>Apellido<input className={inp} value={x.apellido} onChange={(ev) => set('apellido', ev.target.value)} /></label>
-            <label className={lab}>Parentesco<input className={inp} value={x.parentesco} onChange={(ev) => set('parentesco', ev.target.value)} /></label>
+            <div className={lab}>Parentesco<CampoParentesco inputClassName={inp} value={x.parentesco} onChange={(v) => set('parentesco', v)} /></div>
             <label className={lab}>Fecha de nacimiento<input className={inp} type="date" value={x.fechaNacimiento} onChange={(ev) => set('fechaNacimiento', ev.target.value)} /></label>
             <button type="button" className={mini} onClick={() => setH({ ...h, familiaresDependientes: h.familiaresDependientes.filter((_, j) => j !== i) })}>Quitar</button>
           </div>

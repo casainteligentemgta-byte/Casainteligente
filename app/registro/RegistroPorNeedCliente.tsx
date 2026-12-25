@@ -20,12 +20,21 @@ import {
 import { nombresLegadoDesdeGaceta } from '@/lib/registro/ciEmpleadosNombresLegado';
 import { uploadTalentoPublicFile } from '@/lib/registro/uploadTalentoPublic';
 import CampoFotoFrente from '@/components/registro/CampoFotoFrente';
+import CampoParentesco from '@/components/registro/CampoParentesco';
 import RegistroExamenPrimero from '@/components/registro/RegistroExamenPrimero';
 import { uuidV4 } from '@/lib/registro/uuidCompat';
 import { apiUrl } from '@/lib/http/apiUrl';
 import { createClient } from '@/lib/supabase/client';
 import { createClientConInvitacion } from '@/lib/supabase/clientInvitacion';
 import { edadDesdeFechaNacimiento } from '@/lib/configuracion/representanteCedula';
+import { normalizarParentesco } from '@/lib/registro/parentesco';
+import { mensajeErrorGuardadoPostulacion, normalizarEstaturaM, normalizarPesoKg } from '@/lib/registro/medidasCorporales';
+import {
+  OPCIONES_TIPO_SANGRE,
+  esTipoSangreConocido,
+  normalizarTipoSangre,
+  valorSelectTipoSangre,
+} from '@/lib/registro/tipoSangre';
 import { CARGOS_OBREROS, cargoPorCodigo, tipoVacantePorNivel } from '@/lib/constants/cargosObreros';
 import {
   ESTADOS_CIVILES_HV,
@@ -231,6 +240,12 @@ export default function RegistroPorNeedCliente({
     if (i === 1) {
       if (!form.antecedentes.tiene) return 'Indica si tiene antecedentes penales (sí / no).';
     }
+    if (i === 5) {
+      const pesoN = normalizarPesoKg(form.peso);
+      if (pesoN.error) return pesoN.error;
+      const estN = normalizarEstaturaM(form.estatura);
+      if (estN.error) return estN.error;
+    }
     if (i === 4) {
       if (
         form.examenMedico &&
@@ -335,7 +350,7 @@ export default function RegistroPorNeedCliente({
           exam_invite_error?: string;
         };
         if (!res.ok) {
-          toast.error(body.error ?? 'No se pudo completar la captación automática.');
+          toast.error(body.error && /overflow|invalid input|violates|constraint|column|relation/i.test(body.error) ? mensajeErrorGuardadoPostulacion(body.error) : (body.error ?? 'No se pudo completar la captación automática.'));
           if (body.hint) toast.message(String(body.hint));
           return;
         }
@@ -374,7 +389,7 @@ export default function RegistroPorNeedCliente({
         .map((r) => ({
           nombre: r.nombre.trim(),
           apellido: r.apellido.trim(),
-          parentesco: r.parentesco.trim(),
+          parentesco: normalizarParentesco(r.parentesco),
           fecha_nacimiento: r.fechaNacimiento.trim(),
           no_aplica: r.noAplica,
           observaciones: r.observaciones.trim() || null,
@@ -392,8 +407,16 @@ export default function RegistroPorNeedCliente({
         }));
 
       const edadInt = parseOptionalInt(form.edad);
-      const peso = parseOptionalNum(form.peso);
-      const est = parseOptionalNum(form.estatura);
+      const pesoN = normalizarPesoKg(form.peso);
+      const estN = normalizarEstaturaM(form.estatura);
+      if (pesoN.error || estN.error) {
+        toast.error(pesoN.error ?? estN.error ?? 'Revisa peso y estatura.');
+        setStep(5);
+        setEnviando(false);
+        return;
+      }
+      const peso = pesoN.valor;
+      const est = estN.valor;
 
       const nombresLegado = nombresLegadoDesdeGaceta(
         { primerNombre: form.primerNombre, segundoNombre: form.segundoNombre },
@@ -445,10 +468,10 @@ export default function RegistroPorNeedCliente({
         profesion_actual: form.profesionActual.trim() || null,
         antecedentes_penales: antecedentesPenalesJson(form),
         examen_medico: form.examenMedico,
-        salud_tipo_sangre: form.tipoSangre.trim() || null,
+        salud_tipo_sangre: normalizarTipoSangre(form.tipoSangre) || null,
         salud_enfermedades: form.enfermedades.trim() || null,
         salud_incapacidades: form.incapacidades.trim() || null,
-        grupo_sanguineo: form.tipoSangre.trim() || null,
+        grupo_sanguineo: normalizarTipoSangre(form.tipoSangre) || null,
         peso_kg: peso,
         estatura_m: est,
         talla_camisa: form.tallaCamisa.trim() || null,
@@ -472,7 +495,7 @@ export default function RegistroPorNeedCliente({
         .single();
 
       if (insErr || !ins) {
-        toast.error(insErr?.message ?? 'No se pudo guardar la postulación.');
+        toast.error(mensajeErrorGuardadoPostulacion(insErr?.message));
         if ((insErr?.message ?? '').toLowerCase().includes('column')) {
           toast.info('Ejecuta en Supabase la migración 065_gaceta_postulacion_empleados_storage.sql y recarga el esquema.');
         }
@@ -602,7 +625,7 @@ export default function RegistroPorNeedCliente({
   }
 
   return (
-    <div className="min-h-screen bg-[#0A0A0F] pb-24 pt-8 text-zinc-100">
+    <div className="registro-campos min-h-screen bg-[#0A0A0F] pb-24 pt-8 text-zinc-100">
       <div className="mx-auto max-w-lg px-4">
         <header className="rounded-2xl border border-[#FF9500]/25 bg-gradient-to-br from-[#FF9500]/10 to-transparent p-5 shadow-lg shadow-black/40">
           <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#FFD60A]/90">Hoja de vida</p>
@@ -661,7 +684,7 @@ export default function RegistroPorNeedCliente({
                   </p>
                 </div>
               ) : null}
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                 <div>
                   <label className={labelClass}>Primer nombre *</label>
                   <input className={inputClass} value={form.primerNombre} onChange={(e) => setF('primerNombre', e.target.value)} />
@@ -685,7 +708,7 @@ export default function RegistroPorNeedCliente({
               </div>
               <div>
                 <label className={labelClass}>Cédula *</label>
-                <div className="mt-1 flex gap-2">
+                <div className="mt-1 flex min-w-0 max-w-full gap-2">
                   <select
                     className={`${inputCompactClass} w-[4.5rem]`}
                     value={parseCedulaHv(form.cedula).letra}
@@ -723,7 +746,7 @@ export default function RegistroPorNeedCliente({
                   />
                 </div>
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                 <div>
                   <label className={labelClass}>Fecha de nacimiento *</label>
                   <input
@@ -836,10 +859,10 @@ export default function RegistroPorNeedCliente({
                 <label className={labelClass}>Dirección / domicilio *</label>
                 <textarea className={`${inputClass} resize-y`} rows={3} value={form.direccion} onChange={(e) => setF('direccion', e.target.value)} />
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                 <div>
                   <label className={labelClass}>Celular *</label>
-                  <div className="mt-1 flex gap-2">
+                  <div className="mt-1 flex min-w-0 max-w-full gap-2">
                     <select
                       className={`${inputCompactClass} w-[6.25rem]`}
                       value={parseCelularVe(form.celular).prefijo}
@@ -902,7 +925,7 @@ export default function RegistroPorNeedCliente({
                 />
                 Inscrito en el IVSS
               </label>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                 <div>
                   <label className={labelClass}>Clase de visa</label>
                   <input className={inputClass} value={form.visaClase} onChange={(e) => setF('visaClase', e.target.value)} placeholder="Si no aplica, en blanco" />
@@ -964,7 +987,7 @@ export default function RegistroPorNeedCliente({
                   }
                 />
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                 <div>
                   <label className={labelClass}>Lugar</label>
                   <input
@@ -1051,7 +1074,7 @@ export default function RegistroPorNeedCliente({
                 <input type="checkbox" checked={form.examenMedico} onChange={(e) => setF('examenMedico', e.target.checked)} />
                 Examen médico previo (sí)
               </label>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                 <div>
                   <label className={labelClass}>Efectuado por</label>
                   <input className={inputClass} value={form.examenMedicoEfectuadoPor} onChange={(e) => setF('examenMedicoEfectuadoPor', e.target.value)} />
@@ -1068,8 +1091,25 @@ export default function RegistroPorNeedCliente({
                 </div>
               </div>
               <div>
-                <label className={labelClass}>Tipo de sangre</label>
-                <input className={inputClass} value={form.tipoSangre} onChange={(e) => setF('tipoSangre', e.target.value)} />
+                <label className={labelClass} htmlFor="registro-tipo-sangre">Tipo de sangre</label>
+                <select
+                  id="registro-tipo-sangre"
+                  className={inputClass}
+                  value={valorSelectTipoSangre(form.tipoSangre)}
+                  onChange={(e) => setF('tipoSangre', e.target.value)}
+                >
+                  <option value="" className="bg-zinc-900">Elige…</option>
+                  {OPCIONES_TIPO_SANGRE.map((o) => (
+                    <option key={o.valor} value={o.valor} className="bg-zinc-900">
+                      {o.etiqueta}
+                    </option>
+                  ))}
+                  {!esTipoSangreConocido(form.tipoSangre) ? (
+                    <option value={form.tipoSangre} className="bg-zinc-900">
+                      {form.tipoSangre}
+                    </option>
+                  ) : null}
+                </select>
               </div>
               <div>
                 <label className={labelClass}>Enfermedades padecidas</label>
@@ -1085,14 +1125,15 @@ export default function RegistroPorNeedCliente({
           {step === 5 && (
             <div className="space-y-4">
               <h2 className="text-sm font-bold text-white">6. Medidas</h2>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                 <div>
                   <label className={labelClass}>Peso (kg)</label>
-                  <input className={inputClass} value={form.peso} onChange={(e) => setF('peso', e.target.value)} />
+                  <input className={inputClass} inputMode="decimal" placeholder="Ej. 72" value={form.peso} onChange={(e) => setF('peso', e.target.value)} />
                 </div>
                 <div>
                   <label className={labelClass}>Estatura (m)</label>
-                  <input className={inputClass} value={form.estatura} onChange={(e) => setF('estatura', e.target.value)} />
+                  <input className={inputClass} inputMode="decimal" placeholder="Ej. 1,70" value={form.estatura} onChange={(e) => setF('estatura', e.target.value)} />
+                  <p className="mt-1 text-[11px] leading-relaxed text-zinc-500">En metros (1,70) o en centímetros (170).</p>
                 </div>
                 {(
                   [
@@ -1143,7 +1184,7 @@ export default function RegistroPorNeedCliente({
                       </button>
                     ) : null}
                   </div>
-                  <div className="grid gap-2 sm:grid-cols-2">
+                  <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                     <input
                       placeholder="Nombre"
                       className={inputClass}
@@ -1168,17 +1209,16 @@ export default function RegistroPorNeedCliente({
                         }));
                       }}
                     />
-                    <input
-                      placeholder="Parentesco"
-                      className={inputClass}
+                    <CampoParentesco
+                      inputClassName={inputClass}
+                      optionClassName="bg-zinc-900"
                       value={row.parentesco}
-                      onChange={(e) => {
-                        const v = e.target.value;
+                      onChange={(v) =>
                         setForm((p) => ({
                           ...p,
                           familiares: p.familiares.map((r, i) => (i === idx ? { ...r, parentesco: v } : r)),
-                        }));
-                      }}
+                        }))
+                      }
                     />
                     <input
                       type="date"
@@ -1297,7 +1337,7 @@ export default function RegistroPorNeedCliente({
                         }));
                       }}
                     />
-                    <div className="grid gap-2 sm:grid-cols-2">
+                    <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                       <input
                         placeholder="Duración"
                         className={inputClass}
