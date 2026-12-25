@@ -52,3 +52,26 @@ export async function POST(req: Request) {
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ ok: true });
 }
+
+/** PUT { grupo_id, empleado_ids: string[] } — trabajadores del grupo. */
+export async function PUT(req: Request) {
+  const acceso = await requireAlgunPermisoWebO503(['equipo.gestionar']);
+  if (!acceso.ok) return acceso.response;
+  const admin = supabaseAdminForRoute();
+  if (!admin.ok) return admin.response;
+  let b: { grupo_id?: string; empleado_ids?: string[] };
+  try {
+    b = (await req.json()) as typeof b;
+  } catch {
+    return NextResponse.json({ error: 'JSON inválido' }, { status: 400 });
+  }
+  const grupoId = String(b.grupo_id ?? '');
+  if (!grupoId) return NextResponse.json({ error: 'Falta el grupo.' }, { status: 400 });
+  const ids = Array.from(new Set((b.empleado_ids ?? []).map(String).filter(Boolean)));
+  await admin.client.from('rrhh_grupo_nomina_trabajadores').delete().eq('grupo_id', grupoId);
+  if (ids.length) {
+    const { error } = await admin.client.from('rrhh_grupo_nomina_trabajadores').insert(ids.map((empleado_id) => ({ grupo_id: grupoId, empleado_id })) as never);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+  return NextResponse.json({ ok: true, trabajadores: ids.length });
+}

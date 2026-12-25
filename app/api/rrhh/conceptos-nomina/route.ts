@@ -39,7 +39,15 @@ export async function POST(req: Request) {
   const v = validarConceptoPropio(b);
   if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 });
   const entidadId = b.entidad_id ? String(b.entidad_id) : null;
-  const fila = { ...v.fila, entidad_id: entidadId, updated_at: new Date().toISOString() };
+  const monto = Number(String(b.monto ?? 0).replace(',', '.'));
+  const fila = {
+    ...v.fila,
+    entidad_id: entidadId,
+    modo_monto: b.modo_monto === 'por_dia' ? 'por_dia' : 'fijo',
+    monto: Number.isFinite(monto) && monto >= 0 ? monto : 0,
+    moneda: b.moneda === 'USD' ? 'USD' : 'VES',
+    updated_at: new Date().toISOString(),
+  };
   let existe = admin.client.from('rrhh_conceptos_nomina').select('id').eq('codigo', String(v.fila.codigo));
   existe = entidadId ? existe.eq('entidad_id', entidadId) : existe.is('entidad_id', null);
   const { data: prev } = await existe.maybeSingle();
