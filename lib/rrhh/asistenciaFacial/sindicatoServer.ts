@@ -123,10 +123,10 @@ export async function datosSindicato(db: any, enlace: EnlaceSindicato, semanaPar
       extra.set(id, prev);
       if (!categoria.has(id) && c.categoria_contrato) categoria.set(id, String(c.categoria_contrato));
     }
-    for (const [id, cat] of categoria) {
+    categoria.forEach((cat, id) => {
       const prev = extra.get(id);
       if (prev) (prev as { categoria?: string }).categoria = cat;
-    }
+    });
   }
 
   const { data: pr } = await db.from('ci_proyectos').select('nombre,nombre_proyecto').eq('id', enlace.proyecto_id).maybeSingle();
