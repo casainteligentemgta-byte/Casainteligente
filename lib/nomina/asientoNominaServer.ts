@@ -121,6 +121,22 @@ async function calcularAsientoPeriodo(db: SupabaseClient, p: PeriodoAprobado): P
     for (const it of (data ?? []) as Array<Record<string, unknown>>) acumularItemOficina(t, it as never);
   }
   const plan = await cargarPlanCuentas(db, p.entidad_id);
+  // Si la nómina pertenece a un grupo, la cuenta de nómina por pagar es la del grupo.
+  try {
+    const tabla = p.origen === 'obra' ? 'ci_nomina_obra_periodos' : 'rrhh_nomina_oficina_periodos';
+    const { data: per } = await db.from(tabla).select('grupo_id').eq('id', p.periodo_id).maybeSingle();
+    const grupoId = (per as { grupo_id?: string | null } | null)?.grupo_id;
+    if (grupoId) {
+      const { data: g } = await db.from('rrhh_grupos_nomina').select('cuenta_nomina_por_pagar').eq('id', grupoId).maybeSingle();
+      const cuenta = String((g as { cuenta_nomina_por_pagar?: string } | null)?.cuenta_nomina_por_pagar ?? '').trim();
+      if (cuenta) {
+        const np = plan.find((c) => c.clave === 'nomina_por_pagar');
+        if (np) np.codigo = cuenta;
+      }
+    }
+  } catch {
+    // Sin columna grupo_id (migración 466 pendiente): se usa la cuenta del plan.
+  }
   return construirAsientoNomina(redondearTotales(t), plan);
 }
 
@@ -328,4 +344,47 @@ export async function netoPorTrabajador(
       };
     })
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+}
+
+/**
+ * Genera el asiento de aprobación de UNA nómina en el momento en que se aprueba.
+ * Si la migración 463 no está aplicada, no bloquea la aprobación: devuelve el aviso.
+ */
+export async function generarAsientoAlAprobar(
+  db: SupabaseClient,
+  origen: OrigenNomina,
+  periodoId: string,
+  actorId?: string | null,
+): Promise<{ ok: boolean; numero?: number | null; aviso?: string }> {
+  try {
+    const periodos = await periodosAprobados(db);
+    const p = periodos.find((x) => x.origen === origen && x.periodo_id === periodoId);
+    if (!p) return { ok: false, aviso: 'La nómina no está aprobada; no se generó el asiento.' };
+    const { data: existentes, error } = await db.from('rrhh_asientos_nomina').select('origen, periodo_id, numero, tipo');
+    if (error) return { ok: false, aviso: faltaMigracion463(error.message) ? HINT_463 : error.message };
+    const filas = (existentes ?? []) as Array<{ origen: string; periodo_id: string; numero: number | null; tipo?: string | null }>;
+    const prev = filas.find((e) => e.origen === origen && String(e.periodo_id) === periodoId && (e.tipo ?? 'aprobacion') === 'aprobacion');
+    const numero = prev?.numero ?? Math.max(0, ...filas.map((e) => Number(e.numero) || 0)) + 1;
+    const a = await calcularAsientoPeriodo(db, p);
+    const fila = {
+      origen: p.origen,
+      periodo_id: p.periodo_id,
+      entidad_id: p.entidad_id,
+      fecha: p.fecha,
+      descripcion: p.descripcion,
+      estado_nomina: p.estado,
+      total_debe_ves: a.totalDebe,
+      total_haber_ves: a.totalHaber,
+      lineas: a.lineas,
+      tipo: 'aprobacion',
+      numero,
+      generado_por: actorId ?? null,
+      updated_at: new Date().toISOString(),
+    };
+    const { error: eUp } = await db.from('rrhh_asientos_nomina').upsert(fila as never, { onConflict: 'origen,periodo_id,tipo' });
+    if (eUp) return { ok: false, aviso: eUp.message };
+    return { ok: true, numero };
+  } catch (e) {
+    return { ok: false, aviso: e instanceof Error ? e.message : 'No se pudo generar el asiento.' };
+  }
 }
