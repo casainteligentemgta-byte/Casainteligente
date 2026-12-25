@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(req: Request, { params }: { params: { token: string } }) {
   const admin = supabaseAdminForRoute();
   if (!admin.ok) return admin.response;
-  const db = admin.client;
+  const db = (admin.client as any);
   const v = await enlaceSindicatoValido(db, params.token);
   if (!v.enlace) {
     const msg =

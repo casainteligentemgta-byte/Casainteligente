@@ -11,7 +11,7 @@ export async function GET() {
   if (!sesion.ok) return sesion.response;
   const admin = supabaseAdminForRoute();
   if (!admin.ok) return admin.response;
-  const { data, error } = await admin.client
+  const { data, error } = await (admin.client as any)
     .from('ci_proyectos')
     .select('id,nombre,nombre_proyecto,estado')
     .order('created_at', { ascending: false })
