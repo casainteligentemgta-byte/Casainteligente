@@ -53,6 +53,7 @@ type Detalle = {
     foto_url: string | null;
     estatus_evaluacion: string | null;
     semaforo: string | null;
+    perfil_color?: string | null;
   };
   etapa: EtapaCandidato;
   transiciones: EtapaCandidato[];
@@ -226,7 +227,7 @@ export default function CaptacionCandidatoClient({ empleadoId }: Props) {
             <p className="text-xs font-semibold uppercase tracking-wide text-zinc-400">Evaluación</p>
             <p className="mt-1 text-sm text-zinc-300">
               {d.candidato.estatus_evaluacion === 'completado'
-                ? `Presentada${d.candidato.semaforo ? ` · ${d.candidato.semaforo}` : ''}`
+                ? `Presentada${d.candidato.perfil_color ? ` · perfil ${d.candidato.perfil_color}` : ''}${d.candidato.semaforo ? ` · semáforo ${d.candidato.semaforo}` : ''}`
                 : 'Pendiente o no pedida'}
             </p>
             <Link href="/rrhh/evaluaciones" className="mt-2 inline-block text-xs font-semibold text-sky-300">
