@@ -1,6 +1,7 @@
+'use client';
+
 import CampoParentesco from '@/components/registro/CampoParentesco';
 import { OPCIONES_TIPO_SANGRE, esTipoSangreConocido, valorSelectTipoSangre } from '@/lib/registro/tipoSangre';
-'use client';
 
 /** Piezas del formulario público: hoja de vida fija del obrero (Gaceta) y plantilla de técnico/oficina. */
 
