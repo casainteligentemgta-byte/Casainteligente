@@ -2,7 +2,7 @@ import { randomUUID } from 'crypto';
 import { NextResponse } from 'next/server';
 import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
 import { WORKER_DOCS_BUCKET } from '@/lib/reclutamiento/personCandidateDocuments';
-import { buscarEnlace, hashIp, ipDeRequest, permitirIntento } from '@/lib/rrhh/postulaciones/postulacionesServer';
+import { buscarEnlace, enlaceVencido, hashIp, ipDeRequest, permitirIntento } from '@/lib/rrhh/postulaciones/postulacionesServer';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -17,7 +17,7 @@ const MIMES: Record<string, string> = {
 };
 
 /**
- * POST multipart /api/postulacion/[token]/archivo  (campos: archivo, tipo = foto | cedula | cv)
+ * POST multipart /api/postulacion/[token]/archivo  (campos: archivo, tipo = foto | cedula | cv | campo_c_<clave>)
  * Guarda el archivo en el bucket privado worker-docs y devuelve la ruta para adjuntarla al enviar.
  */
 export async function POST(req: Request, ctx: { params: Promise<{ token: string }> }) {
@@ -27,7 +27,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
   const db = admin.client;
 
   const { enlace } = await buscarEnlace(db, token);
-  if (!enlace || !enlace.activo) return NextResponse.json({ error: 'Enlace no válido' }, { status: 404 });
+  if (!enlace || !enlace.activo || enlaceVencido(enlace)) return NextResponse.json({ error: 'Enlace no válido' }, { status: 404 });
 
   const ipHash = hashIp(ipDeRequest(req));
   if (!(await permitirIntento(db, ipHash, 'archivo', 20, 60))) {
@@ -43,10 +43,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
   const file = form.get('archivo');
   const tipo = String(form.get('tipo') ?? '');
   if (!(file instanceof File)) return NextResponse.json({ error: 'No se recibió el archivo.' }, { status: 400 });
-  if (!['foto', 'cedula', 'cv'].includes(tipo)) return NextResponse.json({ error: 'Tipo de archivo inválido.' }, { status: 400 });
+  const esCampo = /^campo_c_[a-zA-Z0-9_]{1,50}$/.test(tipo);
+  if (!['foto', 'cedula', 'cv'].includes(tipo) && !esCampo) return NextResponse.json({ error: 'Tipo de archivo inválido.' }, { status: 400 });
   if (file.size > MAX_BYTES) return NextResponse.json({ error: 'El archivo pesa más de 6 MB.' }, { status: 413 });
   const ext = MIMES[file.type];
-  if (!ext || (tipo !== 'cv' && ext === 'pdf')) {
+  if (!ext || (tipo !== 'cv' && !esCampo && ext === 'pdf')) {
     return NextResponse.json({ error: 'Formato no permitido. Usa una foto (JPG, PNG) o, para el CV, un PDF.' }, { status: 415 });
   }
 
