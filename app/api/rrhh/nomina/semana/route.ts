@@ -20,6 +20,9 @@ import { domingoDeSemanaIso, esMigracionNomina333Pendiente, lunesDeSemanaIso } f
 import { cargarArreglosPagoPorEmpleado } from '@/lib/nomina/arreglosPagoContrato';
 import { cargarConfigNominaLegal } from '@/lib/nomina/cargarConfigLegal';
 import { cargarContextoPatronalProyecto } from '@/lib/nomina/contextoPatronal';
+import { configNominaConPoliticaEntidad } from '@/lib/nomina/perfilPoliticaServer';
+import { cargarPorcentajesIslr } from '@/lib/nomina/islrServer';
+import { cargarConceptosAsignados } from '@/lib/nomina/conceptosAplicados';
 import { aplicarTabuladorAItems, cargarTabuladorNomina } from '@/lib/nomina/tabuladorObreroServer';
 
 import { requireAlgunPermisoWeb } from '@/lib/auth/requirePermisoRoute';
@@ -155,12 +158,24 @@ export async function POST(req: Request) {
 
   const admin = supabaseAdminForRoute();
   const db = admin.ok ? admin.client : await createClient();
-  const configLegal = await cargarConfigNominaLegal(db, tasaFecha);
+  const configLegalBase = await cargarConfigNominaLegal(db, tasaFecha);
   const contextoPatronal = await cargarContextoPatronalProyecto(
     db,
     proyectoId,
     items.map((it) => it.empleado_id),
   );
+
+  // Política laboral vigente de la entidad de la obra a la fecha de la semana (migración 460).
+  const configLegal = await configNominaConPoliticaEntidad(
+    db,
+    configLegalBase,
+    contextoPatronal.entidadId,
+    domingoDeSemanaIso(semana),
+  );
+
+  // ISLR: porcentaje de retención de cada trabajador según su AR-I (migración 462).
+  // La UT de un período distinto al anual es la vigente al inicio del período (lunes de la semana).
+  const islrPorEmpleado = await cargarPorcentajesIslr(db, items.map((it) => it.empleado_id), semana);
 
   // Etapa 6: salario básico del obrero según el tabulador vigente y su cargo
   // (con override de la ficha). El cargo sale de la ficha si la pantalla no lo envía.
@@ -195,6 +210,7 @@ export async function POST(req: Request) {
         itemsTab.map((it) => it.empleado_id),
         { proyectoId, semanaInicio: semana },
       );
+      const conceptosPorEmpleado = await cargarConceptosAsignados(db, itemsTab.map((it) => it.empleado_id));
       const previews = previewItemsNomina({
         items: itemsTab,
         historialPorEmpleado,
@@ -204,6 +220,8 @@ export async function POST(req: Request) {
         tasaBcvFecha: tasaFecha,
         configLegal,
         contextoPatronal,
+        islrPorEmpleado,
+        conceptosPorEmpleado,
       });
       return NextResponse.json({
         preview: true,
@@ -227,6 +245,7 @@ export async function POST(req: Request) {
       reabrir: body.reabrir === true,
       configLegal,
       contextoPatronal,
+      islrPorEmpleado,
     });
     return NextResponse.json({
       ok: true,

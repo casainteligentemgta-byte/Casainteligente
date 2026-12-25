@@ -119,6 +119,8 @@ export async function historialesSemanas(
   return out;
 }
 
+import { aplicarConceptosObra, cargarConceptosAsignados, type ConceptoAplicado } from '@/lib/nomina/conceptosAplicados';
+
 export function previewItemsNomina(args: {
   items: ItemEntradaNomina[];
   /** Sin historial: semanas seguidas trabajadas que trae cada uno antes de esta. */
@@ -134,6 +136,10 @@ export function previewItemsNomina(args: {
   semanasPeriodo?: number;
   /** Trabajadores de la entidad y tasa LOPCYMAT (INCES / LOPCYMAT patronales). */
   contextoPatronal?: ContextoPatronal;
+  /** ISLR: porcentaje de retención por trabajador (AR-I del año). */
+  islrPorEmpleado?: Record<string, number>;
+  /** Conceptos propios asignados a cada trabajador. */
+  conceptosPorEmpleado?: Record<string, ConceptoAplicado[]>;
 }): PreviewItemNomina[] {
   const cfg = args.configLegal ?? CONFIG_NOMINA_LEGAL_2026;
   return args.items.map((it) => {
@@ -176,9 +182,11 @@ export function previewItemsNomina(args: {
       configLegal: cfg,
       semanasPeriodo: args.semanasPeriodo ?? 1,
       contextoPatronal: args.contextoPatronal,
+      islrPorcentaje: args.islrPorEmpleado?.[it.empleado_id] ?? null,
     });
     /** Cl. SÉPTIMA: el derecho nace cada 4 semanas, pero el pago es al finiquito. */
     const adelanto = null;
+    const semanalConConceptos = aplicarConceptosObra(semanal, args.conceptosPorEmpleado?.[it.empleado_id] ?? []);
     return {
       empleado_id: it.empleado_id,
       semanas_trabajadas_previas: prev,
@@ -186,7 +194,7 @@ export function previewItemsNomina(args: {
       racha,
       faltan_para_quinta: SEMANAS_TRABAJADAS_PARA_ADELANTO - (racha % SEMANAS_TRABAJADAS_PARA_ADELANTO),
       quintas_acumuladas: quintas,
-      semanal,
+      semanal: semanalConConceptos,
       adelanto,
     };
   });
@@ -242,6 +250,8 @@ export async function guardarPeriodoNomina(
     reabrir?: boolean;
     configLegal?: ConfigNominaLegal;
     contextoPatronal?: ContextoPatronal;
+  /** ISLR: porcentaje de retención por trabajador (AR-I del año). */
+  islrPorEmpleado?: Record<string, number>;
     formaPago?: string;
   },
 ): Promise<{ periodo_id: string; previews: PreviewItemNomina[]; item_ids: Record<string, string> }> {
@@ -255,15 +265,18 @@ export async function guardarPeriodoNomina(
     args.items.map((it) => it.empleado_id),
     { proyectoId: args.proyectoId, semanaInicio: lunes },
   );
+  const conceptosPorEmpleado = await cargarConceptosAsignados(db, args.items.map((it) => it.empleado_id));
   const previews = previewItemsNomina({
     items: args.items,
     historialPorEmpleado,
+    conceptosPorEmpleado,
     semanaInicio: lunes,
     tasaBcvPago: args.tasaBcvPago,
     tasaAnclaCestaBcv: args.tasaAnclaCestaBcv,
     tasaBcvFecha: tasaFecha,
     configLegal: cfg,
     contextoPatronal: args.contextoPatronal,
+    islrPorEmpleado: args.islrPorEmpleado,
   });
 
   const { data: existente, error: eExist } = await db

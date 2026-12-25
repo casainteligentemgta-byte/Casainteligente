@@ -8,6 +8,7 @@ import {
   periodoCongelado,
 } from '@/lib/nomina/cicloPeriodoNomina';
 import { generarRecibosDelPeriodo } from '@/lib/nomina/generarRecibosPeriodo';
+import { generarAsientoAlAprobar } from '@/lib/nomina/asientoNominaServer';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -72,5 +73,9 @@ export async function POST(req: Request) {
     }
   }
 
-  return NextResponse.json({ ok: true, estado: hacia, recibos_generados: recibos });
+  // Al aprobar se genera el asiento contable en ese momento (los recibos y la tasa ya quedan congelados arriba).
+  let asiento: { ok: boolean; numero?: number | null; aviso?: string } | null = null;
+  if (hacia === 'aprobado') asiento = await generarAsientoAlAprobar(db, 'obra', periodoId, acceso.userId ?? null);
+
+  return NextResponse.json({ ok: true, estado: hacia, recibos_generados: recibos, asiento });
 }

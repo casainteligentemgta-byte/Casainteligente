@@ -1,11 +1,19 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ContextoPatronal } from '@/lib/nomina/calcularDeducciones';
+import {
+  incesPermitidoPorPerfil,
+  perfilDesdeFila,
+  tasaIvssPatronalPorClase,
+  type PerfilLaboralEntidad,
+} from '@/lib/nomina/perfilLaboral';
 
 export type DetalleContextoPatronal = ContextoPatronal & {
   entidadId: string | null;
   /** De dónde sale el número de trabajadores. */
   fuenteTrabajadores: 'declarado' | 'sistema' | 'sin_datos';
   trabajadoresSistema: number;
+  /** Perfil laboral de la entidad (clase de riesgo IVSS, persona jurídica, registros). */
+  perfil?: PerfilLaboralEntidad | null;
 };
 
 const ESTADOS_CONTRATO_VIGENTE = ['firmado_activo', 'firmado_y_archivado'];
@@ -73,6 +81,24 @@ export async function contarTrabajadoresEntidad(db: SupabaseClient, entidadId: s
   return ids.size;
 }
 
+/** Completa el contexto con el perfil laboral: tasa IVSS por clase de riesgo e INCES permitido. */
+export function aplicarPerfilAlContexto<T extends DetalleContextoPatronal>(
+  ctx: T,
+  fila: Record<string, unknown> | null | undefined,
+): T {
+  if (!ctx.entidadId) return ctx;
+  const perfil = perfilDesdeFila(ctx.entidadId, fila);
+  return {
+    ...ctx,
+    perfil,
+    ivssPatronalTasa: tasaIvssPatronalPorClase(perfil.ivss_clase_riesgo),
+    incesPermitido: incesPermitidoPorPerfil({
+      personaJuridicaPrivada: perfil.persona_juridica_privada,
+      incesAplicaOverride: perfil.inces_aplica_override,
+    }),
+  };
+}
+
 /**
  * Contexto patronal de la entidad empleadora de una obra (proyecto):
  * trabajadores de la entidad (declarados o contados) y tasa LOPCYMAT de la entidad.
@@ -96,11 +122,13 @@ export async function cargarContextoPatronalProyecto(
 
     let lopcymatTasa: number | null = null;
     let declarados: number | null = null;
+    // select('*'): incluye el perfil laboral (migración 460) y funciona aunque aún no esté aplicada.
     const { data: par } = await db
       .from('rrhh_nomina_parametros_entidad')
-      .select('lopcymat_tasa, trabajadores_declarados')
+      .select('*')
       .eq('entidad_id', entidadId)
       .maybeSingle();
+    const filaPar = (par ?? null) as Record<string, unknown> | null;
     if (par) {
       const p = par as { lopcymat_tasa: unknown; trabajadores_declarados: unknown };
       if (p.lopcymat_tasa != null && Number.isFinite(Number(p.lopcymat_tasa))) lopcymatTasa = Number(p.lopcymat_tasa);
@@ -112,11 +140,17 @@ export async function cargarContextoPatronalProyecto(
     const sistema = await contarTrabajadoresEntidad(db, entidadId);
     const enSemana = new Set(empleadosSemana.filter(Boolean)).size;
     if (declarados != null) {
-      return { entidadId, lopcymatTasa, trabajadoresEntidad: declarados, fuenteTrabajadores: 'declarado', trabajadoresSistema: sistema };
+      return aplicarPerfilAlContexto(
+        { entidadId, lopcymatTasa, trabajadoresEntidad: declarados, fuenteTrabajadores: 'declarado', trabajadoresSistema: sistema },
+        filaPar,
+      );
     }
     const contados = Math.max(sistema, enSemana);
-    if (contados === 0) return { ...vacio, entidadId, lopcymatTasa };
-    return { entidadId, lopcymatTasa, trabajadoresEntidad: contados, fuenteTrabajadores: 'sistema', trabajadoresSistema: sistema };
+    if (contados === 0) return aplicarPerfilAlContexto({ ...vacio, entidadId, lopcymatTasa }, filaPar);
+    return aplicarPerfilAlContexto(
+      { entidadId, lopcymatTasa, trabajadoresEntidad: contados, fuenteTrabajadores: 'sistema', trabajadoresSistema: sistema },
+      filaPar,
+    );
   } catch {
     return vacio;
   }

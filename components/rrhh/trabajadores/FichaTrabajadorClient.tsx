@@ -7,6 +7,7 @@ import { ArrowLeft, FileText } from 'lucide-react';
 import RrhhSubnavEnlaces from '@/components/rrhh/RrhhSubnavEnlaces';
 import SignedStorageImg from '@/components/storage/SignedStorageImg';
 import FormaCobroLiquidacionFicha from '@/components/rrhh/liquidaciones/FormaCobroLiquidacionFicha';
+import IslrAriFicha from '@/components/rrhh/trabajadores/IslrAriFicha';
 import EgresoFichaTrabajador from '@/components/rrhh/egresos/EgresoFichaTrabajador';
 import { ETIQUETA_ESTADO_ASISTENCIA, type EstadoAsistencia } from '@/lib/rrhh/asistencia/estados';
 import { ETIQUETA_ESTADO_FICHA } from '@/lib/rrhh/asistencia/clasificarEstado';
@@ -326,6 +327,8 @@ export default function FichaTrabajadorClient({ empleadoId }: Props) {
             </div>
           ) : null}
         </section>
+
+        <IslrAriFicha empleadoId={empleadoId} />
 
         <section className={`${card} mb-3`}>
           <div className="flex items-center justify-between">

@@ -45,6 +45,7 @@ export async function GET(req: Request) {
         frecuencia: q.get('frecuencia'),
         fecha: q.get('fecha'),
         entidadId: q.get('entidad_id'),
+        grupoId: q.get('grupo_id'),
       });
       guardado = await buscarPeriodoGuardado(db, {
         entidadId: r.entidad_id,
@@ -80,20 +81,29 @@ export async function POST(req: Request) {
   const admin = supabaseAdminForRoute();
   if (!admin.ok) return admin.response;
 
-  let body: { frecuencia?: string; fecha?: string; entidad_id?: string | null; borrador?: boolean };
+  let body: { frecuencia?: string; fecha?: string; entidad_id?: string | null; borrador?: boolean; grupo_id?: string | null };
   try {
     body = (await req.json()) as typeof body;
   } catch {
     return NextResponse.json({ error: 'JSON inválido' }, { status: 400 });
   }
   try {
+    let frecuencia = body.frecuencia;
+    if (body.grupo_id) {
+      const { data: g } = await admin.client.from('rrhh_grupos_nomina').select('frecuencia').eq('id', body.grupo_id).maybeSingle();
+      if (g && (g as { frecuencia?: string }).frecuencia) frecuencia = String((g as { frecuencia: string }).frecuencia);
+    }
     const out = await guardarNominaOficina(admin.client, {
-      frecuencia: body.frecuencia,
+      frecuencia,
       fecha: body.fecha,
       entidadId: body.entidad_id,
       borrador: body.borrador === true,
       actorId: acceso.userId ?? null,
     });
+    const periodoGuardadoId = (out as { periodo?: { id?: string }; periodo_id?: string }).periodo?.id ?? (out as { periodo_id?: string }).periodo_id;
+    if (body.grupo_id && periodoGuardadoId) {
+      await admin.client.from('rrhh_nomina_oficina_periodos').update({ grupo_id: body.grupo_id } as never).eq('id', periodoGuardadoId);
+    }
     return NextResponse.json({ ok: true, ...out });
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'No se pudo guardar la nómina.';

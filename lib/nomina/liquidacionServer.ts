@@ -18,6 +18,8 @@ import { esCargoManoObraDirecta } from '@/lib/nomina/clasificarCargoNomina';
 import { LiquidacionPdf, type MetaLiquidacionPdf } from '@/lib/nomina/LiquidacionPdf';
 import { cargarEmpresa } from '@/lib/contratos-obra/mapearEntidadObra';
 import { obtenerTasaBcvVesPorUsd } from '@/lib/finanzas/bcvTasaPorFecha';
+import { cargarPoliticaVigenteEntidad } from '@/lib/nomina/perfilPoliticaServer';
+import { aplicarPoliticaAConfigLiquidacion } from '@/lib/nomina/politicaLaboral';
 
 export type { ModalidadLiquidacion };
 
@@ -323,7 +325,10 @@ export async function calcularParaTrabajador(
     tasaFecha = fechaCorte;
   }
 
-  const config = await cargarConfigLiquidacion(db, fechaCorte);
+  const configBase = await cargarConfigLiquidacion(db, fechaCorte);
+  // Política laboral vigente de la entidad a la fecha de corte (migración 460); vacía = valores actuales.
+  const politica = await cargarPoliticaVigenteEntidad(db, entidadId, fechaCorte);
+  const config = aplicarPoliticaAConfigLiquidacion(configBase, politica);
   const entrada: EntradaLiquidacion = {
     modalidad,
     fechaInicio: s.fecha_inicio.slice(0, 10),
