@@ -96,6 +96,12 @@ export default function EditarEntidadPage() {
         ← Entidades
       </Link>
       <h1 className="mt-3 text-2xl font-bold text-slate-900">Editar entidad</h1>
+      <Link
+        href={`/rrhh/asistencia/feriados?entidad_id=${encodeURIComponent(id)}`}
+        className="mt-2 inline-block text-sm font-medium text-sky-600 hover:text-sky-500"
+      >
+        Feriados y horas extra de esta entidad →
+      </Link>
 
       {loading ? <p className="mt-6 text-slate-500">Cargando…</p> : null}
       {error && !loading ? <p className="mt-4 text-sm text-red-600">{error}</p> : null}

@@ -56,6 +56,9 @@ export default function AsistenciaFacialPanel() {
             <Link href="/rrhh/asistencia" className="rounded-lg border border-zinc-700 px-3 py-2">
               Asistencia diaria
             </Link>
+            <Link href="/rrhh/asistencia/feriados" className="rounded-lg border border-zinc-700 px-3 py-2">
+              Feriados y horas extra
+            </Link>
           </div>
         </div>
 
