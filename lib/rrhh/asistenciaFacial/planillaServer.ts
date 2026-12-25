@@ -89,7 +89,7 @@ export async function construirPlanilla(db: any, planilla: PlanillaRow) {
   const lunes = String(planilla.semana_inicio).slice(0, 10);
   const fechas = fechasDeSemanaIso(lunes);
   const trabajadores = await trabajadoresDelSitio(db, planilla.proyecto_id);
-  const feriados = await feriadosActivos(db);
+  const feriados = await feriadosActivos(db, planilla.proyecto_id);
   const ferSet = new Set(feriados.keys());
   const config = await cargarConfigObra(db, planilla.proyecto_id);
 

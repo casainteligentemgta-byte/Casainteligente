@@ -5,6 +5,7 @@ import { actorPuedeRegistrarAsistencia } from '@/lib/rrhh/asistencia/permisoAsis
 import { listarTrabajadoresActivosSitio, resolverSitioAsistencia, type SitioAsistencia } from '@/lib/rrhh/asistencia/server';
 import { hashToken, tokenConFormatoValido } from '@/lib/rrhh/asistenciaFacial/tokens';
 import { CONFIG_MOTOR_DEFECTO, type ConfigMotor } from '@/lib/rrhh/asistenciaFacial/motorHoras';
+import { cargarFeriadosLaborales } from '@/lib/rrhh/feriadosLaborales';
 
 export const BUCKET_FACIAL = 'rrhh-asistencia-facial';
 export const HINT_MIGRACION_450 =
@@ -103,14 +104,17 @@ export async function cargarConfigObra(db: any, proyectoId: string): Promise<Con
     umbralSimilitud: n(c.umbral_similitud, 0.55),
     margenSimilitud: n(c.margen_similitud, 0.05),
     exigirVivacidad: c.exigir_vivacidad == null ? true : Boolean(c.exigir_vivacidad),
+    extraEnDescansoFeriado: c.extra_en_descanso_feriado == null ? true : Boolean(c.extra_en_descanso_feriado),
   };
 }
 
-export async function feriadosActivos(db: any): Promise<Map<string, string>> {
-  const { data } = await db.from('rrhh_feriados').select('fecha,nombre,activo').eq('activo', true).limit(2000);
-  const m = new Map<string, string>();
-  for (const f of (data ?? []) as Array<{ fecha: string; nombre: string }>) m.set(String(f.fecha).slice(0, 10), f.nombre);
-  return m;
+/**
+ * Feriados aplicables a la obra, según la fuente configurada para su entidad
+ * (por defecto solo LOTTT art. 184). Misma lista que usa el resumen semanal de nómina.
+ */
+export async function feriadosActivos(db: any, proyectoId?: string | null): Promise<Map<string, string>> {
+  const p = await cargarFeriadosLaborales(db, { proyectoId: proyectoId ?? null });
+  return p.feriados;
 }
 
 /**

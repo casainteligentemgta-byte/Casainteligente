@@ -133,6 +133,55 @@ describe('motor de horas', () => {
     assert.equal(r.dias_descanso_trabajado, 1);
   });
 
+  it('sábado, domingo o feriado de más de 8 horas: el exceso también es hora extra (por defecto)', () => {
+    const casos: Array<[string, Set<string>]> = [
+      ['2026-12-26', new Set<string>()], // sábado
+      ['2026-12-27', new Set<string>()], // domingo
+      ['2026-12-25', new Set(['2026-12-25'])], // feriado (viernes)
+    ];
+    for (const [fecha, feriados] of casos) {
+      const d = calcularDia({
+        empleadoId: 'a',
+        fecha,
+        feriados,
+        marcajes: [
+          { empleado_id: 'a', tipo: 'entrada', marcado_en: ve(fecha, '07:00') },
+          { empleado_id: 'a', tipo: 'salida', marcado_en: ve(fecha, '17:30') },
+        ],
+      });
+      assert.equal(d.estado, 'presente');
+      assert.notEqual(d.tipo_dia, 'laborable');
+      assert.equal(d.horas_trabajadas, 10.5);
+      assert.equal(d.horas_extra, 2.5, fecha);
+      assert.equal(d.horas_normales, 0, 'el día se paga como descanso/feriado trabajado, no como jornada normal');
+    }
+    const sab = calcularDia({
+      empleadoId: 'a',
+      fecha: '2026-12-26',
+      feriados: new Set(),
+      marcajes: [
+        { empleado_id: 'a', tipo: 'entrada', marcado_en: ve('2026-12-26', '07:00') },
+        { empleado_id: 'a', tipo: 'salida', marcado_en: ve('2026-12-26', '17:30') },
+      ],
+    });
+    assert.equal(sab.sabado_trabajado, true);
+  });
+
+  it('se puede desactivar la hora extra en descanso o feriado por obra', () => {
+    const d = calcularDia({
+      empleadoId: 'a',
+      fecha: '2026-12-27',
+      feriados: new Set(),
+      config: { extraEnDescansoFeriado: false },
+      marcajes: [
+        { empleado_id: 'a', tipo: 'entrada', marcado_en: ve('2026-12-27', '07:00') },
+        { empleado_id: 'a', tipo: 'salida', marcado_en: ve('2026-12-27', '17:00') },
+      ],
+    });
+    assert.equal(d.domingo_trabajado, true);
+    assert.equal(d.horas_extra, 0);
+  });
+
   it('alterna entrada y salida', () => {
     assert.equal(siguienteTipo(null), 'entrada');
     assert.equal(siguienteTipo('entrada'), 'salida');
