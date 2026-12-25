@@ -2,9 +2,11 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { BancoEntidad, PlantillasEditor } from './PlantillasYBancoEntidad';
 
-type Enlace = { id: string; token: string; tipo: 'general' | 'cargo'; cargo_codigo: string | null; cargo_nombre: string | null; etiqueta: string | null; activo: boolean; usos: number; url: string; created_at: string };
-type Resumen = { id: string; cedula: string; nombre_completo: string; telefono: string | null; cargo_codigo: string; cargo_nombre: string; familia: string; puntaje: number; puntaje_max: number; porcentaje: number; estado: string; empleado_id: string | null; empleado_existente_id: string | null; created_at: string };
+type Entidad = { id: string; nombre: string };
+type Enlace = { id: string; token: string; tipo: 'general' | 'cargo' | 'entidad_tipo'; entidad_id?: string | null; entidad_nombre?: string | null; tipo_personal?: string | null; tipo_personal_nombre?: string | null; vence_el?: string | null; vencido?: boolean; cargo_codigo: string | null; cargo_nombre: string | null; etiqueta: string | null; activo: boolean; usos: number; url: string; created_at: string };
+type Resumen = { id: string; cedula: string; nombre_completo: string; telefono: string | null; cargo_codigo: string; cargo_nombre: string; familia: string; puntaje: number; puntaje_max: number; porcentaje: number; estado: string; empleado_id: string | null; empleado_existente_id: string | null; created_at: string; entidad_nombre?: string | null; tipo_personal?: string | null; formato?: string | null };
 type Familia = { familia: string; nombre: string; grupo: string };
 type Cargo = { codigo: string; nombre: string; grupo: string; familia: string };
 type Pregunta = { id: string; familia: string; categoria: 'tecnica' | 'seguridad' | 'actitud'; enunciado: string; opciones: string[]; correcta: number; orden: number; activa: boolean };
@@ -31,7 +33,8 @@ function fecha(s: string) {
 }
 
 export default function PostulacionesPanelClient() {
-  const [tab, setTab] = useState<'postulaciones' | 'enlaces' | 'preguntas'>('postulaciones');
+  const [tab, setTab] = useState<'postulaciones' | 'enlaces' | 'preguntas' | 'plantillas' | 'tests_empresa'>('postulaciones');
+  const [entidades, setEntidades] = useState<Entidad[]>([]);
   const [enlaces, setEnlaces] = useState<Enlace[]>([]);
   const [posts, setPosts] = useState<Resumen[]>([]);
   const [familias, setFamilias] = useState<Familia[]>([]);
@@ -57,6 +60,7 @@ export default function PostulacionesPanelClient() {
       setFamilias(j.familias ?? []);
       setCargos(j.cargos ?? []);
       setConteo(j.preguntas_por_familia ?? {});
+      setEntidades(j.entidades ?? []);
     } finally {
       setCargando(false);
     }
@@ -78,8 +82,8 @@ export default function PostulacionesPanelClient() {
         <h1 className="text-2xl font-bold">Postulaciones: hoja de vida y test</h1>
         <p className="mt-1 text-sm text-zinc-400">Genera el enlace para empleados y aspirantes, revisa las hojas de vida con su test por cargo y edita el banco de preguntas.</p>
 
-        <div className="mt-4 grid grid-cols-3 gap-2">
-          {([['postulaciones', 'Postulaciones (' + posts.length + ')'], ['enlaces', 'Enlaces'], ['preguntas', 'Banco de preguntas']] as const).map(([k, t]) => (
+        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-5">
+          {([['postulaciones', 'Postulaciones (' + posts.length + ')'], ['enlaces', 'Enlaces'], ['preguntas', 'Banco de preguntas'], ['plantillas', 'Plantillas'], ['tests_empresa', 'Test por empresa']] as const).map(([k, t]) => (
             <button key={k} type="button" onClick={() => { setTab(k); setSel(null); }} className={btn + ' border ' + (tab === k ? 'border-sky-300/70 bg-sky-600/40 text-white' : 'border-white/10 text-zinc-300')}>{t}</button>
           ))}
         </div>
@@ -87,7 +91,9 @@ export default function PostulacionesPanelClient() {
         {error ? <p className="mt-4 rounded-xl border border-rose-400/30 bg-rose-950/30 p-3 text-sm text-rose-200">{error}</p> : null}
         {cargando ? <p className="mt-4 text-sm text-zinc-500">Cargando…</p> : null}
 
-        {tab === 'enlaces' && !cargando ? <Enlaces enlaces={enlaces} cargos={cargos} familias={familias} conteo={conteo} recargar={cargar} /> : null}
+        {tab === 'enlaces' && !cargando ? <Enlaces enlaces={enlaces} cargos={cargos} familias={familias} conteo={conteo} entidades={entidades} recargar={cargar} /> : null}
+        {tab === 'plantillas' && !cargando ? <PlantillasEditor entidades={entidades} /> : null}
+        {tab === 'tests_empresa' && !cargando ? <BancoEntidad entidades={entidades} familias={familias} /> : null}
         {tab === 'preguntas' && !cargando ? <Banco familias={familias} conteo={conteo} recargar={cargar} /> : null}
         {tab === 'postulaciones' && !cargando ? (
           sel ? (
@@ -104,7 +110,7 @@ export default function PostulacionesPanelClient() {
                       <span className="font-semibold">{p.nombre_completo}</span>
                       <span className={'rounded-lg px-2 py-0.5 text-xs font-semibold ' + e.c}>{e.t}</span>
                     </div>
-                    <p className="mt-1 text-xs text-zinc-400">{p.cedula} · {p.cargo_codigo} {p.cargo_nombre} · {fecha(p.created_at)}</p>
+                    <p className="mt-1 text-xs text-zinc-400">{p.cedula} · {p.cargo_codigo} {p.cargo_nombre}{p.entidad_nombre ? ' · ' + p.entidad_nombre : ''} · {fecha(p.created_at)}</p>
                     <p className="mt-1 text-sm">
                       Test: <b>{p.puntaje}/{p.puntaje_max}</b> ({Number(p.porcentaje).toFixed(0)} %)
                       {p.empleado_existente_id && !p.empleado_id ? <span className="ml-2 rounded bg-amber-900/50 px-1.5 py-0.5 text-xs text-amber-200">Ya es trabajador</span> : null}
@@ -120,11 +126,22 @@ export default function PostulacionesPanelClient() {
   );
 }
 
-function Enlaces({ enlaces, cargos, familias, conteo, recargar }: { enlaces: Enlace[]; cargos: Cargo[]; familias: Familia[]; conteo: Record<string, { activas: number; total: number }>; recargar: () => Promise<void> }) {
+function Enlaces({ enlaces, cargos, familias, conteo, entidades, recargar }: { enlaces: Enlace[]; cargos: Cargo[]; familias: Familia[]; conteo: Record<string, { activas: number; total: number }>; entidades: Entidad[]; recargar: () => Promise<void> }) {
   const [cargo, setCargo] = useState('');
   const [copiado, setCopiado] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [entidad, setEntidad] = useState('');
+  const [tipoPersonal, setTipoPersonal] = useState('obrero');
+  const [vence, setVence] = useState('');
 
+  const crearEntidad = async () => {
+    setMsg(null);
+    if (!entidad) { setMsg('Elige la empresa.'); return; }
+    const r = await fetch('/api/rrhh/postulaciones', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tipo: 'entidad_tipo', entidad_id: entidad, tipo_personal: tipoPersonal, vence_el: vence || null }) });
+    const j = await r.json();
+    if (!r.ok) setMsg([j.error, j.hint].filter(Boolean).join(' — ') || 'No se pudo crear.');
+    await recargar();
+  };
   const crear = async (tipo: 'general' | 'cargo') => {
     setMsg(null);
     const r = await fetch('/api/rrhh/postulaciones', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tipo, cargo_codigo: cargo }) });
@@ -150,7 +167,30 @@ function Enlaces({ enlaces, cargos, familias, conteo, recargar }: { enlaces: Enl
   return (
     <div className="mt-4 space-y-3">
       <div className={card}>
-        <p className="font-semibold">Crear enlace</p>
+        <p className="font-semibold">Crear enlace por empresa y tipo de personal</p>
+        <p className="mt-1 text-xs text-zinc-400">Quien abra el enlace solo ve los cargos de ese tipo, y su postulación queda asignada a esa empresa. Ej.: Dimaquinas – Obreros.</p>
+        <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <label className="text-xs text-zinc-400">Empresa
+            <select className={inp} value={entidad} onChange={(e) => setEntidad(e.target.value)}>
+              <option value="">Elige la empresa…</option>
+              {entidades.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+            </select>
+          </label>
+          <label className="text-xs text-zinc-400">Tipo de personal
+            <select className={inp} value={tipoPersonal} onChange={(e) => setTipoPersonal(e.target.value)}>
+              <option value="obrero">Obreros</option>
+              <option value="tecnico">Técnicos</option>
+              <option value="oficina">Personal de oficina</option>
+            </select>
+          </label>
+          <label className="text-xs text-zinc-400">Vence el (opcional)
+            <input type="date" className={inp} value={vence} onChange={(e) => setVence(e.target.value)} />
+          </label>
+        </div>
+        <button type="button" disabled={!entidad} className={btn + ' mt-3 bg-violet-600 text-white disabled:opacity-40'} onClick={() => void crearEntidad()}>+ Crear enlace de la empresa</button>
+      </div>
+      <div className={card}>
+        <p className="font-semibold">Otros enlaces</p>
         <div className="mt-2 flex flex-wrap gap-2">
           <button type="button" className={btn + ' bg-sky-600 text-white'} onClick={() => void crear('general')}>+ Enlace general (la persona elige el cargo)</button>
         </div>
@@ -168,8 +208,8 @@ function Enlaces({ enlaces, cargos, familias, conteo, recargar }: { enlaces: Enl
         return (
           <div key={e.id} className={card}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-semibold">{e.tipo === 'general' ? 'Enlace general' : e.cargo_codigo + ' · ' + (e.cargo_nombre ?? '')}</p>
-              <span className={'rounded-lg px-2 py-0.5 text-xs font-semibold ' + (e.activo ? 'bg-emerald-900/50 text-emerald-200' : 'bg-zinc-800 text-zinc-400')}>{e.activo ? 'Activo' : 'Desactivado'}</span>
+              <p className="font-semibold">{e.tipo === 'entidad_tipo' ? (e.etiqueta || (e.entidad_nombre ?? '') + ' – ' + (e.tipo_personal_nombre ?? '')) : e.tipo === 'general' ? 'Enlace general' : e.cargo_codigo + ' · ' + (e.cargo_nombre ?? '')}</p>
+              <span className={'rounded-lg px-2 py-0.5 text-xs font-semibold ' + (e.activo && !e.vencido ? 'bg-emerald-900/50 text-emerald-200' : 'bg-zinc-800 text-zinc-400')}>{!e.activo ? 'Desactivado' : e.vencido ? 'Vencido' : 'Activo'}</span>
             </div>
             <p className="mt-1 break-all rounded-lg bg-zinc-950 p-2 font-mono text-xs text-sky-200">{e.url}</p>
             <p className="mt-1 text-xs text-zinc-500">
@@ -181,6 +221,9 @@ function Enlaces({ enlaces, cargos, familias, conteo, recargar }: { enlaces: Enl
               <a className={btn + ' border border-white/10 text-zinc-200'} href={e.url} target="_blank" rel="noreferrer">Abrir</a>
               <a className={btn + ' border border-emerald-400/30 text-emerald-200'} href={'https://wa.me/?text=' + encodeURIComponent('Hola, completa tu hoja de vida y el test aquí: ' + e.url)} target="_blank" rel="noreferrer">Compartir por WhatsApp</a>
               <button type="button" className={btn + ' border border-white/10 text-zinc-300'} onClick={() => void activar(e)}>{e.activo ? 'Desactivar' : 'Activar'}</button>
+              <label className="flex items-center gap-1 text-xs text-zinc-400">Vence
+                <input type="date" className="min-h-[2.5rem] rounded-xl border border-white/10 bg-zinc-950 px-2 text-xs text-zinc-100" value={e.vence_el ? String(e.vence_el).slice(0, 10) : ''} onChange={(ev) => void fetch('/api/rrhh/postulaciones', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: e.id, vence_el: ev.target.value || null }) }).then(() => recargar())} />
+              </label>
             </div>
           </div>
         );
@@ -256,6 +299,12 @@ function Detalle({ id, cargos, volver }: { id: string; cargos: Cargo[]; volver: 
           <span className={'rounded-lg px-2 py-0.5 text-xs font-semibold ' + e.c}>{e.t}</span>
         </div>
         <p className="text-sm text-zinc-400">{p.cedula} · Aspira a: {p.cargo_codigo} {p.cargo_nombre} · {fecha(p.created_at)}</p>
+        {(p as { entidad_id?: string | null }).entidad_id || (p as { formato?: string | null }).formato ? (
+          <p className="mt-1 text-xs text-zinc-400">
+            {(p as { entidad_nombre?: string | null }).entidad_nombre ? 'Empresa: ' + (p as { entidad_nombre?: string | null }).entidad_nombre + ' · ' : ''}
+            {(p as { formato?: string | null }).formato === 'gaceta' ? 'Hoja de vida de obrero (formato fijo Gaceta Oficial)' : (p as { formato?: string | null }).formato === 'plantilla' ? 'Hoja de vida con plantilla' : ''}
+          </p>
+        ) : null}
         <p className="mt-2 text-lg">Test: <b>{p.puntaje}/{p.puntaje_max}</b> ({Number(p.porcentaje).toFixed(0)} %)</p>
         <div className="mt-1 flex flex-wrap gap-2 text-xs">
           {Object.entries(p.detalle_puntaje ?? {}).map(([k, v]) => (
@@ -324,12 +373,14 @@ function Detalle({ id, cargos, volver }: { id: string; cargos: Cargo[]; volver: 
         {(hv.experiencia ?? []).length ? (hv.experiencia ?? []).map((x, i) => <p key={i} className="text-zinc-300">• {[x.cargo, x.empresa, [x.desde, x.hasta].filter(Boolean).join('–'), x.descripcion].filter(Boolean).join(' · ')}</p>) : <p className="text-zinc-500">—</p>}
         <p className="mt-3 font-semibold">Referencias</p>
         {(hv.referencias ?? []).length ? (hv.referencias ?? []).map((x, i) => <p key={i} className="text-zinc-300">• {[x.nombre, x.relacion, x.telefono].filter(Boolean).join(' · ')}</p>) : <p className="text-zinc-500">—</p>}
+        <GacetaDetalle g={(hv as { gaceta?: Record<string, unknown> }).gaceta} />
+        <PlantillaDetalle p={p as unknown as { respuestas_plantilla?: Record<string, string>; plantilla_snapshot?: Array<{ clave: string; etiqueta: string; base?: boolean }> }} />
         {p.archivos?.length ? (
           <div className="mt-3 flex flex-wrap gap-3">
             {p.archivos.map((a, i) => a.url ? (
               <a key={i} href={a.url} target="_blank" rel="noreferrer" className="text-sky-300 underline">
                 {a.mime?.startsWith('image/') ? <img src={a.url} alt={a.tipo} className="mb-1 h-28 rounded-lg object-cover" /> : null}
-                {a.tipo === 'foto' ? 'Foto' : a.tipo === 'cedula' ? 'Cédula' : 'Currículum'}
+                {a.tipo === 'foto' ? 'Foto' : a.tipo === 'cedula' ? 'Cédula' : a.tipo === 'cv' ? 'Currículum' : 'Archivo adjunto'}
               </a>
             ) : null)}
           </div>
@@ -452,6 +503,86 @@ function Banco({ familias, conteo, recargar }: { familias: Familia[]; conteo: Re
           </div>
         </div>
       ))}
+    </div>
+  );
+}
+
+const SN = (v: unknown) => (v === 'si' ? 'Sí' : v === 'no' ? 'No' : '');
+
+function GacetaDetalle({ g }: { g?: Record<string, unknown> }) {
+  if (!g) return null;
+  const o = (k: string) => ((g[k] && typeof g[k] === 'object' ? g[k] : {}) as Record<string, unknown>);
+  const dp = o('datosPersonales');
+  const ap = o('certificadoAntecedentesPenales');
+  const ins = o('instruccionCapacitacion');
+  const gr = o('actividadGremial');
+  const me = o('antecedentesMedicos');
+  const pm = o('pesoMedidas');
+  const s = (v: unknown) => (typeof v === 'boolean' ? (v ? 'Sí' : 'No') : String(v ?? ''));
+  const filas: Array<[string, string]> = [
+    ['Nombres', [dp.primerNombre, dp.segundoNombre].map(s).filter(Boolean).join(' ')],
+    ['Apellidos', [dp.primerApellido, dp.segundoApellido].map(s).filter(Boolean).join(' ')],
+    ['Edad', s(dp.edad)],
+    ['Lugar de nacimiento', s(dp.lugarNacimiento)],
+    ['País de nacimiento', s(dp.paisNacimiento)],
+    ['Teléfono de habitación', s(dp.telHabitacion)],
+    ['Inscripción IVSS', SN(dp.inscripcionIvss)],
+    ['Zurdo', SN(dp.zurdo)],
+    ['Clase de visa', s(dp.claseVisa)],
+    ['Validez visa hasta', s(dp.visaValidezHasta)],
+    ['Antecedentes penales', SN(ap.antecedentesPenales)],
+    ['Expedido por', s(ap.expedidoPor)],
+    ['Lugar (antecedentes)', s(ap.lugar)],
+    ['Fecha de expedición', s(ap.fechaExpedicion)],
+    ['Sabe leer', SN(ins.sabeLeer)],
+    ['Instrucción', [ins.instruccionPrimaria ? 'Primaria' : '', ins.instruccionSecundaria ? 'Secundaria' : '', ins.tecnica ? 'Técnica' : '', ins.superior ? 'Superior' : ''].filter(Boolean).join(', ')],
+    ['Profesión u oficio actual', s(ins.profesionUOficioActual)],
+    ['Actividad gremial', SN(gr.realizaActividad)],
+    ['Federación / Sindicato / Gremio', s(gr.federacionSindicatoGremio)],
+    ['Cargo gremial', s(gr.cargoQueEjerce)],
+    ['Examen médico previo', SN(me.examenMedicoPrevio)],
+    ['Efectuado por', s(me.efectuadoPor)],
+    ['Fecha examen médico', s(me.fechaExamenMedico)],
+    ['Tipo de sangre', s(me.tipoSangre)],
+    ['Enfermedades padecidas', s(me.enfermedadesPadecidas)],
+    ['Incapacidades', s(me.incapacidadesFisicasOFuncionales)],
+    ['Peso / estatura', [pm.peso, pm.estatura].map(s).filter(Boolean).join(' / ')],
+    ['Tallas', [pm.tallaCamisa ? 'Camisa ' + s(pm.tallaCamisa) : '', pm.tallaPantalon ? 'Pantalón ' + s(pm.tallaPantalon) : '', pm.tallaBragas ? 'Bragas ' + s(pm.tallaBragas) : '', pm.medidaBotas ? 'Botas ' + s(pm.medidaBotas) : ''].filter(Boolean).join(' · ')],
+  ];
+  const fam = Array.isArray(g.familiaresDependientes) ? (g.familiaresDependientes as Array<Record<string, unknown>>) : [];
+  const trab = Array.isArray(g.trabajosPrevios) ? (g.trabajosPrevios as Array<Record<string, unknown>>) : [];
+  return (
+    <div className="mt-4 border-t border-white/10 pt-3">
+      <p className="font-semibold">Hoja de vida de obrero (Gaceta Oficial)</p>
+      <dl className="mt-2 grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2">
+        {filas.map(([k, v]) => (
+          <div key={k}><dt className="inline text-zinc-500">{k}: </dt><dd className="inline">{v || '—'}</dd></div>
+        ))}
+      </dl>
+      <p className="mt-3 font-semibold">Familiares dependientes</p>
+      {fam.length ? fam.map((f, i) => <p key={i} className="text-zinc-300">• {[f.nombre, f.apellido, f.parentesco, f.fechaNacimiento, f.observaciones].map(s).filter(Boolean).join(' · ')}</p>) : <p className="text-zinc-500">—</p>}
+      <p className="mt-3 font-semibold">Trabajos anteriores</p>
+      {trab.length ? trab.map((x, i) => <p key={i} className="text-zinc-300">• {[x.empresaPatrono, x.lugar, x.oficioOCargo, x.duracion, x.fechaRetiro, x.motivoRetiro].map(s).filter(Boolean).join(' · ')}</p>) : <p className="text-zinc-500">—</p>}
+    </div>
+  );
+}
+
+function PlantillaDetalle({ p }: { p: { respuestas_plantilla?: Record<string, string>; plantilla_snapshot?: Array<{ clave: string; etiqueta: string; base?: boolean }> } }) {
+  const resp = p.respuestas_plantilla ?? {};
+  const snap = (p.plantilla_snapshot ?? []).filter((c) => !c.base && c.clave in resp);
+  const otras = Object.keys(resp).filter((k) => !snap.some((c) => c.clave === k));
+  if (!snap.length && !otras.length) return null;
+  return (
+    <div className="mt-4 border-t border-white/10 pt-3">
+      <p className="font-semibold">Campos de la plantilla</p>
+      <dl className="mt-2 grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2">
+        {snap.map((c) => (
+          <div key={c.clave}><dt className="inline text-zinc-500">{c.etiqueta}: </dt><dd className="inline">{resp[c.clave]}</dd></div>
+        ))}
+        {otras.map((k) => (
+          <div key={k}><dt className="inline text-zinc-500">{k}: </dt><dd className="inline">{resp[k]}</dd></div>
+        ))}
+      </dl>
     </div>
   );
 }
