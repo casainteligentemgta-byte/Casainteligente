@@ -97,7 +97,7 @@ export default function PostulacionesPanelClient() {
         {tab === 'preguntas' && !cargando ? <Banco familias={familias} conteo={conteo} recargar={cargar} /> : null}
         {tab === 'postulaciones' && !cargando ? (
           sel ? (
-            <Detalle id={sel} cargos={cargos} volver={() => { setSel(null); void cargar(); }} />
+            <Detalle id={sel} cargos={cargos} entidades={entidades} volver={() => { setSel(null); void cargar(); }} />
           ) : (
             <div className="mt-4 space-y-2">
               <input className={inp} placeholder="Buscar por nombre, cédula, cargo o estado" value={filtro} onChange={(e) => setFiltro(e.target.value)} />
@@ -243,11 +243,13 @@ type DetalleResp = {
   empleado: { id: string; nombre_completo: string | null; cargo_codigo: string | null; estado: string | null } | null;
 };
 
-function Detalle({ id, cargos, volver }: { id: string; cargos: Cargo[]; volver: () => void }) {
+function Detalle({ id, cargos, entidades, volver }: { id: string; cargos: Cargo[]; entidades: Entidad[]; volver: () => void }) {
   const [d, setD] = useState<DetalleResp | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [cargoReg, setCargoReg] = useState('');
   const [nota, setNota] = useState('');
+  const [entidadReg, setEntidadReg] = useState('');
+  const [modalidadReg, setModalidadReg] = useState('');
 
   const cargar = useCallback(async () => {
     const r = await fetch('/api/rrhh/postulaciones/' + id, { cache: 'no-store' });
@@ -256,6 +258,7 @@ function Detalle({ id, cargos, volver }: { id: string; cargos: Cargo[]; volver: 
       setD(j);
       setNota(j.postulacion?.nota_rrhh ?? '');
       setCargoReg((c) => c || (cargos.find((x) => x.codigo === j.postulacion?.cargo_codigo && x.grupo === 'obra')?.codigo ?? ''));
+      setEntidadReg((e) => e || (j.postulacion?.entidad_id ?? ''));
     } else setMsg(j.error);
   }, [id, cargos]);
   useEffect(() => {
@@ -334,12 +337,25 @@ function Detalle({ id, cargos, volver }: { id: string; cargos: Cargo[]; volver: 
                   {cargos.filter((x) => x.grupo === 'obra').map((x) => <option key={x.codigo} value={x.codigo}>{x.codigo} · {x.nombre}</option>)}
                 </select>
               ) : null}
-              <button type="button" disabled={esObra && !cargoReg} className={btn + ' bg-violet-600 text-white disabled:opacity-40'} onClick={() => void accion({ accion: 'registrar', cargo_codigo: cargoReg })}>Pasar a trabajador registrado</button>
+              {esObra ? (
+                <>
+                  <select className="min-h-[2.5rem] rounded-xl border border-white/10 bg-zinc-950 px-2 text-xs" value={entidadReg} onChange={(ev) => setEntidadReg(ev.target.value)}>
+                    <option value="">Empresa (entidad)…</option>
+                    {entidades.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+                  </select>
+                  <select className="min-h-[2.5rem] rounded-xl border border-white/10 bg-zinc-950 px-2 text-xs" value={modalidadReg} onChange={(ev) => setModalidadReg(ev.target.value)}>
+                    <option value="">Modalidad…</option>
+                    <option value="paquete">Paquete</option>
+                    <option value="convencion">Convención</option>
+                  </select>
+                </>
+              ) : null}
+              <button type="button" disabled={esObra && (!cargoReg || !entidadReg || !modalidadReg)} className={btn + ' bg-violet-600 text-white disabled:opacity-40'} onClick={() => void accion({ accion: 'registrar', cargo_codigo: cargoReg, entidad_id: entidadReg || undefined, modalidad: esObra ? modalidadReg : undefined })}>Pasar a trabajador registrado</button>
             </>
           ) : null}
         </div>
-        {!esObra && !yaTrabajador ? <p className="mt-2 text-xs text-zinc-500">Personal de oficina o técnico: se registra con código OFICINA y el cargo «{p.cargo_nombre}».</p> : null}
-        {esObra && !yaTrabajador && p.estado !== 'registrada' ? <p className="mt-2 text-xs text-zinc-500">Al pasarlo a trabajador se crea su ficha con la hoja de vida y el código de cargo. Luego completa en la ficha la entidad, la fecha de ingreso y la modalidad.</p> : null}
+        {!esObra && !yaTrabajador ? <p className="mt-2 text-xs text-zinc-500">Personal de oficina o técnico: se registra con código OFICINA y el cargo «{p.cargo_nombre}», y se liquida por la LOTTT.</p> : null}
+        {esObra && !yaTrabajador && p.estado !== 'registrada' ? <p className="mt-2 text-xs text-zinc-500">Al pasarlo a trabajador elige la empresa y la modalidad (paquete o convención), como al momento del contrato. Se crea su ficha con la hoja de vida, el código de cargo, la empresa y la modalidad. El cálculo sigue haciendo ambos para comparar. Luego completa en la ficha la fecha de ingreso y el salario.</p> : null}
         <div className="mt-3 flex gap-2">
           <input className={inp} placeholder="Nota de RRHH" value={nota} onChange={(ev) => setNota(ev.target.value)} />
           <button type="button" className={btn + ' mt-1 border border-white/10'} onClick={() => void accion({ accion: 'nota', nota })}>Guardar nota</button>

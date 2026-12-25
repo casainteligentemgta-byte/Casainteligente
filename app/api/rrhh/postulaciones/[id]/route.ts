@@ -104,7 +104,7 @@ function hojaParaEmpleado(p: Post, previa: unknown): Record<string, unknown> {
  *  - nota: guarda nota_rrhh
  *  - vincular { empleado_id? }: copia la hoja de vida al trabajador existente (por id o por cédula)
  *  - registrar { cargo_codigo?, cargo_oficina?, entidad_id? }: crea el trabajador en ci_empleados.
- *    No crea la ficha de liquidación: fecha de ingreso, modalidad y salario se completan luego en la ficha.
+ *    Crea la ficha de liquidación con la entidad y la modalidad (obrero: paquete o convención, obligatorias; oficina/técnico: ley = LOTTT). La fecha de ingreso y el salario se completan luego en la ficha.
  */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const acceso = await requireAlgunPermisoWebO503(['equipo.gestionar']);
@@ -115,7 +115,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const actorId = (acceso as { userId?: string | null }).userId ?? null;
   const { id } = await ctx.params;
 
-  let b: { accion?: string; empleado_id?: string; cargo_codigo?: string; cargo_oficina?: string; entidad_id?: string; nota?: string };
+  let b: { accion?: string; empleado_id?: string; cargo_codigo?: string; cargo_oficina?: string; entidad_id?: string; modalidad?: string; nota?: string };
   try {
     b = await req.json();
   } catch {
@@ -189,6 +189,20 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       cargoNombre = c.nombre;
       nivel = c.nivel;
     }
+    // Luis (25-12-2026): al momento del contrato se elige paquete o convención; el cálculo sigue haciendo ambos para comparar.
+    // Obrero: entidad y modalidad obligatorias. Oficina/técnico: LOTTT (ley), sin elección.
+    const entidadReg = String(b.entidad_id ?? '').trim() || (p as { entidad_id?: string | null }).entidad_id || '';
+    const modalidadReg = String(b.modalidad ?? '').trim().toLowerCase().replace('convención', 'convencion');
+    if (!esOficina) {
+      if (!entidadReg) return NextResponse.json({ error: 'Elige la empresa (entidad) del obrero.' }, { status: 400 });
+      if (modalidadReg !== 'paquete' && modalidadReg !== 'convencion') {
+        return NextResponse.json({ error: 'Elige la modalidad del obrero: paquete o convención.' }, { status: 400 });
+      }
+    }
+    if (entidadReg) {
+      const { data: ent } = await db.from('ci_entidades').select('id').eq('id', entidadReg).maybeSingle();
+      if (!ent) return NextResponse.json({ error: 'La empresa elegida no existe.' }, { status: 400 });
+    }
     const hv = p.hoja_vida;
     const token = randomUUID();
     const row: Record<string, unknown> = {
@@ -205,7 +219,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       direccion_domicilio: hv.datosPersonales?.direccion || null,
       contacto_emergencia_nombre: hv.contacto?.emergenciaNombre || null,
       contacto_emergencia_telefono: hv.contacto?.emergenciaTelefono || null,
-      entidad_id: String(b.entidad_id ?? '').trim() || (p as { entidad_id?: string | null }).entidad_id || null,
+      entidad_id: entidadReg || null,
       cargo_codigo: cargoCodigo,
       cargo_nombre: cargoNombre,
       cargo_nivel: nivel,
@@ -231,6 +245,16 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     const { data: ins, error } = await db.from('ci_empleados').insert(row as never).select('id').single();
     if (error || !ins) return NextResponse.json({ error: error?.message ?? 'No se pudo crear el trabajador.' }, { status: 500 });
     const empId = (ins as { id: string }).id;
+    const { error: errFicha } = await db.from('rrhh_liquidacion_trabajador').upsert(
+      {
+        empleado_id: empId,
+        entidad_id: entidadReg || null,
+        modalidad_override: esOficina ? 'ley' : modalidadReg,
+        updated_by: actorId,
+      } as never,
+      { onConflict: 'empleado_id' },
+    );
+    if (errFicha) console.warn('[postulaciones] ficha de liquidación', errFicha.message);
     await registrarEtapa(db, {
       empleadoId: empId,
       etapa: 'aprobado',
