@@ -329,7 +329,7 @@ function Detalle({ id, cargos, entidades, proyectos, volver }: { id: string; car
     if (!r.ok) setMsg(j.error ?? 'No se pudo completar la acción.');
     else if (j.empleado_id) {
       setModalAprobar(false);
-      setMsg(['Listo. Se creó el trabajador y su ficha, y quedó en la nómina de la obra.', j.contrato_url ? 'Contrato generado.' : '', j.contrato_error ? 'Contrato: ' + j.contrato_error : '', j.contrato_omitido ?? ''].filter(Boolean).join(' '));
+      setMsg([j.nomina === 'entidad' ? 'Listo. Se creó el trabajador y su ficha, y quedó en la nómina de la entidad (obrero de confianza).' : 'Listo. Se creó el trabajador y su ficha, y quedó en la nómina de la obra.', j.contrato_url ? 'Contrato generado.' : '', j.contrato_error ? 'Contrato: ' + j.contrato_error : '', j.contrato_omitido ?? ''].filter(Boolean).join(' '));
       if (j.contrato_url) setContratoUrl(j.contrato_url);
     }
     await cargar();
@@ -351,6 +351,7 @@ function Detalle({ id, cargos, entidades, proyectos, volver }: { id: string; car
   const ct = hv.contacto ?? {};
   const asp = cargos.find((x) => x.codigo === p.cargo_codigo);
   const esObra = asp?.grupo === 'obra';
+  const esConfianza = (p as { categoria?: string | null }).categoria === 'obrero_confianza';
   const yaTrabajador = !!p.empleado_existente_id || (!!d.empleado && p.estado !== 'registrada');
   const e = ESTADO[p.estado] ?? { t: p.estado, c: 'bg-zinc-800' };
 
@@ -421,7 +422,7 @@ function Detalle({ id, cargos, entidades, proyectos, volver }: { id: string; car
             <h3 className="text-lg font-bold">Aprobar y contratar a {p.nombre_completo}</h3>
             <p className="mt-1 text-xs text-zinc-400">Completa los datos del contrato. Se crea el trabajador, su ficha de liquidación{esObra ? ', el contrato' : ''} y queda en la nómina.</p>
             <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <label className="text-xs text-zinc-400">Obra{esObra ? ' *' : ''}
+              <label className="text-xs text-zinc-400">Obra{esObra && !esConfianza ? ' *' : esConfianza ? ' (lugar de trabajo, opcional)' : ''}
                 <select className={inp} value={obraReg} onChange={(ev) => { setObraReg(ev.target.value); const pr = proyectos.find((x) => x.id === ev.target.value); if (pr?.entidad_id && !entidadReg) setEntidadReg(pr.entidad_id); }}>
                   <option value="">Elige la obra…</option>
                   {proyectos.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
@@ -480,7 +481,7 @@ function Detalle({ id, cargos, entidades, proyectos, volver }: { id: string; car
             })() : null}
             {msg ? <p className="mt-2 text-sm text-rose-300">{msg}</p> : null}
             <div className="mt-4 flex flex-wrap gap-2">
-              <button type="button" disabled={!fechaReg || (esObra && (!obraReg || !entidadReg || !cargoReg || !modalidadReg))} className={btn + ' bg-emerald-600 text-white disabled:opacity-40'} onClick={() => void accion({ accion: 'registrar', cargo_codigo: cargoReg, entidad_id: entidadReg || undefined, modalidad: esObra ? modalidadReg : undefined, proyecto_id: obraReg || undefined, fecha_ingreso: fechaReg, salario_mensual: esObra ? (salarioCargo === cargoReg ? salarioReg : undefined) : undefined, salario_justificacion: esObra ? justifSalario : undefined })}>Aprobar, crear trabajador y contrato</button>
+              <button type="button" disabled={!fechaReg || (esObra && ((!obraReg && !esConfianza) || !entidadReg || !cargoReg || !modalidadReg))} className={btn + ' bg-emerald-600 text-white disabled:opacity-40'} onClick={() => void accion({ accion: 'registrar', cargo_codigo: cargoReg, entidad_id: entidadReg || undefined, modalidad: esObra ? modalidadReg : undefined, proyecto_id: obraReg || undefined, fecha_ingreso: fechaReg, salario_mensual: esObra ? (salarioCargo === cargoReg ? salarioReg : undefined) : undefined, salario_justificacion: esObra ? justifSalario : undefined })}>Aprobar, crear trabajador y contrato</button>
               <button type="button" className={btn + ' border border-white/10 text-zinc-300'} onClick={() => setModalAprobar(false)}>Cancelar</button>
             </div>
           </div>

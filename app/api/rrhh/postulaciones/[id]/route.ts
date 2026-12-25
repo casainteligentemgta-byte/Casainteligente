@@ -308,6 +308,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     }
     const aspirado = cargoPostulacionPorCodigo(p.cargo_codigo);
     const esOficina = aspirado ? aspirado.grupo !== 'obra' : false;
+    // Obrero de confianza: nómina de la entidad, no de la obra. La obra es solo lugar de trabajo (opcional).
+    const esConfianza = (p as { categoria?: string | null }).categoria === 'obrero_confianza';
     let cargoCodigo: string;
     let cargoNombre: string;
     let nivel: number | null = null;
@@ -325,7 +327,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     // Obrero: entidad y modalidad obligatorias. Oficina/técnico: LOTTT (ley), sin elección.
     const entidadReg = String(b.entidad_id ?? '').trim() || (p as { entidad_id?: string | null }).entidad_id || '';
     const modalidadReg = String(b.modalidad ?? '').trim().toLowerCase().replace('convención', 'convencion');
-    if (!esOficina) {
+    if (!esOficina || esConfianza) {
       if (!entidadReg) return NextResponse.json({ error: 'Elige la empresa (entidad) del obrero.' }, { status: 400 });
       if (modalidadReg !== 'paquete' && modalidadReg !== 'convencion') {
         return NextResponse.json({ error: 'Elige la modalidad del obrero: paquete o convención.' }, { status: 400 });
@@ -340,7 +342,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       if (!/^[0-9a-f-]{36}$/i.test(proyectoReg)) return NextResponse.json({ error: 'La obra elegida no es válida.' }, { status: 400 });
       const { data: pr } = await db.from('ci_proyectos').select('id').eq('id', proyectoReg).maybeSingle();
       if (!pr) return NextResponse.json({ error: 'La obra elegida no existe.' }, { status: 400 });
-    } else if (!esOficina) {
+    } else if (!esOficina && !esConfianza) {
       return NextResponse.json({ error: 'Elige la obra donde trabajará el obrero (así aparece en su nómina semanal).' }, { status: 400 });
     }
     const fechaIngreso = String(b.fecha_ingreso ?? '').trim();
@@ -389,7 +391,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       contacto_emergencia_nombre: hv.contacto?.emergenciaNombre || null,
       contacto_emergencia_telefono: hv.contacto?.emergenciaTelefono || null,
       entidad_id: entidadReg || null,
-      proyecto_modulo_id: proyectoReg || null,
+      proyecto_modulo_id: esConfianza ? null : proyectoReg || null,
       cargo_codigo: cargoCodigo,
       cargo_nombre: cargoNombre,
       cargo_nivel: nivel,
@@ -421,6 +423,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         entidad_id: entidadReg || null,
         modalidad_override: esOficina ? 'ley' : modalidadReg,
         fecha_ingreso: fechaIngreso,
+        ...(esConfianza ? { nomina_ambito: 'entidad', categoria_personal: 'obrero_confianza', obra_ubicacion_id: proyectoReg || null } : {}),
         ...(salarioCambiado && salarioPactado != null
           ? {
               salario_diario_tabulador_ves: Math.round((salarioPactado / 30) * 10000) / 10000,
@@ -431,7 +434,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       } as never,
       { onConflict: 'empleado_id' },
     );
-    if (errFicha) console.warn('[postulaciones] ficha de liquidación', errFicha.message);
+    if (errFicha && esConfianza && /nomina_ambito|categoria_personal|obra_ubicacion_id/.test(errFicha.message)) {
+      // Migración 440 aún no aplicada.
+      await db.from('rrhh_liquidacion_trabajador').upsert({ empleado_id: empId, entidad_id: entidadReg || null, modalidad_override: modalidadReg, fecha_ingreso: fechaIngreso, updated_by: actorId } as never, { onConflict: 'empleado_id' });
+    } else if (errFicha) console.warn('[postulaciones] ficha de liquidación', errFicha.message);
     await registrarEtapa(db, {
       empleadoId: empId,
       etapa: 'aprobado',
@@ -441,6 +447,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     // Contrato de trabajo del obrero (el mismo generador de «contratos rápidos»).
     let contrato: { id: string; pdf_storage_path: string; signed_url: string | null } | null = null;
     let contratoError: string | null = null;
+    if (esConfianza && !proyectoReg) contratoError = null;
     if (!esOficina && b.generar_contrato !== false && proyectoReg) {
       const cfgId = cfgNominaId;
       if (!cfgId) contratoError = 'No hay fila del tabulador (ci_config_nomina) para el cargo ' + cargoCodigo + '; el contrato no se generó.';
@@ -498,7 +505,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       empleado_id: empId,
       contrato_url: contrato?.signed_url ?? null,
       contrato_error: contratoError,
-      contrato_omitido: esOficina ? 'Personal de oficina o técnico: no se genera contrato de obrero.' : null,
+      contrato_omitido: esOficina ? 'Personal de oficina o técnico: no se genera contrato de obrero.' : esConfianza && !proyectoReg ? 'Obrero de confianza sin obra: el contrato se genera cuando se indique la obra (el contrato necesita una obra).' : null,
+      nomina: esConfianza ? 'entidad' : 'obra',
     });
   }
 
