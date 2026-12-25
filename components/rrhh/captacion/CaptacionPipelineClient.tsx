@@ -33,6 +33,7 @@ type Candidato = {
   entidad_id: string | null;
   obras: string[];
   foto_url?: string | null;
+  cedula_foto_url?: string | null;
   obra_nombres?: string[];
   perfil_color?: string | null;
   semaforo?: string | null;
@@ -58,6 +59,7 @@ export default function CaptacionPipelineClient() {
   const [vacantes, setVacantes] = useState<Vacante[]>([]);
   const [candidatos, setCandidatos] = useState<Candidato[]>([]);
   const [qrVacante, setQrVacante] = useState<Vacante | null>(null);
+  const [imagenAmpliada, setImagenAmpliada] = useState<{ url: string; titulo: string } | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -346,42 +348,102 @@ export default function CaptacionPipelineClient() {
             </div>
           ) : null}
           {candidatos.map((c) => (
-            <Link
-              key={c.id}
-              href={hrefCaptacion({ proyectoModuloId: obraId || null, candidatoId: c.id })}
-              className={`${card} flex items-center gap-3`}
-            >
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-sky-950/60 text-sky-200">
+            <div key={c.id} className={`${card} flex items-center gap-3`}>
+              <div className="flex shrink-0 items-center gap-2">
                 {c.foto_url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={c.foto_url} alt="" className="h-full w-full object-cover" />
+                  <button
+                    type="button"
+                    onClick={() => setImagenAmpliada({ url: c.foto_url!, titulo: 'Foto de ' + (c.nombre || 'postulante') })}
+                    className="h-12 w-12 shrink-0 overflow-hidden rounded-full border border-white/15 bg-sky-950/60"
+                    title="Ver foto"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={c.foto_url} alt={'Foto de ' + (c.nombre || 'postulante')} className="h-full w-full object-cover" />
+                  </button>
                 ) : (
-                  <UserRound className="h-5 w-5" />
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-sky-950/60 text-sky-200">
+                    <UserRound className="h-5 w-5" />
+                  </div>
                 )}
+                {c.cedula_foto_url ? (
+                  <button
+                    type="button"
+                    onClick={() => setImagenAmpliada({ url: c.cedula_foto_url!, titulo: 'Cédula de ' + (c.nombre || 'postulante') })}
+                    className="group relative h-10 w-14 shrink-0 overflow-hidden rounded-lg border border-white/15 bg-black/40"
+                    title="Ver cédula en grande"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={c.cedula_foto_url} alt={'Cédula de ' + (c.nombre || 'postulante')} className="h-full w-full object-cover transition group-hover:scale-105" />
+                    <span className="absolute inset-x-0 bottom-0 bg-black/65 text-center text-[8px] font-bold uppercase text-zinc-200">CI</span>
+                  </button>
+                ) : null}
               </div>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-white">{c.nombre || 'Sin nombre'}</p>
-                <p className="truncate text-[11px] text-zinc-500">
-                  {c.cedula || 'Sin cédula'} · {c.oficio || 'Sin oficio'}
-                  {c.obra_nombres?.length ? ` · ${c.obra_nombres.join(', ')}` : c.obras.length > 1 ? ` · ${c.obras.length} obras` : ''}
-                </p>
-                <p className="mt-1 flex flex-wrap gap-1 text-[10px] font-bold uppercase">
-                  {c.solicitud_personal ? <span className="rounded-full bg-violet-900/50 px-2 py-0.5 text-violet-200">Solicitud de personal</span> : null}
-                  {c.hoja_lista ? <span className="rounded-full bg-emerald-900/50 px-2 py-0.5 text-emerald-200">Hoja de vida lista</span> : null}
-                  {c.evaluacion === 'hecha' ? (
-                    <span className="rounded-full bg-amber-900/40 px-2 py-0.5 text-amber-100">
-                      Evaluado{c.perfil_color ? ` · perfil ${c.perfil_color}` : ''}{c.semaforo ? ` · semáforo ${c.semaforo}` : ''}
-                    </span>
-                  ) : null}
-                </p>
-              </div>
-              <span className="shrink-0 rounded-full border border-white/10 px-2 py-0.5 text-[10px] font-bold uppercase text-zinc-300">
-                {ETIQUETA_ETAPA[c.etapa]}
-              </span>
-            </Link>
+              <Link
+                href={hrefCaptacion({ proyectoModuloId: obraId || null, candidatoId: c.id })}
+                className="flex min-w-0 flex-1 items-center gap-2"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-white">{c.nombre || 'Sin nombre'}</p>
+                  <p className="truncate text-[11px] text-zinc-500">
+                    {c.cedula || 'Sin cédula'} · {c.oficio || 'Sin oficio'}
+                    {c.obra_nombres?.length ? ` · ${c.obra_nombres.join(', ')}` : c.obras.length > 1 ? ` · ${c.obras.length} obras` : ''}
+                  </p>
+                  <p className="mt-1 flex flex-wrap gap-1 text-[10px] font-bold uppercase">
+                    {c.solicitud_personal ? <span className="rounded-full bg-violet-900/50 px-2 py-0.5 text-violet-200">Solicitud de personal</span> : null}
+                    {c.hoja_lista ? <span className="rounded-full bg-emerald-900/50 px-2 py-0.5 text-emerald-200">Hoja de vida lista</span> : null}
+                    {c.evaluacion === 'hecha' ? (
+                      <span className="rounded-full bg-amber-900/40 px-2 py-0.5 text-amber-100">
+                        Evaluado{c.perfil_color ? ` · perfil ${c.perfil_color}` : ''}{c.semaforo ? ` · semáforo ${c.semaforo}` : ''}
+                      </span>
+                    ) : null}
+                  </p>
+                </div>
+                <span className="shrink-0 rounded-full border border-white/10 px-2 py-0.5 text-[10px] font-bold uppercase text-zinc-300">
+                  {ETIQUETA_ETAPA[c.etapa]}
+                </span>
+              </Link>
+            </div>
           ))}
         </div>
       )}
+
+      {imagenAmpliada ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4"
+          onClick={() => setImagenAmpliada(null)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="relative max-h-[90vh] w-full max-w-2xl overflow-hidden rounded-2xl border border-white/15 bg-zinc-950 p-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <p className="truncate text-sm font-semibold text-white">{imagenAmpliada.titulo}</p>
+              <div className="flex items-center gap-2">
+                <a
+                  href={imagenAmpliada.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-lg border border-sky-400/40 px-2.5 py-1 text-xs font-semibold text-sky-200"
+                >
+                  Abrir original
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setImagenAmpliada(null)}
+                  className="rounded-lg border border-white/15 p-1 text-zinc-300"
+                  aria-label="Cerrar"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={imagenAmpliada.url} alt={imagenAmpliada.titulo} className="max-h-[75vh] w-full rounded-xl object-contain" />
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
