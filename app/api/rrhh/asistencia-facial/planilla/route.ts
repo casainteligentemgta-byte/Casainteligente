@@ -84,7 +84,7 @@ export async function PATCH(req: Request) {
   const antes = fila?.dias.find((d) => d.fecha === fecha);
   if (!antes) return NextResponse.json({ error: 'Trabajador no pertenece a esta obra' }, { status: 404 });
 
-  const feriados = await feriadosActivos(db);
+  const feriados = await feriadosActivos(db, s.sitio.proyecto_id);
   const estadoRaw = String(body.estado ?? antes.estado) as EstadoDia;
   const estado = ESTADOS.includes(estadoRaw) ? estadoRaw : antes.estado;
   const horasExtra = body.horas_extra == null ? antes.horas_extra : Math.max(0, Math.min(16, Number(body.horas_extra) || 0));

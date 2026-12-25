@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
 import { requireAlgunPermisoWebO503 } from '@/lib/rrhh/asistencia/accesoWeb';
 import { accesoRrhhObra, cargarConfigObra, resolverSitio, respuestaErrorDb } from '@/lib/rrhh/asistenciaFacial/server';
+import { cargarFeriadosLaborales } from '@/lib/rrhh/feriadosLaborales';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,7 +16,11 @@ export async function GET(req: Request) {
   if (!s.sitio) return NextResponse.json({ error: s.error ?? 'Sitio no válido' }, { status: 400 });
   const acc = await accesoRrhhObra(s.sitio.proyecto_id);
   if (!acc.ok) return acc.response;
-  return NextResponse.json({ config: await cargarConfigObra((admin.client as any), s.sitio.proyecto_id) });
+  const fer = await cargarFeriadosLaborales(admin.client, { proyectoId: s.sitio.proyecto_id });
+  return NextResponse.json({
+    config: await cargarConfigObra((admin.client as any), s.sitio.proyecto_id),
+    feriados: { fuente: fer.fuente, entidad_id: fer.entidad_id },
+  });
 }
 
 export async function PUT(req: Request) {
@@ -32,6 +37,8 @@ export async function PUT(req: Request) {
   const acc = await accesoRrhhObra(s.sitio.proyecto_id);
   if (!acc.ok) return acc.response;
   const n = (v: unknown) => (v == null || v === '' ? null : Number(v));
+  // Si no se envía, se conserva lo guardado (por defecto sí).
+  const previa = await cargarConfigObra((admin.client as any), s.sitio.proyecto_id);
   const { error } = await (admin.client as any).from('rrhh_asistencia_config').upsert({
     proyecto_id: s.sitio.proyecto_id,
     horas_jornada: n(b.horas_jornada),
@@ -41,6 +48,9 @@ export async function PUT(req: Request) {
     umbral_similitud: n(b.umbral_similitud) ?? 0.55,
     margen_similitud: n(b.margen_similitud) ?? 0.05,
     exigir_vivacidad: b.exigir_vivacidad == null ? true : Boolean(b.exigir_vivacidad),
+    // Por defecto sí: horas sobre la jornada en sábado/domingo/feriado también como extra.
+    extra_en_descanso_feriado:
+      b.extra_en_descanso_feriado == null ? previa.extraEnDescansoFeriado : Boolean(b.extra_en_descanso_feriado),
     updated_at: new Date().toISOString(),
   });
   if (error) return respuestaErrorDb(error);
