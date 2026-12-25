@@ -40,10 +40,10 @@ test('IVSS patronal usa la clase de la entidad y el trabajador sigue en 4 %', ()
   assert.equal(min.ivssPatronalTasa, 0.09);
 });
 
-test('INCES: persona jurídica no privada o desactivado → no aplica; si no, umbral de trabajadores', () => {
+test('INCES: desactivado en el perfil → no aplica; persona jurídica no privada no cambia el INCES; si no, umbral de trabajadores', () => {
   assert.equal(incesPermitidoPorPerfil({}), true);
   assert.equal(incesPermitidoPorPerfil({ personaJuridicaPrivada: true }), true);
-  assert.equal(incesPermitidoPorPerfil({ personaJuridicaPrivada: false }), false);
+  assert.equal(incesPermitidoPorPerfil({ personaJuridicaPrivada: false }), true);
   assert.equal(incesPermitidoPorPerfil({ incesAplicaOverride: false }), false);
   const seis = calcularDeducciones({ salarioNormalVes: 1000, tasaBcvPago: TASA, contextoPatronal: { trabajadoresEntidad: 6 } });
   assert.equal(seis.aportesPatronales.incesVes, 20);

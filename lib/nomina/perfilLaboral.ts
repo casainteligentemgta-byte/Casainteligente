@@ -128,7 +128,7 @@ export function validarPerfilLaboral(b: Record<string, unknown>): ResultadoValid
 /**
  * INCES patronal según el perfil:
  * - override false → no aplica;
- * - persona jurídica privada = No → no aplica;
+ * - persona jurídica privada = No → solo es informativo; no cambia el INCES (todas las entidades de Luis son privadas);
  * - si no, la regla actual por número de trabajadores (umbral configurable, 5).
  */
 export function incesPermitidoPorPerfil(p: {
@@ -136,7 +136,6 @@ export function incesPermitidoPorPerfil(p: {
   incesAplicaOverride?: boolean | null;
 }): boolean {
   if (p.incesAplicaOverride === false) return false;
-  if (p.personaJuridicaPrivada === false) return false;
   return true;
 }
 
