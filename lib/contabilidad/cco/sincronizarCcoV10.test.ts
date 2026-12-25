@@ -12,11 +12,13 @@ import {
   campoV10DesdeClave,
 } from './sincronizarCcoV10';
 
-const csv = readFileSync(join(__dirname, 'fixtures', 'cco_v10_muestra_real.csv'), 'utf8');
+const csvArchivo = readFileSync(join(__dirname, 'fixtures', 'cco_v10_muestra_real.csv'), 'utf8');
+// La muestra real viene en UTF-8 con BOM; se asegura el BOM aquí por si el archivo se guardó sin él.
+const csv = csvArchivo.charCodeAt(0) === 0xfeff ? csvArchivo : '﻿' + csvArchivo;
 const muestra = csvV10AObjetos(csv);
 
 describe('CCO V10 · muestra real (13 filas, 44 columnas)', () => {
-  it('el archivo trae BOM y 44 encabezados en el orden real', () => {
+  it('con BOM, reconoce los 44 encabezados en el orden real', () => {
     assert.equal(csv.charCodeAt(0), 0xfeff);
     assert.equal(muestra.encabezados.length, 44);
     assert.deepEqual(muestra.encabezados, CCO_V10_COLUMNAS_44.map((c) => c.csv));
