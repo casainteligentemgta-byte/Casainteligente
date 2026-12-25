@@ -59,7 +59,7 @@ export async function POST(req: Request) {
   return NextResponse.json({ kiosco: data, token, ruta: `/asistencia/kiosco/${token}` });
 }
 
-/** Activa o desactiva un kiosco. */
+/** Activa, revoca, renombra o regenera el enlace de un kiosco. El enlace nuevo se devuelve una sola vez. */
 export async function PATCH(req: Request) {
   const sesionPermiso = await requireAlgunPermisoWebO503(['equipo.gestionar', 'procura.solicitar', 'almacen.despacho']);
   if (!sesionPermiso.ok) return sesionPermiso.response;
@@ -72,11 +72,22 @@ export async function PATCH(req: Request) {
   if (!k) return NextResponse.json({ error: 'Kiosco no encontrado' }, { status: 404 });
   const acc = await accesoRrhhObra((k as { proyecto_id: string }).proyecto_id);
   if (!acc.ok) return acc.response;
-  const activo = Boolean(body.activo);
-  const { error } = await (admin.client as any)
-    .from('rrhh_asistencia_kioscos')
-    .update({ activo, revocado_at: activo ? null : new Date().toISOString(), updated_at: new Date().toISOString() })
-    .eq('id', id);
+  const cambios: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  if (typeof body.nombre === 'string' && body.nombre.trim()) cambios.nombre = body.nombre.trim().slice(0, 80);
+  if (typeof body.activo === 'boolean') {
+    cambios.activo = body.activo;
+    cambios.revocado_at = body.activo ? null : new Date().toISOString();
+  }
+  let token: string | null = null;
+  if (body.regenerar === true) {
+    token = generarToken();
+    cambios.token_hash = hashToken(token);
+    cambios.token_pista = pistaToken(token);
+    cambios.activo = true;
+    cambios.revocado_at = null;
+  }
+  const { error } = await (admin.client as any).from('rrhh_asistencia_kioscos').update(cambios).eq('id', id);
   if (error) return respuestaErrorDb(error);
+  if (token) return NextResponse.json({ ok: true, token, ruta: `/asistencia/kiosco/${token}` });
   return NextResponse.json({ ok: true });
 }
