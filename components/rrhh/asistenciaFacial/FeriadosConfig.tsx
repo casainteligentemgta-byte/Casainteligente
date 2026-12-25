@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import DispositivosAsistencia from '@/components/rrhh/asistenciaFacial/DispositivosAsistencia';
 
 type Fuente = 'lottt' | 'lottt_bancarios' | 'personalizada';
 type Entidad = { id: string; nombre: string };
@@ -205,10 +206,13 @@ export default function FeriadosConfig({ entidadInicial }: { entidadInicial?: st
           <div>
             <h1 className="text-2xl font-semibold">Feriados y horas extra</h1>
             <p className="text-sm text-zinc-400">
-              Qué feriados cuentan para la asistencia y la nómina de cada entidad, y cómo se pagan las horas extra en días de descanso.
+              Qué feriados cuentan para la asistencia y la nómina de cada entidad, cómo se pagan las horas extra en días de descanso, y los dispositivos de asistencia de cada obra.
             </p>
           </div>
-          <div className="flex gap-2 text-sm">
+          <div className="flex flex-wrap gap-2 text-sm">
+            <a href="#dispositivos-asistencia" className="rounded-lg border border-emerald-700 px-3 py-2 text-emerald-300">
+              Dispositivos de asistencia
+            </a>
             <Link href="/rrhh/asistencia/facial" className="rounded-lg border border-zinc-700 px-3 py-2">
               Asistencia facial
             </Link>
@@ -435,6 +439,13 @@ export default function FeriadosConfig({ entidadInicial }: { entidadInicial?: st
             </>
           )}
         </section>
+
+        {obraId ? (
+          <DispositivosAsistencia
+            proyectoId={obraId}
+            obraNombre={obrasEntidad.find((o) => o.proyecto_id === obraId)?.nombre || ''}
+          />
+        ) : null}
       </div>
     </main>
   );
