@@ -1,5 +1,8 @@
 /**
- * Acceso a `registros_gastos` (histórico RANCHO / CCO V4).
+ * Acceso a `registros_gastos` (histórico RANCHO / CCO V4, ampliado a CCO V10).
+ *
+ * El mapeo 1:1 entre las 35 columnas del CSV maestro V10 y las columnas
+ * snake_case vive en ./columnasCcoV10 y se reexporta aquí.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { CreateGastoCcoInput, GastoRegistro, MetricasCco } from '@/types/gastos';
@@ -54,7 +57,26 @@ export function mapRowToGastoRegistro(row: Record<string, unknown>): GastoRegist
     porcentaje_brecha_real: numOrNull(row.porcentaje_brecha_real),
     pool_asignado: numOrNull(row.pool_asignado),
     avance_fisico: numOrNull(row.avance_fisico),
+    // Columnas CCO V10 (migración 437): solo se incluyen si la fila las trae.
+    ...mapColumnasCcoV10(row),
   };
+}
+
+function mapColumnasCcoV10(row: Record<string, unknown>): Partial<GastoRegistro> {
+  const out: Partial<GastoRegistro> = {};
+  const tiene = (k: string) => Object.prototype.hasOwnProperty.call(row, k);
+  if (tiene('rif_proveedor')) out.rif_proveedor = strOrNull(row.rif_proveedor);
+  if (tiene('telefono_proveedor')) out.telefono_proveedor = strOrNull(row.telefono_proveedor);
+  if (tiene('banco_ref_pago')) out.banco_ref_pago = strOrNull(row.banco_ref_pago);
+  if (tiene('conciliado_ok')) out.conciliado_ok = typeof row.conciliado_ok === 'boolean' ? row.conciliado_ok : null;
+  if (tiene('monto_bs')) out.monto_bs = numOrNull(row.monto_bs);
+  if (tiene('pagador')) out.pagador = strOrNull(row.pagador);
+  if (tiene('estado_reembolso')) out.estado_reembolso = strOrNull(row.estado_reembolso);
+  if (tiene('reglas_asignacion')) out.reglas_asignacion = strOrNull(row.reglas_asignacion);
+  if (tiene('recipiente_vinculado')) out.recipiente_vinculado = strOrNull(row.recipiente_vinculado);
+  if (tiene('firma_buzon_v10')) out.firma_buzon_v10 = strOrNull(row.firma_buzon_v10);
+  if (tiene('cco_row_uid')) out.cco_row_uid = strOrNull(row.cco_row_uid);
+  return out;
 }
 
 export function gastoRegistroALibroFila(r: GastoRegistro): CcoLibroFila {
@@ -454,3 +476,19 @@ export async function tieneRegistrosGastos(
   }
   return (count ?? 0) > 0;
 }
+
+// CCO V10: mapeo CSV maestro (35 columnas) <-> snake_case de registros_gastos.
+export {
+  CCO_V10_COLUMNAS,
+  CCO_V10_ENCABEZADOS_CSV,
+  CCO_V10_CLASES,
+  CCO_V10_ESTADOS_REEMBOLSO,
+  normalizarEncabezadoCcoV10,
+  encabezadoCsvV10AColumnaDb,
+  columnaDbAEncabezadoCsvV10,
+  filaCsvV10ARegistro,
+  registroAFilaCsvV10,
+  registrosACsvV10,
+  revisarEncabezadosCsvV10,
+  facturaIdDesdeFirmaBuzonV10,
+} from '@/lib/contabilidad/cco/columnasCcoV10';
