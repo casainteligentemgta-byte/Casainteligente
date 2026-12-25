@@ -21,6 +21,12 @@ export type ConfigMotor = {
   redondeoExtraMin: number;
   /** Minutos extra mínimos para contar horas extra. */
   toleranciaExtraMin: number;
+  /**
+   * Sábado, domingo o feriado trabajado: las horas que pasan de la jornada se pagan
+   * también como hora extra, además del recargo del día (decisión de Luis, 25/12/2026).
+   * Configurable por obra; por defecto sí.
+   */
+  extraEnDescansoFeriado: boolean;
 };
 
 export const CONFIG_MOTOR_DEFECTO: ConfigMotor = {
@@ -28,6 +34,7 @@ export const CONFIG_MOTOR_DEFECTO: ConfigMotor = {
   minutosDescanso: 0,
   redondeoExtraMin: 0,
   toleranciaExtraMin: 0,
+  extraEnDescansoFeriado: true,
 };
 
 export type TipoDia = 'laborable' | 'sabado' | 'domingo' | 'feriado';
@@ -160,9 +167,16 @@ export function calcularDia(args: {
       }
     } else {
       // Sábado, domingo o feriado trabajado: el día se paga como descanso/feriado trabajado
-      // (recargos existentes). Las horas por encima de la jornada se cuentan como extra.
-      const excesoMin = Math.max(0, (horas - jornada) * 60);
-      if (excesoMin >= cfg.toleranciaExtraMin) extra = excesoMin / 60;
+      // (recargo del día en la nómina). Además, si extraEnDescansoFeriado (por defecto sí),
+      // las horas por encima de la jornada se pagan también como hora extra.
+      if (cfg.extraEnDescansoFeriado) {
+        const excesoMin = Math.max(0, (horas - jornada) * 60);
+        if (excesoMin >= cfg.toleranciaExtraMin) {
+          const paso = cfg.redondeoExtraMin > 0 ? cfg.redondeoExtraMin : 0;
+          const extraMin = paso ? Math.floor(excesoMin / paso) * paso : excesoMin;
+          extra = extraMin / 60;
+        }
+      }
     }
   }
 
