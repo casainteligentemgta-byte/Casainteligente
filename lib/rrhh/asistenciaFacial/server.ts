@@ -28,7 +28,7 @@ export function respuestaErrorDb(error: { message?: string } | null) {
 export type SitioFacial = SitioAsistencia;
 
 export async function resolverSitio(
-  db: SupabaseClient,
+  db: any,
   opts: { obraId?: string | null; proyectoId?: string | null },
 ) {
   return resolverSitioAsistencia(db, opts);
@@ -42,7 +42,7 @@ export type TrabajadorSitio = {
   estatus: string | null;
 };
 
-export async function trabajadoresDelSitio(db: SupabaseClient, proyectoId: string): Promise<TrabajadorSitio[]> {
+export async function trabajadoresDelSitio(db: any, proyectoId: string): Promise<TrabajadorSitio[]> {
   return listarTrabajadoresActivosSitio(db, proyectoId);
 }
 
@@ -67,7 +67,7 @@ export type KioscoRow = {
   activo: boolean;
 };
 
-export async function kioscoPorToken(db: SupabaseClient, token: string): Promise<KioscoRow | null> {
+export async function kioscoPorToken(db: any, token: string): Promise<KioscoRow | null> {
   if (!tokenConFormatoValido(token)) return null;
   const { data } = await db
     .from('rrhh_asistencia_kioscos')
@@ -86,7 +86,7 @@ export type ConfigObra = ConfigMotor & {
   exigirVivacidad: boolean;
 };
 
-export async function cargarConfigObra(db: SupabaseClient, proyectoId: string): Promise<ConfigObra> {
+export async function cargarConfigObra(db: any, proyectoId: string): Promise<ConfigObra> {
   let horasJornada = CONFIG_MOTOR_DEFECTO.horasJornada;
   const legal = await db.from('ci_config_nomina_legal').select('horas_jornada_diaria').limit(1).maybeSingle();
   const hj = Number((legal.data as { horas_jornada_diaria?: number } | null)?.horas_jornada_diaria);
@@ -106,7 +106,7 @@ export async function cargarConfigObra(db: SupabaseClient, proyectoId: string): 
   };
 }
 
-export async function feriadosActivos(db: SupabaseClient): Promise<Map<string, string>> {
+export async function feriadosActivos(db: any): Promise<Map<string, string>> {
   const { data } = await db.from('rrhh_feriados').select('fecha,nombre,activo').eq('activo', true).limit(2000);
   const m = new Map<string, string>();
   for (const f of (data ?? []) as Array<{ fecha: string; nombre: string }>) m.set(String(f.fecha).slice(0, 10), f.nombre);
@@ -118,7 +118,7 @@ export async function feriadosActivos(db: SupabaseClient): Promise<Map<string, s
  * agregó en ci_empleados una columna de consentimiento (p. ej. desde la hoja de vida),
  * un "no" explícito allí también bloquea el registro.
  */
-export async function consentimientoEnFicha(db: SupabaseClient, empleadoId: string): Promise<boolean | null> {
+export async function consentimientoEnFicha(db: any, empleadoId: string): Promise<boolean | null> {
   for (const col of ['consentimiento_biometrico', 'consentimiento_biometria']) {
     const r = await db.from('ci_empleados').select(col).eq('id', empleadoId).maybeSingle();
     if (!r.error && r.data) {
@@ -132,7 +132,7 @@ export async function consentimientoEnFicha(db: SupabaseClient, empleadoId: stri
 
 /** Foto de referencia disponible en la ficha (selfie de hoja de vida si existe, o foto de perfil). */
 export async function fotoReferenciaFicha(
-  db: SupabaseClient,
+  db: any,
   empleadoId: string,
 ): Promise<{ url: string; origen: 'selfie_hoja_vida' | 'foto_perfil' } | null> {
   const r = await db.from('ci_empleados').select('*').eq('id', empleadoId).maybeSingle();
@@ -147,7 +147,7 @@ export async function fotoReferenciaFicha(
   return null;
 }
 
-export async function urlFirmada(db: SupabaseClient, path: string | null | undefined, segundos = 300): Promise<string | null> {
+export async function urlFirmada(db: any, path: string | null | undefined, segundos = 300): Promise<string | null> {
   if (!path) return null;
   const { data } = await db.storage.from(BUCKET_FACIAL).createSignedUrl(path, segundos);
   return data?.signedUrl ?? null;
@@ -163,7 +163,7 @@ export function decodificarImagen(dataUrl: unknown): { bytes: Buffer; mime: stri
 }
 
 export async function subirImagen(
-  db: SupabaseClient,
+  db: any,
   path: string,
   img: { bytes: Buffer; mime: string },
 ): Promise<string | null> {

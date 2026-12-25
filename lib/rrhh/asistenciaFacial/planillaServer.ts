@@ -23,7 +23,7 @@ export type PlanillaRow = {
 export type CeldaPlanilla = ResultadoDia & { editado: boolean; nota: string | null };
 
 export async function obtenerOCrearPlanilla(
-  db: SupabaseClient,
+  db: any,
   proyectoId: string,
   obraId: string | null,
   semana: string,
@@ -55,7 +55,7 @@ export async function obtenerOCrearPlanilla(
   return { planilla: ins.data as PlanillaRow };
 }
 
-export async function marcajesSemana(db: SupabaseClient, proyectoId: string, lunes: string) {
+export async function marcajesSemana(db: any, proyectoId: string, lunes: string) {
   const domingo = domingoDeSemanaIso(lunes);
   const { data, error } = await db
     .from('rrhh_asistencia_marcajes')
@@ -69,7 +69,7 @@ export async function marcajesSemana(db: SupabaseClient, proyectoId: string, lun
 }
 
 /** Estados manuales previos (permiso/reposo/presente cargado por RRHH) en la asistencia diaria. */
-async function estadosManuales(db: SupabaseClient, proyectoId: string, lunes: string) {
+async function estadosManuales(db: any, proyectoId: string, lunes: string) {
   const domingo = domingoDeSemanaIso(lunes);
   const { data } = await db
     .from('rrhh_asistencias_diarias')
@@ -85,7 +85,7 @@ async function estadosManuales(db: SupabaseClient, proyectoId: string, lunes: st
   return m;
 }
 
-export async function construirPlanilla(db: SupabaseClient, planilla: PlanillaRow) {
+export async function construirPlanilla(db: any, planilla: PlanillaRow) {
   const lunes = String(planilla.semana_inicio).slice(0, 10);
   const fechas = fechasDeSemanaIso(lunes);
   const trabajadores = await trabajadoresDelSitio(db, planilla.proyecto_id);

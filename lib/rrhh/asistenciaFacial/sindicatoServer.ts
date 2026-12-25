@@ -14,7 +14,7 @@ export type EnlaceSindicato = {
 };
 
 export async function enlaceSindicatoValido(
-  db: SupabaseClient,
+  db: any,
   token: string,
 ): Promise<{ enlace: EnlaceSindicato | null; motivo?: 'invalido' | 'revocado' | 'vencido' }> {
   if (!tokenConFormatoValido(token)) return { enlace: null, motivo: 'invalido' };
@@ -31,7 +31,7 @@ export async function enlaceSindicatoValido(
 }
 
 export async function registrarAccesoSindicato(
-  db: SupabaseClient,
+  db: any,
   enlace: EnlaceSindicato,
   info: { ip: string | null; userAgent: string | null; semana: string | null; resultado?: string },
 ) {
@@ -61,7 +61,7 @@ const ETIQUETA_DIA: Record<string, string> = {
  * asistencia semanal y resumen de horas extra / sábado / domingo / feriado. Sin salarios,
  * contacto, datos personales o médicos, ni fotos.
  */
-export async function datosSindicato(db: SupabaseClient, enlace: EnlaceSindicato, semanaParam: string | null) {
+export async function datosSindicato(db: any, enlace: EnlaceSindicato, semanaParam: string | null) {
   const semana = lunesDeSemanaIso(semanaParam ?? new Date(Date.now() - 240 * 60_000).toISOString().slice(0, 10));
   // Solo lectura: no se crea la planilla si no existe.
   const ex = await db

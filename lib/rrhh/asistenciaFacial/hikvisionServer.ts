@@ -23,7 +23,7 @@ export type DispositivoRow = {
 };
 
 export async function dispositivoAutenticado(
-  db: SupabaseClient,
+  db: any,
   dispositivoId: string,
   secreto: string | null,
 ): Promise<DispositivoRow | null> {
@@ -53,7 +53,7 @@ export function uuidDesdeTexto(texto: string): string {
 }
 
 export async function registrarEventosHikvision(
-  db: SupabaseClient,
+  db: any,
   disp: DispositivoRow,
   eventos: EventoHikvision[],
   foto: Buffer | null,
