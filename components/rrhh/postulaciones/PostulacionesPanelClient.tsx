@@ -302,6 +302,9 @@ function Detalle({ id, cargos, entidades, proyectos, volver }: { id: string; car
   const [modalAprobar, setModalAprobar] = useState(false);
   const [editando, setEditando] = useState(false);
   const [contratoUrl, setContratoUrl] = useState<string | null>(null);
+  const [salarioReg, setSalarioReg] = useState('');
+  const [salarioCargo, setSalarioCargo] = useState('');
+  const [justifSalario, setJustifSalario] = useState('');
 
   const cargar = useCallback(async () => {
     const r = await fetch('/api/rrhh/postulaciones/' + id, { cache: 'no-store' });
@@ -454,13 +457,30 @@ function Detalle({ id, cargos, entidades, proyectos, volver }: { id: string; car
                 <p className="self-end text-xs text-zinc-400">Personal de oficina o técnico: se liquida por la LOTTT.</p>
               )}
             </div>
-            {esObra && cargoReg ? (() => {
+            {esObra ? (() => {
               const t = (d.tabulador ?? []).find((x) => x.cargo_codigo === cargoReg);
-              return <p className="mt-2 rounded-lg bg-zinc-950 p-2 text-xs text-zinc-300">{t ? 'Salario del tabulador: ' + (t.salario_base_mensual != null ? t.salario_base_mensual.toLocaleString('es-VE') + ' mensual' : 'sin monto') + (t.salario_semanal != null ? ' · ' + t.salario_semanal.toLocaleString('es-VE') + ' semanal (referencia)' : '') : 'Este cargo no tiene fila en el tabulador; el contrato no se podrá generar.'}</p>;
+              const tab = t?.salario_base_mensual ?? null;
+              const val = salarioCargo === cargoReg ? salarioReg : (tab != null ? String(tab) : '');
+              const num = Number(String(val).replace(',', '.'));
+              const distinto = val.trim() !== '' && Number.isFinite(num) && (tab == null || Math.abs(num - tab) >= 0.01);
+              return (
+                <div className="mt-2 rounded-lg bg-zinc-950 p-2 text-xs text-zinc-300">
+                  <p>{t ? 'Salario del tabulador: ' + (tab != null ? tab.toLocaleString('es-VE') + ' mensual' : 'sin monto') + (t.salario_semanal != null ? ' · ' + t.salario_semanal.toLocaleString('es-VE') + ' semanal (referencia)' : '') : cargoReg ? 'Este cargo no tiene fila en el tabulador; el contrato no se podrá generar.' : 'Elige el cargo para ver el salario del tabulador.'}</p>
+                  <label className="mt-2 block text-xs text-zinc-400">Salario mensual para contratar (puedes cambiarlo)
+                    <input type="number" inputMode="decimal" step="0.01" min="0" className={inp} value={val} onChange={(ev) => { setSalarioCargo(cargoReg); setSalarioReg(ev.target.value); }} />
+                  </label>
+                  {distinto ? (
+                    <label className="mt-2 block text-xs text-amber-200">Justificación del cambio de salario *
+                      <input className={inp} value={justifSalario} onChange={(ev) => setJustifSalario(ev.target.value)} placeholder="Ej.: experiencia, acuerdo con el trabajador" />
+                    </label>
+                  ) : null}
+                  {distinto ? <p className="mt-1 text-amber-200">El salario cambiado se guarda en la ficha, se usa en la nómina y aparece en el contrato. El cambio queda registrado.</p> : null}
+                </div>
+              );
             })() : null}
             {msg ? <p className="mt-2 text-sm text-rose-300">{msg}</p> : null}
             <div className="mt-4 flex flex-wrap gap-2">
-              <button type="button" disabled={!fechaReg || (esObra && (!obraReg || !entidadReg || !cargoReg || !modalidadReg))} className={btn + ' bg-emerald-600 text-white disabled:opacity-40'} onClick={() => void accion({ accion: 'registrar', cargo_codigo: cargoReg, entidad_id: entidadReg || undefined, modalidad: esObra ? modalidadReg : undefined, proyecto_id: obraReg || undefined, fecha_ingreso: fechaReg })}>Aprobar, crear trabajador y contrato</button>
+              <button type="button" disabled={!fechaReg || (esObra && (!obraReg || !entidadReg || !cargoReg || !modalidadReg))} className={btn + ' bg-emerald-600 text-white disabled:opacity-40'} onClick={() => void accion({ accion: 'registrar', cargo_codigo: cargoReg, entidad_id: entidadReg || undefined, modalidad: esObra ? modalidadReg : undefined, proyecto_id: obraReg || undefined, fecha_ingreso: fechaReg, salario_mensual: esObra ? (salarioCargo === cargoReg ? salarioReg : undefined) : undefined, salario_justificacion: esObra ? justifSalario : undefined })}>Aprobar, crear trabajador y contrato</button>
               <button type="button" className={btn + ' border border-white/10 text-zinc-300'} onClick={() => setModalAprobar(false)}>Cancelar</button>
             </div>
           </div>

@@ -973,7 +973,7 @@ export async function cargarPropsContratoObreroPdfExpress(
   proyectoId: string,
   configNominaId: string,
   manual: ContratoExpressManualInput,
-  opts?: { entidadPatronoId?: string | null },
+  opts?: { entidadPatronoId?: string | null; salarioBaseMensualOverride?: number | null },
 ): Promise<{ ok: true; props: ContratoObreroPdfStructuredProps } | { ok: false; error: string }> {
   const pid = proyectoId.trim();
   const nid = configNominaId.trim();
@@ -1117,7 +1117,8 @@ export async function cargarPropsContratoObreroPdfExpress(
     funciones_oficiales: laboresAuto,
   };
 
-  const smRaw = Number(nom.salario_base_mensual);
+  const ovSal = opts?.salarioBaseMensualOverride;
+  const smRaw = ovSal != null && Number.isFinite(ovSal) && ovSal > 0 ? ovSal : Number(nom.salario_base_mensual);
   const ceRaw = Number(nom.cestaticket_mensual);
   const salarioMensual = Number.isFinite(smRaw) && smRaw > 0 ? smRaw : null;
   const cestaMensual = Number.isFinite(ceRaw) && ceRaw >= 0 ? ceRaw : null;

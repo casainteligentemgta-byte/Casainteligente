@@ -159,7 +159,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const actorId = (acceso as { userId?: string | null }).userId ?? null;
   const { id } = await ctx.params;
 
-  let b: { accion?: string; empleado_id?: string; cargo_codigo?: string; cargo_oficina?: string; entidad_id?: string; modalidad?: string; nota?: string; motivo?: string; cambios?: Record<string, unknown>; proyecto_id?: string; fecha_ingreso?: string; generar_contrato?: boolean };
+  let b: { accion?: string; empleado_id?: string; cargo_codigo?: string; cargo_oficina?: string; entidad_id?: string; modalidad?: string; nota?: string; motivo?: string; cambios?: Record<string, unknown>; proyecto_id?: string; fecha_ingreso?: string; generar_contrato?: boolean; salario_mensual?: number | string | null; salario_justificacion?: string };
   try {
     b = await req.json();
   } catch {
@@ -345,6 +345,33 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     }
     const fechaIngreso = String(b.fecha_ingreso ?? '').trim();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaIngreso)) return NextResponse.json({ error: 'Indica la fecha de ingreso.' }, { status: 400 });
+    // Salario: por defecto el del tabulador; RRHH puede cambiarlo con justificación (Luis, 25-12-2026).
+    let salarioTabulador: number | null = null;
+    let cfgNominaId: string | null = null;
+    if (!esOficina) {
+      const { data: cfgS } = await db
+        .from('ci_config_nomina')
+        .select('id,cargo_codigo,salario_base_mensual')
+        .eq('cargo_codigo', cargoCodigo)
+        .limit(1)
+        .maybeSingle();
+      const c = cfgS as { id?: string; salario_base_mensual?: unknown } | null;
+      cfgNominaId = c?.id ?? null;
+      const sm = c?.salario_base_mensual != null ? Number(c.salario_base_mensual) : NaN;
+      salarioTabulador = Number.isFinite(sm) && sm > 0 ? sm : null;
+    }
+    const salarioTxt = b.salario_mensual == null ? '' : String(b.salario_mensual).trim().replace(',', '.');
+    let salarioPactado: number | null = salarioTabulador;
+    if (salarioTxt) {
+      const n = Number(salarioTxt);
+      if (!Number.isFinite(n) || n <= 0) return NextResponse.json({ error: 'El salario no es válido.' }, { status: 400 });
+      salarioPactado = Math.round(n * 100) / 100;
+    }
+    const salarioCambiado = salarioPactado != null && (salarioTabulador == null || Math.abs(salarioPactado - salarioTabulador) >= 0.01);
+    const justificacionSalario = String(b.salario_justificacion ?? '').trim().slice(0, 500);
+    if (salarioCambiado && justificacionSalario.length < 3) {
+      return NextResponse.json({ error: 'Escribe una justificación breve porque el salario es distinto al del tabulador.' }, { status: 400 });
+    }
     const hv = p.hoja_vida;
     const token = randomUUID();
     const row: Record<string, unknown> = {
@@ -394,6 +421,12 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         entidad_id: entidadReg || null,
         modalidad_override: esOficina ? 'ley' : modalidadReg,
         fecha_ingreso: fechaIngreso,
+        ...(salarioCambiado && salarioPactado != null
+          ? {
+              salario_diario_tabulador_ves: Math.round((salarioPactado / 30) * 10000) / 10000,
+              notas: 'Salario mensual pactado ' + salarioPactado + (salarioTabulador != null ? ' (tabulador ' + salarioTabulador + ')' : '') + '. Motivo: ' + justificacionSalario,
+            }
+          : {}),
         updated_by: actorId,
       } as never,
       { onConflict: 'empleado_id' },
@@ -409,13 +442,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     let contrato: { id: string; pdf_storage_path: string; signed_url: string | null } | null = null;
     let contratoError: string | null = null;
     if (!esOficina && b.generar_contrato !== false && proyectoReg) {
-      const { data: cfg } = await db
-        .from('ci_config_nomina')
-        .select('id,cargo_codigo')
-        .eq('cargo_codigo', cargoCodigo)
-        .limit(1)
-        .maybeSingle();
-      const cfgId = (cfg as { id?: string } | null)?.id;
+      const cfgId = cfgNominaId;
       if (!cfgId) contratoError = 'No hay fila del tabulador (ci_config_nomina) para el cargo ' + cargoCodigo + '; el contrato no se generó.';
       else {
         const hvx = hv as unknown as { datosPersonales?: Record<string, string> };
@@ -432,6 +459,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
             entidad_patrono_id: entidadReg || null,
             fecha_ingreso: fechaIngreso,
             formalizado_empleado_id: empId,
+            salario_base_mensual_override: salarioCambiado ? salarioPactado : null,
           },
           { createdBy: actorId },
         );
@@ -457,6 +485,12 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         { campo: 'fecha_ingreso', antes: null, despues: fechaIngreso },
         { campo: 'cargo', antes: p.cargo_codigo, despues: cargoCodigo },
         { campo: 'modalidad', antes: null, despues: esOficina ? 'ley' : modalidadReg },
+        ...(salarioCambiado
+          ? [
+              { campo: 'salario_mensual', antes: salarioTabulador, despues: salarioPactado },
+              { campo: 'justificacion_salario', antes: null, despues: justificacionSalario },
+            ]
+          : [{ campo: 'salario_mensual', antes: salarioTabulador, despues: salarioPactado ?? salarioTabulador }]),
       ],
     } as never);
     return NextResponse.json({
