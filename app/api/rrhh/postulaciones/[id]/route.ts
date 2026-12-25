@@ -11,6 +11,8 @@ import { cargoPostulacionPorCodigo } from '@/lib/rrhh/postulaciones/cargosPostul
 import type { HojaVidaPostulacion } from '@/lib/rrhh/postulaciones/postulacionesLogica';
 import { generarContratoTrabajoObrero } from '@/lib/talento/generarContratoTrabajoObrero';
 import { signedUrlContratoLaboralBucket } from '@/lib/talento/contratoLaboralRegistroStorage';
+import { refCedulaHojaVida } from '@/lib/rrhh/captacion/documentosHojaVida';
+import { resolverSrcMediaRrhh } from '@/lib/storage/signedUrlRrhh';
 import { empleadoIdDeSolicitud, esIdSolicitud, estadoDesdeEmpleado, hojaLista, type EmpleadoSolicitud } from '@/lib/rrhh/postulaciones/solicitudComoPostulacion';
 
 export const dynamic = 'force-dynamic';
@@ -561,6 +563,27 @@ async function detalleSolicitud(db: Extract<ReturnType<typeof supabaseAdminForRo
       salario_semanal: t.salario_base_mensual != null ? Math.round((Number(t.salario_base_mensual) / 4) * 100) / 100 : null,
     }));
   const evaluado = emp.estatus_evaluacion === 'completado';
+  const archivosHoja: Array<{ tipo: string; path: string; nombre: string; mime: string; url: string | null }> = [];
+  const refCed = refCedulaHojaVida(emp);
+  if (refCed) {
+    archivosHoja.push({
+      tipo: 'cedula',
+      path: refCed,
+      nombre: 'Cédula de identidad',
+      mime: /\.pdf$/i.test(refCed) ? 'application/pdf' : 'image/jpeg',
+      url: await resolverSrcMediaRrhh(db, refCed),
+    });
+  }
+  const refFoto = typeof emp.foto_perfil_url === 'string' ? emp.foto_perfil_url.trim() : '';
+  if (refFoto) {
+    archivosHoja.push({
+      tipo: 'foto',
+      path: refFoto,
+      nombre: 'Foto',
+      mime: 'image/jpeg',
+      url: await resolverSrcMediaRrhh(db, refFoto),
+    });
+  }
   return NextResponse.json({
     postulacion: {
       id,
@@ -575,7 +598,7 @@ async function detalleSolicitud(db: Extract<ReturnType<typeof supabaseAdminForRo
       cargo_codigo: emp.cargo_codigo ?? '',
       cargo_nombre: emp.cargo_nombre ?? '',
       hoja_vida: { gaceta: hoja },
-      archivos: [],
+      archivos: archivosHoja,
       empleado_id: null,
       empleado_existente_id: empId,
       puntaje: emp.puntaje_total != null ? Number(emp.puntaje_total) : 0,
