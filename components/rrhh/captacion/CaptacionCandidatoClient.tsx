@@ -188,10 +188,17 @@ export default function CaptacionCandidatoClient({ empleadoId }: Props) {
       {d ? (
         <div className="mt-4 space-y-4">
           <section className={`${card} flex gap-3`}>
-            <div className="h-16 w-16 shrink-0 overflow-hidden rounded-full border border-white/10 bg-white/5">
+            <div className="h-24 w-24 shrink-0 overflow-hidden rounded-2xl border border-white/15 bg-white/5 sm:h-28 sm:w-28">
               {d.candidato.foto_url ? (
-                <SignedStorageImg src={d.candidato.foto_url} alt="" className="h-full w-full object-cover" />
-              ) : null}
+                // eslint-disable-next-line @next/next/no-img-element
+                /^https?:\/\//i.test(d.candidato.foto_url) ? (
+                  <img src={d.candidato.foto_url} alt={'Foto de ' + (d.candidato.nombre || 'el candidato')} className="h-full w-full object-cover" />
+                ) : (
+                  <SignedStorageImg src={d.candidato.foto_url} alt={'Foto de ' + (d.candidato.nombre || 'el candidato')} className="h-full w-full object-cover" />
+                )
+              ) : (
+                <div className="flex h-full w-full items-center justify-center text-[10px] text-zinc-500">Sin foto</div>
+              )}
             </div>
             <div className="min-w-0">
               <h1 className="text-lg font-bold text-white">{d.candidato.nombre || 'Sin nombre'}</h1>

@@ -67,3 +67,12 @@ export async function completarChecklistConHojaVida<T extends DocChecklist>(
   }
   return out;
 }
+
+/** Foto (o selfie) que el postulado subió en la hoja de vida. */
+export function refFotoHojaVida(row: Record<string, unknown>): string {
+  const directa = texto(row.foto_perfil_url);
+  if (directa) return directa;
+  const hv = obj(row.hoja_vida_obrero);
+  const dp = obj(hv.datosPersonales);
+  return texto(dp.fotoUrl) || texto(dp.selfieUrl);
+}

@@ -98,8 +98,9 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     const su = await signedUrlContratoLaboralBucket(admin.client, cpath, 3600).catch(() => null);
     contratoUrl = su && 'url' in su ? su.url : null;
   }
+  const fotoArch = archivos.find((a) => a.tipo === 'selfie' && a.url) ?? archivos.find((a) => a.tipo === 'foto' && a.url) ?? null;
   return NextResponse.json({
-    postulacion: { ...p, archivos, entidad_nombre: entidadNombre, obra_nombre: obraNombre },
+    postulacion: { ...p, archivos, entidad_nombre: entidadNombre, obra_nombre: obraNombre, foto_url: fotoArch?.url ?? null },
     empleado: existente,
     auditoria: aud ?? [],
     contrato_url: contratoUrl,
@@ -588,6 +589,7 @@ async function detalleSolicitud(db: Extract<ReturnType<typeof supabaseAdminForRo
     postulacion: {
       id,
       origen: 'solicitud_personal',
+      foto_url: archivosHoja.find((a) => a.tipo === 'foto')?.url ?? null,
       empleado_solicitud_id: empId,
       estado: estadoDesdeEmpleado(emp, etapa),
       etapa_captacion: etapa,

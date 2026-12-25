@@ -10,7 +10,7 @@ import {
   ultimaEtapaEmpleado,
 } from '@/lib/rrhh/captacion/server';
 import { resolverSrcMediaRrhh } from '@/lib/storage/signedUrlRrhh';
-import { completarChecklistConHojaVida, refCedulaHojaVida } from '@/lib/rrhh/captacion/documentosHojaVida';
+import { completarChecklistConHojaVida, refCedulaHojaVida, refFotoHojaVida } from '@/lib/rrhh/captacion/documentosHojaVida';
 import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
 
 export const dynamic = 'force-dynamic';
@@ -53,7 +53,7 @@ export async function GET(_req: Request, ctx: Ctx) {
     (docs ?? []) as Array<{ tipo: string; estado: string; storage_path?: string | null }>,
   );
   const checklist = resumenChecklist(items as never);
-  const fotoRaw = String(row.foto_perfil_url ?? '');
+  const fotoRaw = refFotoHojaVida(row);
   const fotoUrl = await resolverSrcMediaRrhh(db, fotoRaw);
   const cedulaFoto = await resolverSrcMediaRrhh(db, refCedulaHojaVida(row));
 
