@@ -138,13 +138,21 @@ export async function GET(req: Request) {
     (c as { obra_nombres?: string[] }).obra_nombres = c.obras.map((id) => nomObra.get(id) ?? '').filter(Boolean);
   }
 
-  const { data: ents } = await db.from('ci_entidades').select('id,nombre').limit(200);
+  const [{ data: ents }, { data: allPrs }] = await Promise.all([
+    db.from('ci_entidades').select('id,nombre').limit(200),
+    db.from('ci_proyectos').select('id,nombre,entidad_id').order('nombre', { ascending: true }).limit(300),
+  ]);
   const entidades = ordenarEntidadesDimaquinasPrimero(
     ((ents ?? []) as Array<{ id: string; nombre: string | null }>).map((e) => ({
       id: e.id,
       nombre: e.nombre,
     })),
   );
+  const proyectos = ((allPrs ?? []) as Array<{ id: string; nombre: string | null; entidad_id: string | null }>).map((pr) => ({
+    id: pr.id,
+    nombre: pr.nombre ?? 'Obra',
+    entidad_id: pr.entidad_id ?? null,
+  }));
 
-  return NextResponse.json({ candidatos, entidades });
+  return NextResponse.json({ candidatos, entidades, proyectos });
 }

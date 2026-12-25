@@ -2,16 +2,16 @@
 
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, QrCode, RefreshCw, Search, UserRound } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, QrCode, RefreshCw, Search, UserRound, X } from 'lucide-react';
 import RrhhSubnavEnlaces from '@/components/rrhh/RrhhSubnavEnlaces';
 import { EnlaceInvitacionResultado } from '@/components/reclutamiento/EnlaceInvitacionResultado';
 import { ETAPAS_CANDIDATO, ETIQUETA_ETAPA, type EtapaCandidato } from '@/lib/rrhh/captacion/etapas';
 import { hrefCaptacion, hrefRrhhHub, hrefSolicitudPersonalObrero } from '@/lib/rrhh/hrefSolicitudPersonal';
-import { leerProyectoRrhhContexto } from '@/lib/rrhh/proyectoRrhhContexto';
 import { apiUrl } from '@/lib/http/apiUrl';
 
 type Entidad = { id: string; nombre: string | null };
+type Proyecto = { id: string; nombre: string; entidad_id: string | null };
 type Vacante = {
   id: string;
   oficio: string;
@@ -46,26 +46,31 @@ const input = 'w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2.5 
 
 export default function CaptacionPipelineClient() {
   const search = useSearchParams();
-  const mod = (search.get('proyecto_modulo') ?? search.get('proyecto') ?? leerProyectoRrhhContexto() ?? '').trim();
+  const obraUrl = (search.get('proyecto_modulo') ?? search.get('proyecto') ?? '').trim();
   const [tab, setTab] = useState<'vacantes' | 'candidatos'>('candidatos');
   const [entidadId, setEntidadId] = useState('');
+  const [obraId, setObraId] = useState(obraUrl);
   const [etapa, setEtapa] = useState('');
   const [oficio, setOficio] = useState('');
   const [q, setQ] = useState('');
   const [entidades, setEntidades] = useState<Entidad[]>([]);
+  const [proyectos, setProyectos] = useState<Proyecto[]>([]);
   const [vacantes, setVacantes] = useState<Vacante[]>([]);
   const [candidatos, setCandidatos] = useState<Candidato[]>([]);
   const [qrVacante, setQrVacante] = useState<Vacante | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const autoDimaquinas = useRef(false);
+
+  useEffect(() => {
+    setObraId(obraUrl);
+  }, [obraUrl]);
 
   const qs = useMemo(() => {
     const p = new URLSearchParams();
-    if (mod) p.set('proyecto_modulo', mod);
+    if (obraId) p.set('proyecto_modulo', obraId);
     if (entidadId) p.set('entidad_id', entidadId);
     return p.toString();
-  }, [mod, entidadId]);
+  }, [obraId, entidadId]);
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -85,21 +90,14 @@ export default function CaptacionPipelineClient() {
       if (!c.ok) throw new Error(jc.hint || jc.error || 'No se cargó el pipeline');
       setVacantes(jv.vacantes ?? []);
       setCandidatos(jc.candidatos ?? []);
-      const ents = (jv.entidades ?? jc.entidades ?? []) as Entidad[];
-      setEntidades(ents);
-      if (!autoDimaquinas.current && !entidadId) {
-        const dima = ents.find((e) => /dimaquinas/i.test(e.nombre ?? ''));
-        if (dima?.id) {
-          autoDimaquinas.current = true;
-          setEntidadId(dima.id);
-        }
-      }
+      setEntidades((jv.entidades ?? jc.entidades ?? []) as Entidad[]);
+      if (Array.isArray(jc.proyectos)) setProyectos(jc.proyectos as Proyecto[]);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Error al cargar');
     } finally {
       setCargando(false);
     }
-  }, [qs, etapa, oficio, q, entidadId]);
+  }, [qs, etapa, oficio, q]);
 
   useEffect(() => {
     void cargar();
@@ -128,16 +126,33 @@ export default function CaptacionPipelineClient() {
     return Array.from(m.entries()).sort((a, b) => a[1].localeCompare(b[1], 'es'));
   }, [vacantes, candidatos]);
 
+  const obrasVisibles = useMemo(() => {
+    if (!entidadId) return proyectos;
+    return proyectos.filter((p) => !p.entidad_id || p.entidad_id === entidadId);
+  }, [proyectos, entidadId]);
+
+  const hayFiltros = Boolean(entidadId || obraId || etapa || oficio || q.trim());
+  const limpiarFiltros = () => {
+    setEntidadId('');
+    setObraId('');
+    setEtapa('');
+    setOficio('');
+    setQ('');
+  };
+
+  const nombreEntidad = entidades.find((e) => e.id === entidadId)?.nombre ?? entidadId;
+  const nombreObra = proyectos.find((p) => p.id === obraId)?.nombre ?? obraId;
+
   return (
     <div className="mx-auto max-w-3xl px-4 pb-28 pt-5">
-      <Link href={hrefRrhhHub({ proyectoModuloId: mod || null })} className="inline-flex items-center gap-1 text-xs text-zinc-400">
+      <Link href={hrefRrhhHub({ proyectoModuloId: obraId || null })} className="inline-flex items-center gap-1 text-xs text-zinc-400">
         <ArrowLeft className="h-3.5 w-3.5" /> Hub RRHH
       </Link>
       <h1 className="mt-3 text-xl font-bold text-white">Captación y contratación</h1>
       <p className="mt-1 text-xs text-zinc-500">
-        DIMAQUINAS · Convención Colectiva. Un enlace/QR por vacante; el contrato solo tras aprobación del administrador.
+        Un enlace/QR por vacante; el contrato solo tras aprobación del administrador.
       </p>
-      <RrhhSubnavEnlaces proyectoModuloId={mod || null} className="mt-4" />
+      <RrhhSubnavEnlaces proyectoModuloId={obraId || null} className="mt-4" />
 
       <div className="mt-4 grid grid-cols-2 gap-2">
         <button
@@ -162,6 +177,14 @@ export default function CaptacionPipelineClient() {
           {entidades.map((e) => (
             <option key={e.id} value={e.id}>
               {e.nombre || e.id}
+            </option>
+          ))}
+        </select>
+        <select className={input} value={obraId} onChange={(e) => setObraId(e.target.value)} aria-label="Obra">
+          <option value="">Todas las obras</option>
+          {obrasVisibles.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.nombre}
             </option>
           ))}
         </select>
@@ -206,6 +229,40 @@ export default function CaptacionPipelineClient() {
             </div>
           </>
         ) : null}
+
+        {hayFiltros ? (
+          <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[11px]">
+            <span className="text-zinc-500">Filtros activos:</span>
+            {entidadId ? (
+              <button type="button" onClick={() => setEntidadId('')} className="inline-flex items-center gap-1 rounded-full border border-sky-400/40 bg-sky-950/50 px-2.5 py-0.5 text-sky-100">
+                Empresa: {nombreEntidad} <X className="h-3 w-3" />
+              </button>
+            ) : null}
+            {obraId ? (
+              <button type="button" onClick={() => setObraId('')} className="inline-flex items-center gap-1 rounded-full border border-violet-400/40 bg-violet-950/50 px-2.5 py-0.5 text-violet-100">
+                Obra: {nombreObra} <X className="h-3 w-3" />
+              </button>
+            ) : null}
+            {oficio ? (
+              <button type="button" onClick={() => setOficio('')} className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-zinc-100">
+                Oficio: {oficio} <X className="h-3 w-3" />
+              </button>
+            ) : null}
+            {etapa ? (
+              <button type="button" onClick={() => setEtapa('')} className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-zinc-100">
+                Etapa: {ETIQUETA_ETAPA[etapa as EtapaCandidato] ?? etapa} <X className="h-3 w-3" />
+              </button>
+            ) : null}
+            {q.trim() ? (
+              <button type="button" onClick={() => setQ('')} className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-zinc-100">
+                Búsqueda: «{q.trim()}» <X className="h-3 w-3" />
+              </button>
+            ) : null}
+            <button type="button" onClick={limpiarFiltros} className="ml-1 font-semibold text-amber-300 underline">
+              Limpiar filtros
+            </button>
+          </div>
+        ) : null}
       </div>
 
       {error ? (
@@ -215,7 +272,7 @@ export default function CaptacionPipelineClient() {
       {tab === 'vacantes' ? (
         <div className="mt-4 space-y-3">
           <Link
-            href={hrefSolicitudPersonalObrero({ proyectoModuloId: mod || null })}
+            href={hrefSolicitudPersonalObrero({ proyectoModuloId: obraId || null })}
             className="block rounded-xl border border-violet-400/30 bg-violet-950/30 px-3 py-2.5 text-center text-xs font-semibold text-violet-100"
           >
             Nueva solicitud de personal
@@ -275,12 +332,23 @@ export default function CaptacionPipelineClient() {
           </div>
           {cargando ? <p className="text-sm text-zinc-500">Cargando candidatos…</p> : null}
           {!cargando && !candidatos.length ? (
-            <p className="text-sm text-zinc-500">Nadie en el pool con estos filtros.</p>
+            <div className="space-y-2">
+              <p className="text-sm text-zinc-500">Nadie en el pool con estos filtros.</p>
+              {hayFiltros ? (
+                <button
+                  type="button"
+                  onClick={limpiarFiltros}
+                  className="rounded-xl border border-amber-400/40 bg-amber-950/40 px-3 py-2 text-xs font-semibold text-amber-100"
+                >
+                  Ver todas las obras y empresas (limpiar filtros)
+                </button>
+              ) : null}
+            </div>
           ) : null}
           {candidatos.map((c) => (
             <Link
               key={c.id}
-              href={hrefCaptacion({ proyectoModuloId: mod || null, candidatoId: c.id })}
+              href={hrefCaptacion({ proyectoModuloId: obraId || null, candidatoId: c.id })}
               className={`${card} flex items-center gap-3`}
             >
               <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-sky-950/60 text-sky-200">
