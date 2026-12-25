@@ -53,6 +53,8 @@ export type GenerarContratoTrabajoObreroInput = {
   obrero_estado_residencia?: string | null;
   /** Si el obrero ya tiene expediente (enlace HV), se enlaza el express. */
   formalizado_empleado_id?: string | null;
+  /** Salario básico mensual pactado distinto al del tabulador (RRHH lo cambia al contratar). */
+  salario_base_mensual_override?: number | null;
 };
 
 export type GenerarContratoTrabajoObreroOk = {
@@ -205,7 +207,13 @@ export async function generarContratoTrabajoObrero(
     input.proyecto_id.trim(),
     input.config_nomina_id.trim(),
     manual,
-    { entidadPatronoId: input.entidad_patrono_id?.trim() || null },
+    {
+      entidadPatronoId: input.entidad_patrono_id?.trim() || null,
+      salarioBaseMensualOverride:
+        input.salario_base_mensual_override != null && Number(input.salario_base_mensual_override) > 0
+          ? Number(input.salario_base_mensual_override)
+          : null,
+    },
   );
   if (!loaded.ok) {
     return { ok: false, error: loaded.error, status: 400 };
@@ -251,7 +259,13 @@ export async function generarContratoTrabajoObrero(
     .eq('id', input.config_nomina_id.trim())
     .maybeSingle();
   const snap = nomSnap as { cargo_nombre?: string | null; salario_base_mensual?: unknown } | null;
-  const salSnap = snap?.salario_base_mensual != null ? Number(snap.salario_base_mensual) : null;
+  const ovSnap = input.salario_base_mensual_override != null ? Number(input.salario_base_mensual_override) : null;
+  const salSnap =
+    ovSnap != null && Number.isFinite(ovSnap) && ovSnap > 0
+      ? ovSnap
+      : snap?.salario_base_mensual != null
+        ? Number(snap.salario_base_mensual)
+        : null;
 
   const horarioVal =
     (input.horario_semanal_texto?.trim() || loaded.props.parametros.horarioSemanal?.trim() || null) as

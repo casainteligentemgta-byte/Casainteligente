@@ -1,3 +1,6 @@
+import { mensajeErrorGuardadoPostulacion, normalizarEstaturaM, normalizarPesoKg } from '@/lib/registro/medidasCorporales';
+import { normalizarParentesco } from '@/lib/registro/parentesco';
+import { normalizarTipoSangre } from '@/lib/registro/tipoSangre';
 import { randomUUID } from 'crypto';
 import { NextResponse } from 'next/server';
 import { antecedentesPenalesJson, buildHojaVidaFromGacetaForm } from '@/lib/registro/buildHojaVidaFromGacetaForm';
@@ -112,7 +115,7 @@ export async function POST(req: Request) {
     .map((r) => ({
       nombre: r.nombre.trim(),
       apellido: r.apellido.trim(),
-      parentesco: r.parentesco.trim(),
+      parentesco: normalizarParentesco(r.parentesco),
       fecha_nacimiento: r.fechaNacimiento.trim(),
       no_aplica: r.noAplica,
     }));
@@ -130,8 +133,13 @@ export async function POST(req: Request) {
 
   const edadInt = parseInt(formState.edad.trim(), 10);
   const edad = Number.isFinite(edadInt) ? edadInt : null;
-  const peso = parseFloat(formState.peso.trim().replace(',', '.'));
-  const est = parseFloat(formState.estatura.trim().replace(',', '.'));
+  const pesoN = normalizarPesoKg(formState.peso);
+  const estN = normalizarEstaturaM(formState.estatura);
+  if (pesoN.error || estN.error) {
+    return NextResponse.json({ error: pesoN.error ?? estN.error }, { status: 400 });
+  }
+  const peso = pesoN.valor ?? NaN;
+  const est = estN.valor ?? NaN;
 
   const nombresLegado = nombresLegadoDesdeGaceta(
     { primerNombre: formState.primerNombre, segundoNombre: formState.segundoNombre },
@@ -197,10 +205,10 @@ export async function POST(req: Request) {
     profesion_actual: formState.profesionActual.trim() || null,
     antecedentes_penales: antecedentesPenalesJson(formState),
     examen_medico: formState.examenMedico,
-    salud_tipo_sangre: formState.tipoSangre.trim() || null,
+    salud_tipo_sangre: normalizarTipoSangre(formState.tipoSangre) || null,
     salud_enfermedades: formState.enfermedades.trim() || null,
     salud_incapacidades: formState.incapacidades.trim() || null,
-    grupo_sanguineo: formState.tipoSangre.trim() || null,
+    grupo_sanguineo: normalizarTipoSangre(formState.tipoSangre) || null,
     peso_kg: Number.isFinite(peso) ? peso : null,
     estatura_m: Number.isFinite(est) ? est : null,
     talla_camisa: formState.tallaCamisa.trim() || null,
@@ -240,7 +248,7 @@ export async function POST(req: Request) {
   if (insErr || !ins) {
     return NextResponse.json(
       {
-        error: insErr?.message ?? 'No se pudo guardar el obrero.',
+        error: mensajeErrorGuardadoPostulacion(insErr?.message),
         hint: (insErr?.message ?? '').toLowerCase().includes('column')
           ? 'Ejecuta migraciones 065+ / 293 (psique_recomendacion) en Supabase.'
           : undefined,

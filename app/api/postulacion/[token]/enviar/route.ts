@@ -6,14 +6,29 @@ import { cargoPostulacionPorCodigo } from '@/lib/rrhh/postulaciones/cargosPostul
 import { corregirTest, validarPostulacion, type EntradaPostulacion } from '@/lib/rrhh/postulaciones/postulacionesLogica';
 import {
   buscarEnlace,
+  enlaceVencido,
   hashIp,
   ipDeRequest,
   permitirIntento,
-  preguntasActivas,
+  plantillaDeEntidad,
+  preguntasParaEntidad,
 } from '@/lib/rrhh/postulaciones/postulacionesServer';
+import {
+  faltantesBaseRequeridos,
+
+
+  validarRespuestasPlantilla,
+  type CampoPlantilla,
+} from '@/lib/rrhh/postulaciones/plantillasHojaVida';
+import { esCategoria, formatoHojaVida, gruposDeCategoria, type CategoriaReclutamiento } from '@/lib/rrhh/postulaciones/categoriasReclutamiento';
+import { empleadoAHojaEstandar, erroresHojaEmpleado, normalizarHojaEmpleado } from '@/lib/rrhh/postulaciones/hojaVidaEmpleado';
+import { corregirColores, faltanColores } from '@/lib/rrhh/postulaciones/testColores';
+import { erroresGacetaObrero, gacetaAHojaEstandar, normalizarGacetaObrero } from '@/lib/rrhh/postulaciones/hojaVidaObreroGaceta';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
+
+type Entrada = EntradaPostulacion & { gaceta?: unknown; empleado?: unknown; colores?: unknown; respuestas_plantilla?: unknown; consentimiento_biometrico?: unknown };
 
 /** POST /api/postulacion/[token]/enviar — guarda la hoja de vida y corrige el test en el servidor. */
 export async function POST(req: Request, ctx: { params: Promise<{ token: string }> }) {
@@ -25,6 +40,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
   const { enlace } = await buscarEnlace(db, token);
   if (!enlace) return NextResponse.json({ error: 'Este enlace no es válido.' }, { status: 404 });
   if (!enlace.activo) return NextResponse.json({ error: 'Este enlace ya no está activo.' }, { status: 410 });
+  if (enlaceVencido(enlace)) return NextResponse.json({ error: 'Este enlace venció. Pide uno nuevo a Recursos Humanos.' }, { status: 410 });
 
   const ipHash = hashIp(ipDeRequest(req));
   if (!(await permitirIntento(db, ipHash, 'enviar', 6, 60))) {
@@ -33,9 +49,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
 
   const texto = await req.text();
   if (texto.length > 200_000) return NextResponse.json({ error: 'El formulario es demasiado grande.' }, { status: 413 });
-  let body: EntradaPostulacion;
+  let body: Entrada;
   try {
-    body = JSON.parse(texto) as EntradaPostulacion;
+    body = JSON.parse(texto) as Entrada;
   } catch {
     return NextResponse.json({ error: 'Datos inválidos.' }, { status: 400 });
   }
@@ -47,16 +63,81 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     return NextResponse.json({ error: 'El formulario se envió demasiado rápido. Revísalo y vuelve a enviarlo.' }, { status: 429 });
   }
 
+  const categoriaEnlace = enlace.categoria ?? enlace.tipo_personal ?? null;
+  const porEntidad = enlace.tipo === 'entidad_tipo' && esCategoria(categoriaEnlace);
+  const tipoFijo = porEntidad ? (categoriaEnlace as CategoriaReclutamiento) : null;
+  const entidadId = porEntidad ? enlace.entidad_id ?? null : null;
+
   const fijo = enlace.tipo === 'cargo' ? cargoPostulacionPorCodigo(enlace.cargo_codigo) : null;
+
+  // Tipo de personal del cargo elegido (o fijado por el enlace).
+  const cargoPedido = fijo ?? cargoPostulacionPorCodigo(typeof body.cargo_codigo === 'string' ? body.cargo_codigo : '');
+  if (cargoPedido && tipoFijo && !gruposDeCategoria(tipoFijo).includes(cargoPedido.grupo)) {
+    return NextResponse.json({ error: 'El cargo elegido no corresponde a este enlace.' }, { status: 400 });
+  }
+  const tipoBase = cargoPedido ? (cargoPedido.grupo === 'obra' ? 'obrero' : cargoPedido.grupo) : null;
+  const tipoPersonal: string | null = tipoFijo ?? tipoBase;
+  const formato: 'gaceta' | 'empleado' | 'plantilla' | 'estandar' =
+    tipoFijo || cargoPedido ? formatoHojaVida(tipoFijo, cargoPedido?.grupo ?? null) : 'estandar';
+
+  // Empleado: hoja adaptada de la del obrero.
+  let empleado = null as ReturnType<typeof normalizarHojaEmpleado> | null;
+  if (formato === 'empleado' && body.empleado) {
+    empleado = normalizarHojaEmpleado(body.empleado, '');
+    body = { ...body, hoja_vida: empleadoAHojaEstandar(empleado) };
+  }
+
+  // Obrero: hoja de vida fija Gaceta. Se convierte al formato estándar para validar el núcleo.
+  let gaceta = null as ReturnType<typeof normalizarGacetaObrero> | null;
+  if (formato === 'gaceta' && body.gaceta) {
+    const g0 = normalizarGacetaObrero(body.gaceta, '');
+    gaceta = g0;
+    body = { ...body, hoja_vida: gacetaAHojaEstandar(g0) };
+  }
+
   const v = validarPostulacion(body, { cargoFijo: fijo?.codigo ?? null });
-  if (v.errores.length || !v.cargo) return NextResponse.json({ error: v.errores[0] ?? 'Revisa los datos.', errores: v.errores }, { status: 400 });
+  const errores = [...v.errores];
+  if (gaceta) {
+    gaceta = normalizarGacetaObrero(body.gaceta, v.cedula);
+    errores.push(...erroresGacetaObrero(gaceta));
+  }
+  if (empleado) {
+    empleado = normalizarHojaEmpleado(body.empleado, v.cedula);
+    errores.push(...erroresHojaEmpleado(empleado));
+  }
+  // Test de los 4 colores: obligatorio y completo.
+  const faltanC = faltanColores(body.colores);
+  if (faltanC > 0) errores.push('Te faltan ' + faltanC + ' grupo' + (faltanC === 1 ? '' : 's') + ' del test de los 4 colores por responder.');
+  if (errores.length || !v.cargo) return NextResponse.json({ error: errores[0] ?? 'Revisa los datos.', errores }, { status: 400 });
+
+  // Plantilla de técnico / oficina.
+  let campos: CampoPlantilla[] | null = null;
+  let respuestasPlantilla: Record<string, string> = {};
+  if (formato === 'plantilla' && (tipoPersonal === 'tecnico' || tipoPersonal === 'oficina')) {
+    campos = (await plantillaDeEntidad(db, entidadId, tipoPersonal)).campos;
+    const rp = validarRespuestasPlantilla(campos, body.respuestas_plantilla);
+    const fb = faltantesBaseRequeridos(campos, v.hoja as unknown as Record<string, unknown>, v.archivos);
+    const errs = [...rp.errores, ...fb];
+    if (errs.length) return NextResponse.json({ error: errs[0], errores: errs }, { status: 400 });
+    respuestasPlantilla = rp.valores;
+  }
 
   // Solo se aceptan archivos subidos para este mismo enlace.
-  const archivos = v.archivos.filter((a) => a.path.startsWith(`postulaciones/${enlace.id}/`));
+  const clavesArchivo = new Set((campos ?? []).filter((c) => !c.base && c.tipo === 'archivo').map((c) => 'campo_' + c.clave));
+  const archivos = v.archivos.filter(
+    (a) => a.path.startsWith(`postulaciones/${enlace.id}/`) && (['foto', 'selfie', 'cedula', 'cv'].includes(a.tipo) || clavesArchivo.has(a.tipo)),
+  );
   if (archivos.length) {
     const { data: objs } = await db.storage.from(WORKER_DOCS_BUCKET).list(`postulaciones/${enlace.id}`, { limit: 1000 });
     const nombres = new Set(((objs ?? []) as Array<{ name: string }>).map((o) => `postulaciones/${enlace.id}/${o.name}`));
     for (let i = archivos.length - 1; i >= 0; i--) if (!nombres.has(archivos[i].path)) archivos.splice(i, 1);
+  }
+  if (campos) {
+    const faltan = campos.filter((c) => !c.base && c.tipo === 'archivo' && c.requerido && !archivos.some((a) => a.tipo === 'campo_' + c.clave));
+    if (faltan.length) {
+      const errs = faltan.map((c) => `Adjunta «${c.etiqueta}».`);
+      return NextResponse.json({ error: errs[0], errores: errs }, { status: 400 });
+    }
   }
 
   // Duplicado: misma cédula y mismo cargo ya postulado (salvo rechazada).
@@ -87,33 +168,75 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     }
   }
 
-  const preguntas = await preguntasActivas(db, v.cargo.familia);
+  const preguntas = await preguntasParaEntidad(db, v.cargo.familia, entidadId);
   const res = corregirTest(preguntas, v.respuestas);
 
-  const { data: ins, error } = await db
+  // Selfie y consentimiento biométrico: obligatorios en la hoja del obrero (y obrero de confianza) y en la del empleado.
+  const exigeSelfie = formato === 'gaceta' || formato === 'empleado';
+  const selfie = archivos.find((a) => a.tipo === 'selfie') ?? null;
+  const consiente = body.consentimiento_biometrico === true || body.consentimiento_biometrico === 'true' || body.consentimiento_biometrico === 'si';
+  if (exigeSelfie && !selfie) return NextResponse.json({ error: 'Tómate la selfie con la cámara: es obligatoria.' }, { status: 400 });
+  if (exigeSelfie && !consiente) return NextResponse.json({ error: 'Debes autorizar el uso de tu imagen facial para el control de asistencia.' }, { status: 400 });
+  const TEXTO_CONSENTIMIENTO = 'Autorizo a la empresa a usar mi imagen facial (selfie) como referencia para el control de asistencia, incluidas las horas extras, mediante reconocimiento facial.';
+
+  const hoja = gaceta
+    ? { ...(v.hoja as unknown as Record<string, unknown>), gaceta }
+    : empleado
+      ? { ...(v.hoja as unknown as Record<string, unknown>), empleado }
+      : v.hoja;
+  const colores = corregirColores(body.colores);
+
+  const fila: Record<string, unknown> = {
+    enlace_id: enlace.id,
+    cedula: v.cedula,
+    cedula_digitos: v.cedula_digitos,
+    nombre_completo: v.nombre,
+    telefono: v.hoja.contacto.telefono || null,
+    email: v.hoja.contacto.email || null,
+    cargo_codigo: v.cargo.codigo,
+    cargo_nombre: v.cargo.nombre,
+    familia: v.cargo.familia,
+    hoja_vida: hoja,
+    respuestas: res.respuestas,
+    puntaje: res.puntaje,
+    puntaje_max: res.puntaje_max,
+    porcentaje: res.porcentaje,
+    detalle_puntaje: res.detalle,
+    empleado_existente_id: existente,
+    archivos,
+    ip_hash: ipHash,
+  };
+  const extra: Record<string, unknown> = {
+    entidad_id: entidadId,
+    tipo_personal: tipoPersonal,
+    formato,
+    respuestas_plantilla: respuestasPlantilla,
+    plantilla_snapshot: campos,
+  };
+  const extra439: Record<string, unknown> = {
+    proyecto_id: enlace.proyecto_id ?? null,
+    categoria: tipoPersonal,
+    colores,
+    colores_dominante: colores.dominante,
+    selfie_path: selfie?.path ?? null,
+    consentimiento_biometrico: consiente,
+    consentimiento_biometrico_at: consiente ? new Date().toISOString() : null,
+    consentimiento_biometrico_texto: consiente ? TEXTO_CONSENTIMIENTO : null,
+  };
+
+  let { data: ins, error } = await db
     .from('rrhh_postulaciones')
-    .insert({
-      enlace_id: enlace.id,
-      cedula: v.cedula,
-      cedula_digitos: v.cedula_digitos,
-      nombre_completo: v.nombre,
-      telefono: v.hoja.contacto.telefono || null,
-      email: v.hoja.contacto.email || null,
-      cargo_codigo: v.cargo.codigo,
-      cargo_nombre: v.cargo.nombre,
-      familia: v.cargo.familia,
-      hoja_vida: v.hoja,
-      respuestas: res.respuestas,
-      puntaje: res.puntaje,
-      puntaje_max: res.puntaje_max,
-      porcentaje: res.porcentaje,
-      detalle_puntaje: res.detalle,
-      empleado_existente_id: existente,
-      archivos,
-      ip_hash: ipHash,
-    } as never)
+    .insert({ ...fila, ...extra, ...extra439 } as never)
     .select('id')
     .single();
+  if (error && /proyecto_id|categoria|colores|selfie_path|consentimiento_biometrico/.test(error.message)) {
+    // Migración 439 aún no aplicada.
+    ({ data: ins, error } = await db.from('rrhh_postulaciones').insert({ ...fila, ...extra } as never).select('id').single());
+  }
+  if (error && /entidad_id|tipo_personal|formato|respuestas_plantilla|plantilla_snapshot/.test(error.message)) {
+    // Migración 438 aún no aplicada: se guarda como antes.
+    ({ data: ins, error } = await db.from('rrhh_postulaciones').insert(fila as never).select('id').single());
+  }
   if (error || !ins) return NextResponse.json({ error: 'No se pudo guardar tu postulación. Intenta de nuevo.' }, { status: 500 });
 
   await db.from('rrhh_postulacion_enlaces').update({ usos: (enlace.usos ?? 0) + 1 } as never).eq('id', enlace.id);

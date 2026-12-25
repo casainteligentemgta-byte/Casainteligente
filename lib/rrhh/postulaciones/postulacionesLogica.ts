@@ -48,7 +48,8 @@ export type HojaVidaPostulacion = {
   aspiracionSalarial: string;
 };
 
-export type ArchivoPostulacion = { tipo: 'foto' | 'cedula' | 'cv'; path: string; nombre: string; mime: string };
+/** tipo: foto | cedula | cv, o campo_<clave> para un campo de archivo propio de una plantilla. */
+export type ArchivoPostulacion = { tipo: string; path: string; nombre: string; mime: string };
 
 export const NIVELES_FORMACION = ['Ninguno', 'Primaria', 'Bachillerato', 'Técnico medio', 'TSU', 'Universitario', 'Postgrado'] as const;
 
@@ -167,10 +168,10 @@ export function validarPostulacion(e: EntradaPostulacion, opts: { cargoFijo?: st
 
   const archivos: ArchivoPostulacion[] = [];
   if (Array.isArray(e.archivos)) {
-    for (const a of (e.archivos as Array<Record<string, unknown>>).slice(0, 3)) {
+    for (const a of (e.archivos as Array<Record<string, unknown>>).slice(0, 15)) {
       const tipo = String(a?.tipo ?? '');
       const path = String(a?.path ?? '');
-      if ((tipo === 'foto' || tipo === 'cedula' || tipo === 'cv') && /^postulaciones\/[A-Za-z0-9_./-]+$/.test(path) && !path.includes('..')) {
+      if ((tipo === 'foto' || tipo === 'selfie' || tipo === 'cedula' || tipo === 'cv' || /^campo_c_[a-zA-Z0-9_]{1,50}$/.test(tipo)) && /^postulaciones\/[A-Za-z0-9_./-]+$/.test(path) && !path.includes('..')) {
         archivos.push({ tipo, path, nombre: s(a.nombre, 120), mime: s(a.mime, 80) });
       }
     }

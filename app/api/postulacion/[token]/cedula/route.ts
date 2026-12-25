@@ -4,6 +4,7 @@ import { digitosCedula, normalizarCedulaRegistro } from '@/lib/rrhh/registroTrab
 import { cargoPostulacionPorCodigo } from '@/lib/rrhh/postulaciones/cargosPostulacion';
 import {
   buscarEnlace,
+  enlaceVencido,
   hashIp,
   ipDeRequest,
   permitirIntento,
@@ -23,7 +24,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string }
   const db = admin.client;
 
   const { enlace } = await buscarEnlace(db, token);
-  if (!enlace || !enlace.activo) return NextResponse.json({ error: 'Enlace no válido' }, { status: 404 });
+  if (!enlace || !enlace.activo || enlaceVencido(enlace)) return NextResponse.json({ error: 'Enlace no válido' }, { status: 404 });
 
   const ipHash = hashIp(ipDeRequest(req));
   if (!(await permitirIntento(db, ipHash, 'cedula', 40, 10))) {

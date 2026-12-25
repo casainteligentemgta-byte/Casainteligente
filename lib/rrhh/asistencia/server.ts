@@ -114,7 +114,13 @@ export async function listarTrabajadoresActivosSitio(
     .order('nombre_completo', { ascending: true })
     .limit(800);
 
+  // Obreros de confianza: van en la nómina de la entidad, no en la de la obra.
+  const confianza = new Set<string>();
+  const fic = await db.from('rrhh_liquidacion_trabajador').select('empleado_id,nomina_ambito').in('empleado_id', Array.from(ids)).eq('nomina_ambito', 'entidad');
+  if (!fic.error) for (const f of (fic.data ?? []) as Array<{ empleado_id: string }>) confianza.add(String(f.empleado_id));
+
   return ((data ?? []) as Array<Record<string, unknown>>)
+    .filter((r) => !confianza.has(String(r.id)))
     .filter((r) => !BAJA.has(String(r.estado ?? '').toLowerCase()))
     .map((r) => ({
       id: String(r.id),
