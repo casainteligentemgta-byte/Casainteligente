@@ -1,6 +1,7 @@
 import { Document, Image, Page, StyleSheet, Text, View } from '@react-pdf/renderer';
 import type { HojaVidaObreroCompleta, SiNo, TrabajoPrevio } from '@/lib/talento/hojaVidaObreroCompleta';
 import { etiquetaSiNo } from '@/lib/talento/hojaVidaObreroCompleta';
+import { etiquetaTipoSangre } from '@/lib/registro/tipoSangre';
 import {
   HOJA_EMPLEO_SUBTITULO,
   HOJA_EMPLEO_TITULO,
@@ -561,7 +562,7 @@ export function HojaDeVidaObreroLegalPdfDoc({
             <CellBox label="Examen médico previo" value={siNoLabel(data.antecedentesMedicos.examenMedicoPrevio)} w="22%" />
             <CellBox label="Efectuado por" value={data.antecedentesMedicos.efectuadoPor} w="34%" />
             <CellBox label="Fecha del examen" value={data.antecedentesMedicos.fechaExamenMedico} w="22%" />
-            <CellBox label="Tipo de sangre" value={data.antecedentesMedicos.tipoSangre} w="22%" />
+            <CellBox label="Tipo de sangre" value={etiquetaTipoSangre(data.antecedentesMedicos.tipoSangre)} w="22%" />
           </View>
           <View style={[st.row, { marginTop: -1 }]}>
             <CellBox label="Enfermedades padecidas" value={data.antecedentesMedicos.enfermedadesPadecidas} flex={1} />
