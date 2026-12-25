@@ -11,11 +11,11 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const admin = supabaseAdminForRoute();
   if (!admin.ok) return admin.response;
-  const s = await resolverSitio(admin.client, { proyectoId: url.searchParams.get('proyecto_id'), obraId: url.searchParams.get('obra_id') });
+  const s = await resolverSitio((admin.client as any), { proyectoId: url.searchParams.get('proyecto_id'), obraId: url.searchParams.get('obra_id') });
   if (!s.sitio) return NextResponse.json({ error: s.error ?? 'Sitio no válido' }, { status: 400 });
   const acc = await accesoRrhhObra(s.sitio.proyecto_id);
   if (!acc.ok) return acc.response;
-  return NextResponse.json({ config: await cargarConfigObra(admin.client, s.sitio.proyecto_id) });
+  return NextResponse.json({ config: await cargarConfigObra((admin.client as any), s.sitio.proyecto_id) });
 }
 
 export async function PUT(req: Request) {
@@ -24,7 +24,7 @@ export async function PUT(req: Request) {
   const admin = supabaseAdminForRoute();
   if (!admin.ok) return admin.response;
   const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-  const s = await resolverSitio(admin.client, {
+  const s = await resolverSitio((admin.client as any), {
     proyectoId: b.proyecto_id ? String(b.proyecto_id) : null,
     obraId: b.obra_id ? String(b.obra_id) : null,
   });
@@ -32,7 +32,7 @@ export async function PUT(req: Request) {
   const acc = await accesoRrhhObra(s.sitio.proyecto_id);
   if (!acc.ok) return acc.response;
   const n = (v: unknown) => (v == null || v === '' ? null : Number(v));
-  const { error } = await admin.client.from('rrhh_asistencia_config').upsert({
+  const { error } = await (admin.client as any).from('rrhh_asistencia_config').upsert({
     proyecto_id: s.sitio.proyecto_id,
     horas_jornada: n(b.horas_jornada),
     minutos_descanso: n(b.minutos_descanso) ?? 0,
@@ -44,5 +44,5 @@ export async function PUT(req: Request) {
     updated_at: new Date().toISOString(),
   });
   if (error) return respuestaErrorDb(error);
-  return NextResponse.json({ ok: true, config: await cargarConfigObra(admin.client, s.sitio.proyecto_id) });
+  return NextResponse.json({ ok: true, config: await cargarConfigObra((admin.client as any), s.sitio.proyecto_id) });
 }

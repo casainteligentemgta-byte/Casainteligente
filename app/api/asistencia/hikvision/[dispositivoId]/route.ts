@@ -14,7 +14,7 @@ export const runtime = 'nodejs';
 export async function POST(req: Request, { params }: { params: { dispositivoId: string } }) {
   const admin = supabaseAdminForRoute();
   if (!admin.ok) return admin.response;
-  const disp = await dispositivoAutenticado(admin.client, params.dispositivoId, secretoDeRequest(req));
+  const disp = await dispositivoAutenticado((admin.client as any), params.dispositivoId, secretoDeRequest(req));
   if (!disp) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
 
   const buf = Buffer.from(await req.arrayBuffer());
@@ -26,7 +26,7 @@ export async function POST(req: Request, { params }: { params: { dispositivoId: 
     return NextResponse.json({ ok: true, ignorado: 'Formato no reconocido' });
   }
   if (!parsed.eventos.length) return NextResponse.json({ ok: true, ignorado: 'Sin evento de acceso' });
-  const r = await registrarEventosHikvision(admin.client, disp, parsed.eventos, parsed.foto);
+  const r = await registrarEventosHikvision((admin.client as any), disp, parsed.eventos, parsed.foto);
   return NextResponse.json({ ok: true, ...r });
 }
 
@@ -34,7 +34,7 @@ export async function POST(req: Request, { params }: { params: { dispositivoId: 
 export async function GET(req: Request, { params }: { params: { dispositivoId: string } }) {
   const admin = supabaseAdminForRoute();
   if (!admin.ok) return admin.response;
-  const disp = await dispositivoAutenticado(admin.client, params.dispositivoId, secretoDeRequest(req));
+  const disp = await dispositivoAutenticado((admin.client as any), params.dispositivoId, secretoDeRequest(req));
   if (!disp) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
   return NextResponse.json({ ok: true, dispositivo: disp.nombre });
 }

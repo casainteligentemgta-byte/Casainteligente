@@ -14,7 +14,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(_req: Request, { params }: { params: { token: string } }) {
   const admin = supabaseAdminForRoute();
   if (!admin.ok) return admin.response;
-  const db = admin.client;
+  const db = (admin.client as any);
   const kiosco = await kioscoPorToken(db, params.token);
   if (!kiosco) return NextResponse.json({ error: 'Kiosco no válido o desactivado' }, { status: 404 });
 
