@@ -11,6 +11,7 @@ import { cargoPostulacionPorCodigo } from '@/lib/rrhh/postulaciones/cargosPostul
 import type { HojaVidaPostulacion } from '@/lib/rrhh/postulaciones/postulacionesLogica';
 import { generarContratoTrabajoObrero } from '@/lib/talento/generarContratoTrabajoObrero';
 import { signedUrlContratoLaboralBucket } from '@/lib/talento/contratoLaboralRegistroStorage';
+import { empleadoIdDeSolicitud, esIdSolicitud, estadoDesdeEmpleado, hojaLista, type EmpleadoSolicitud } from '@/lib/rrhh/postulaciones/solicitudComoPostulacion';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -41,6 +42,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   const admin = supabaseAdminForRoute();
   if (!admin.ok) return admin.response;
   const { id } = await ctx.params;
+  if (esIdSolicitud(id)) return detalleSolicitud(admin.client, id);
   const { data, error } = await admin.client.from('rrhh_postulaciones').select('*').eq('id', id).maybeSingle();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   if (!data) return NextResponse.json({ error: 'Postulación no encontrada' }, { status: 404 });
@@ -158,6 +160,12 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const db = admin.client;
   const actorId = (acceso as { userId?: string | null }).userId ?? null;
   const { id } = await ctx.params;
+  if (esIdSolicitud(id)) {
+    return NextResponse.json(
+      { error: 'Esta persona respondió por Solicitud de personal. Revísala, apruébala o recházala desde Captación.' },
+      { status: 409 },
+    );
+  }
 
   let b: { accion?: string; empleado_id?: string; cargo_codigo?: string; cargo_oficina?: string; entidad_id?: string; modalidad?: string; nota?: string; motivo?: string; cambios?: Record<string, unknown>; proyecto_id?: string; fecha_ingreso?: string; generar_contrato?: boolean; salario_mensual?: number | string | null; salario_justificacion?: string };
   try {
@@ -511,4 +519,87 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   }
 
   return NextResponse.json({ error: 'Acción no reconocida.' }, { status: 400 });
+}
+
+/** Detalle de solo lectura de quien respondió por Solicitud de personal (ci_empleados). */
+async function detalleSolicitud(db: Extract<ReturnType<typeof supabaseAdminForRoute>, { ok: true }>['client'], id: string) {
+  const empId = empleadoIdDeSolicitud(id);
+  const { data: e, error } = await db.from('ci_empleados').select('*').eq('id', empId).maybeSingle();
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (!e) return NextResponse.json({ error: 'Postulación no encontrada' }, { status: 404 });
+  const emp = e as EmpleadoSolicitud & Record<string, unknown>;
+  const { data: et } = await db
+    .from('rrhh_candidato_etapas')
+    .select('etapa,created_at')
+    .eq('empleado_id', empId)
+    .order('created_at', { ascending: false })
+    .limit(1);
+  const etapa = ((et ?? []) as Array<{ etapa: string }>)[0]?.etapa ?? null;
+  let entidadNombre: string | null = null;
+  if (emp.entidad_id) {
+    const { data: en } = await db.from('ci_entidades').select('nombre').eq('id', emp.entidad_id).maybeSingle();
+    entidadNombre = (en as { nombre?: string } | null)?.nombre ?? null;
+  }
+  let obraNombre: string | null = null;
+  if (emp.proyecto_modulo_id) {
+    const { data: pr } = await db.from('ci_proyectos').select('nombre').eq('id', emp.proyecto_modulo_id).maybeSingle();
+    obraNombre = (pr as { nombre?: string } | null)?.nombre ?? null;
+  }
+  const hoja = emp.hoja_vida_obrero && typeof emp.hoja_vida_obrero === 'object' ? (emp.hoja_vida_obrero as Record<string, unknown>) : {};
+  const { data: tab } = await db
+    .from('ci_config_nomina')
+    .select('id,cargo_codigo,cargo_nombre,salario_base_mensual,cestaticket_mensual,nivel_salarial')
+    .limit(300);
+  const tabulador = ((tab ?? []) as Array<Record<string, unknown>>)
+    .filter((t) => t.cargo_codigo)
+    .map((t) => ({
+      id: t.id,
+      cargo_codigo: String(t.cargo_codigo),
+      cargo_nombre: t.cargo_nombre ?? null,
+      salario_base_mensual: t.salario_base_mensual != null ? Number(t.salario_base_mensual) : null,
+      cestaticket_mensual: t.cestaticket_mensual != null ? Number(t.cestaticket_mensual) : null,
+      salario_semanal: t.salario_base_mensual != null ? Math.round((Number(t.salario_base_mensual) / 4) * 100) / 100 : null,
+    }));
+  const evaluado = emp.estatus_evaluacion === 'completado';
+  return NextResponse.json({
+    postulacion: {
+      id,
+      origen: 'solicitud_personal',
+      empleado_solicitud_id: empId,
+      estado: estadoDesdeEmpleado(emp, etapa),
+      etapa_captacion: etapa,
+      cedula: emp.cedula ?? emp.documento ?? '',
+      nombre_completo: emp.nombre_completo ?? '',
+      telefono: emp.celular ?? emp.telefono ?? null,
+      email: emp.email ?? null,
+      cargo_codigo: emp.cargo_codigo ?? '',
+      cargo_nombre: emp.cargo_nombre ?? '',
+      hoja_vida: { gaceta: hoja },
+      archivos: [],
+      empleado_id: null,
+      empleado_existente_id: empId,
+      puntaje: emp.puntaje_total != null ? Number(emp.puntaje_total) : 0,
+      puntaje_max: 100,
+      porcentaje: emp.puntaje_total != null ? Number(emp.puntaje_total) : 0,
+      detalle_puntaje: {},
+      entidad_id: emp.entidad_id,
+      entidad_nombre: entidadNombre,
+      proyecto_id: emp.proyecto_modulo_id,
+      obra_nombre: obraNombre,
+      formato: 'gaceta',
+      perfil_color: emp.perfil_color ?? null,
+      semaforo: emp.semaforo ?? null,
+      semaforo_riesgo: emp.semaforo_riesgo ?? null,
+      motivo_semaforo: emp.motivo_semaforo ?? null,
+      evaluado,
+      hoja_lista: hojaLista(emp),
+      examen_completado_at: emp.examen_completado_at ?? null,
+      created_at: emp.created_at,
+      nota_rrhh: null,
+    },
+    empleado: { id: empId, nombre_completo: emp.nombre_completo, cargo_codigo: emp.cargo_codigo, estado: emp.estado },
+    auditoria: [],
+    contrato_url: null,
+    tabulador,
+  });
 }

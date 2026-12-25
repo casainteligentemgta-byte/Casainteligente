@@ -1,5 +1,6 @@
 import { randomBytes } from 'crypto';
 import { NextResponse } from 'next/server';
+import { digitosCedula, solicitudAResumen, type EmpleadoSolicitud } from '@/lib/rrhh/postulaciones/solicitudComoPostulacion';
 import { requireAlgunPermisoWebO503 } from '@/lib/rrhh/asistencia/accesoWeb';
 import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
 import { CARGOS_POSTULACION, FAMILIAS_TEST, cargoPostulacionPorCodigo } from '@/lib/rrhh/postulaciones/cargosPostulacion';
@@ -89,6 +90,44 @@ export async function GET(req: Request) {
   }));
   const proyectos = ((proy.data ?? []) as Array<{ id: string; nombre: string | null; entidad_id: string | null }>).map((x) => ({ id: x.id, nombre: x.nombre ?? 'Obra', entidad_id: x.entidad_id }));
   const nomProy = new Map(proyectos.map((x) => [x.id, x.nombre]));
+
+  // Unión de lectura: quienes respondieron por Solicitud de personal (/registro) viven en ci_empleados.
+  const { data: empSol } = await db
+    .from('ci_empleados')
+    .select('id,nombre_completo,cedula,documento,celular,telefono,email,cargo_codigo,cargo_nombre,estado_proceso,estado,estatus,estatus_evaluacion,semaforo,semaforo_riesgo,perfil_color,puntaje_total,entidad_id,proyecto_modulo_id,recruitment_need_id,hoja_vida_obrero,created_at')
+    .not('recruitment_need_id', 'is', null)
+    .order('created_at', { ascending: false })
+    .limit(1000);
+  const cedulasPost = new Set<string>();
+  for (const p of postulaciones) {
+    const d = digitosCedula(String(p.cedula ?? ''));
+    if (d) cedulasPost.add(d);
+  }
+  const empleadosSol = ((empSol ?? []) as EmpleadoSolicitud[]).filter((e) => {
+    const d = digitosCedula(e.cedula ?? e.documento);
+    if (d && cedulasPost.has(d)) return false;
+    if (d) cedulasPost.add(d);
+    return true;
+  });
+  const etapasSol = new Map<string, string>();
+  if (empleadosSol.length) {
+    const { data: et } = await db
+      .from('rrhh_candidato_etapas')
+      .select('empleado_id,etapa,created_at')
+      .in('empleado_id', empleadosSol.map((e) => e.id))
+      .order('created_at', { ascending: false });
+    for (const r of (et ?? []) as Array<{ empleado_id: string; etapa: string }>) {
+      if (!etapasSol.has(r.empleado_id)) etapasSol.set(r.empleado_id, r.etapa);
+    }
+  }
+  const desdeSolicitud = empleadosSol.map((e) =>
+    solicitudAResumen(e, {
+      entidadNombre: e.entidad_id ? nomEnt.get(e.entidad_id) ?? null : null,
+      obraNombre: e.proyecto_modulo_id ? nomProy.get(e.proyecto_modulo_id) ?? null : null,
+      etapaCaptacion: etapasSol.get(e.id) ?? null,
+    }),
+  );
+  const todas = [...postulaciones, ...desdeSolicitud].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
   return NextResponse.json({
     enlaces: ((enl.data ?? []) as EnlaceRow[]).map((e) => ({
       ...conUrl(e, base),
@@ -97,7 +136,7 @@ export async function GET(req: Request) {
     })),
     entidades,
     proyectos,
-    postulaciones,
+    postulaciones: todas,
     preguntas_por_familia: conteo,
     familias: FAMILIAS_TEST,
     cargos: CARGOS_POSTULACION.map((c) => ({ codigo: c.codigo, nombre: c.nombre, grupo: c.grupo, familia: c.familia })),

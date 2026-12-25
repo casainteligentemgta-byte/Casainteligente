@@ -11,7 +11,7 @@ import { EditorPostulacion } from './EditorPostulacion';
 type Entidad = { id: string; nombre: string };
 type Proyecto = { id: string; nombre: string; entidad_id: string | null };
 type Enlace = { id: string; token: string; tipo: 'general' | 'cargo' | 'entidad_tipo'; entidad_id?: string | null; entidad_nombre?: string | null; obra_nombre?: string | null; proyecto_id?: string | null; categoria?: string | null; tipo_personal?: string | null; tipo_personal_nombre?: string | null; vence_el?: string | null; vencido?: boolean; cargo_codigo: string | null; cargo_nombre: string | null; etiqueta: string | null; activo: boolean; usos: number; url: string; created_at: string };
-type Resumen = { id: string; cedula: string; nombre_completo: string; telefono: string | null; cargo_codigo: string; cargo_nombre: string; familia: string; puntaje: number; puntaje_max: number; porcentaje: number; estado: string; empleado_id: string | null; empleado_existente_id: string | null; created_at: string; entidad_nombre?: string | null; tipo_personal?: string | null; formato?: string | null; colores_dominante?: string | null; motivo_rechazo?: string | null; categoria?: string | null };
+type Resumen = { id: string; cedula: string; nombre_completo: string; telefono: string | null; cargo_codigo: string; cargo_nombre: string; familia: string; puntaje: number; puntaje_max: number; porcentaje: number; estado: string; empleado_id: string | null; empleado_existente_id: string | null; created_at: string; entidad_nombre?: string | null; tipo_personal?: string | null; formato?: string | null; colores_dominante?: string | null; motivo_rechazo?: string | null; categoria?: string | null; origen?: string | null; obra_nombre?: string | null; semaforo?: string | null; evaluado?: boolean; hoja_lista?: boolean; empleado_solicitud_id?: string | null };
 type Familia = { familia: string; nombre: string; grupo: string };
 type Cargo = { codigo: string; nombre: string; grupo: string; familia: string };
 type Pregunta = { id: string; familia: string; categoria: 'tecnica' | 'seguridad' | 'actitud'; enunciado: string; opciones: string[]; correcta: number; orden: number; activa: boolean };
@@ -117,8 +117,9 @@ export default function PostulacionesPanelClient() {
                     <span className="font-semibold">{p.nombre_completo}</span>
                     <span className="rounded-lg bg-rose-900/50 px-2 py-0.5 text-xs font-semibold text-rose-200">Reprobado</span>
                   </div>
-                  <p className="mt-1 text-xs text-zinc-400">{p.cedula} · {p.cargo_codigo} {p.cargo_nombre}{p.entidad_nombre ? ' · ' + p.entidad_nombre : ''} · {fecha(p.created_at)}</p>
-                  <p className="mt-1 text-sm">Test: <b>{p.puntaje}/{p.puntaje_max}</b> ({Number(p.porcentaje).toFixed(0)} %){p.colores_dominante ? ' · Color: ' + p.colores_dominante : ''}</p>
+                  <p className="mt-1 text-xs text-zinc-400">{p.cedula} · {p.cargo_codigo} {p.cargo_nombre}{p.entidad_nombre ? ' · ' + p.entidad_nombre : ''}{p.obra_nombre ? ' · ' + p.obra_nombre : ''} · {fecha(p.created_at)}</p>
+                  {p.origen === 'solicitud_personal' ? <p className="mt-1 text-xs"><span className="rounded bg-violet-900/50 px-1.5 py-0.5 font-semibold text-violet-200">Solicitud de personal</span></p> : null}
+                  <p className="mt-1 text-sm">{p.origen === 'solicitud_personal' ? <>Test: <b>{p.evaluado ? (p.colores_dominante ? 'perfil ' + p.colores_dominante : 'evaluado') : 'pendiente'}</b>{p.semaforo ? ' · Semáforo ' + p.semaforo : ''}</> : <>Test: <b>{p.puntaje}/{p.puntaje_max}</b> ({Number(p.porcentaje).toFixed(0)} %){p.colores_dominante ? ' · Color: ' + p.colores_dominante : ''}</>}</p>
                   {p.motivo_rechazo ? <p className="mt-1 text-xs text-rose-200">Motivo: {p.motivo_rechazo}</p> : null}
                 </button>
               ))}
@@ -141,9 +142,10 @@ export default function PostulacionesPanelClient() {
                       <span className="font-semibold">{p.nombre_completo}</span>
                       <span className={'rounded-lg px-2 py-0.5 text-xs font-semibold ' + e.c}>{e.t}</span>
                     </div>
-                    <p className="mt-1 text-xs text-zinc-400">{p.cedula} · {p.cargo_codigo} {p.cargo_nombre}{p.entidad_nombre ? ' · ' + p.entidad_nombre : ''} · {fecha(p.created_at)}</p>
+                    <p className="mt-1 text-xs text-zinc-400">{p.cedula} · {p.cargo_codigo} {p.cargo_nombre}{p.entidad_nombre ? ' · ' + p.entidad_nombre : ''}{p.obra_nombre ? ' · ' + p.obra_nombre : ''} · {fecha(p.created_at)}</p>
+                    {p.origen === 'solicitud_personal' ? <p className="mt-1 text-xs"><span className="rounded bg-violet-900/50 px-1.5 py-0.5 font-semibold text-violet-200">Solicitud de personal</span>{p.hoja_lista ? <span className="ml-1 rounded bg-emerald-900/50 px-1.5 py-0.5 text-emerald-200">Hoja de vida lista</span> : null}</p> : null}
                     <p className="mt-1 text-sm">
-                      Test: <b>{p.puntaje}/{p.puntaje_max}</b> ({Number(p.porcentaje).toFixed(0)} %){p.colores_dominante ? ' · Color dominante: ' + p.colores_dominante : ''}
+                      {p.origen === 'solicitud_personal' ? <>Test: <b>{p.evaluado ? (p.colores_dominante ? 'perfil ' + p.colores_dominante : 'evaluado') : 'pendiente'}</b>{p.semaforo ? ' · Semáforo ' + p.semaforo : ''}</> : <>Test: <b>{p.puntaje}/{p.puntaje_max}</b> ({Number(p.porcentaje).toFixed(0)} %){p.colores_dominante ? ' · Color dominante: ' + p.colores_dominante : ''}</>}
                       {p.empleado_existente_id && !p.empleado_id ? <span className="ml-2 rounded bg-amber-900/50 px-1.5 py-0.5 text-xs text-amber-200">Ya es trabajador</span> : null}
                     </p>
                   </button>
@@ -374,7 +376,17 @@ function Detalle({ id, cargos, entidades, proyectos, volver }: { id: string; car
             {(p as { consentimiento_biometrico?: boolean }).consentimiento_biometrico ? ' · Autorizó el uso de su imagen facial para asistencia' + ((p as { consentimiento_biometrico_at?: string | null }).consentimiento_biometrico_at ? ' (' + fecha((p as { consentimiento_biometrico_at?: string }).consentimiento_biometrico_at!) + ')' : '') : ''}
           </p>
         ) : null}
-        <p className="mt-2 text-lg">Test: <b>{p.puntaje}/{p.puntaje_max}</b> ({Number(p.porcentaje).toFixed(0)} %)</p>
+        {(p as { origen?: string }).origen === 'solicitud_personal' ? (
+          <p className="mt-2 text-lg">
+            Test: <b>{(p as { evaluado?: boolean }).evaluado ? 'evaluado' : 'pendiente'}</b>
+            {(p as { perfil_color?: string | null }).perfil_color ? ' · Perfil ' + (p as { perfil_color?: string | null }).perfil_color : ''}
+            {(p as { semaforo?: string | null }).semaforo ? ' · Semáforo ' + (p as { semaforo?: string | null }).semaforo : ''}
+            {(p as { obra_nombre?: string | null }).obra_nombre ? <span className="text-sm text-zinc-400"> · Obra: {(p as { obra_nombre?: string | null }).obra_nombre}</span> : null}
+            {(p as { hoja_lista?: boolean }).hoja_lista ? <span className="ml-2 rounded bg-emerald-900/50 px-1.5 py-0.5 text-xs text-emerald-200">Hoja de vida lista</span> : null}
+          </p>
+        ) : (
+          <p className="mt-2 text-lg">Test: <b>{p.puntaje}/{p.puntaje_max}</b> ({Number(p.porcentaje).toFixed(0)} %)</p>
+        )}
         <div className="mt-1 flex flex-wrap gap-2 text-xs">
           {Object.entries(p.detalle_puntaje ?? {}).map(([k, v]) => (
             <span key={k} className="rounded bg-zinc-800 px-2 py-0.5">{CAT[k as keyof typeof CAT] ?? k}: {v.correctas}/{v.total}</span>
@@ -390,6 +402,17 @@ function Detalle({ id, cargos, entidades, proyectos, volver }: { id: string; car
 
       <div className={card}>
         <p className="font-semibold">Acciones</p>
+        {(p as { origen?: string }).origen === 'solicitud_personal' ? (
+          <div className="mt-2 space-y-2">
+            <p className="text-xs text-zinc-400">Esta persona respondió por Solicitud de personal. La revisión, la aprobación o el rechazo y la contratación se hacen en Captación, sobre su mismo expediente.</p>
+            <div className="flex flex-wrap gap-2">
+              <Link className={btn + ' bg-emerald-600 text-white'} href={'/rrhh/captacion/' + (p as { empleado_solicitud_id?: string }).empleado_solicitud_id}>Abrir en Captación (revisar, aprobar, rechazar o contratar)</Link>
+              <Link className={btn + ' border border-white/10 text-zinc-200'} href={'/rrhh/trabajadores/' + (p as { empleado_solicitud_id?: string }).empleado_solicitud_id}>Ver y editar su hoja de vida</Link>
+              <Link className={btn + ' border border-white/10 text-zinc-200'} href="/rrhh/solicitud-personal">Solicitud de personal</Link>
+            </div>
+          </div>
+        ) : (
+        <>
         <div className="mt-2 flex flex-wrap gap-2">
           {p.estado !== 'registrada' && p.estado !== 'vinculada' && !yaTrabajador ? (
             <button type="button" className={btn + ' bg-emerald-600 text-white'} onClick={() => setModalAprobar(true)}>Aprobar y contratar</button>
@@ -411,6 +434,8 @@ function Detalle({ id, cargos, entidades, proyectos, volver }: { id: string; car
           <input className={inp} placeholder="Nota de RRHH" value={nota} onChange={(ev) => setNota(ev.target.value)} />
           <button type="button" className={btn + ' mt-1 border border-white/10'} onClick={() => void accion({ accion: 'nota', nota })}>Guardar nota</button>
         </div>
+        </>
+        )}
         {msg ? <p className="mt-2 text-sm text-sky-200">{msg}</p> : null}
       </div>
 
