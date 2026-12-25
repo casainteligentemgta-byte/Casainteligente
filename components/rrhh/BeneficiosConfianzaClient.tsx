@@ -66,9 +66,10 @@ const desdeFila = (b: BeneficioCatalogo): Form => ({
 });
 
 function valorTexto(b: BeneficioCatalogo): string {
-  if (b.tipo === 'porcentaje_salario') return b.valor + ' %';
-  if (b.tipo === 'dias_adicionales') return b.valor + (b.valor === 1 ? ' día' : ' días');
-  return b.valor.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ' + b.moneda;
+  const v = Number(b.valor) || 0;
+  if (b.tipo === 'porcentaje_salario') return v + ' %';
+  if (b.tipo === 'dias_adicionales') return v + (v === 1 ? ' día' : ' días');
+  return v.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ' + b.moneda;
 }
 
 function vigenciaTexto(b: BeneficioCatalogo): string {
