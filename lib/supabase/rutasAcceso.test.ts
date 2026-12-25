@@ -322,6 +322,8 @@ describe('toda ruta abierta del proyecto está revisada', () => {
       '/api/webhooks/whatsapp',
       '/api/webhooks/vercel-deploy',
       '/api/webhook-logs',
+      // Foto de factura para la app contable del suegro: valida su propia clave (Bearer)
+      '/api/externo/lectura-suegro/factura-foto',
       '/api/telegram',
       '/api/telegram/registrar-webhook',
       // Mini App del depositario: valida la firma de Telegram (initData) antes de entregar nada
