@@ -8,8 +8,10 @@ import {
   ImageIcon,
   Package,
   Plus,
+  ScrollText,
   ShieldCheck,
   Trash2,
+  Briefcase,
   Fuel,
   Truck,
   X,
@@ -19,6 +21,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import BotonCompartirDocumento from '@/components/configuracion/BotonCompartirDocumento';
 import EquiposEntidadPanel from '@/components/configuracion/EquiposEntidadPanel';
+import PerfilLaboralEntidadPanel from '@/components/configuracion/PerfilLaboralEntidadPanel';
+import PoliticaLaboralEntidadPanel from '@/components/configuracion/PoliticaLaboralEntidadPanel';
 import MaquinariaPropiaEntidadPanel from '@/components/configuracion/MaquinariaPropiaEntidadPanel';
 import FlotaWorkspace from '@/components/flota/FlotaWorkspace';
 import {
@@ -65,7 +69,9 @@ type SeccionPatronoId =
   | 'medios'
   | 'maquinaria'
   | 'flota'
-  | 'equipos';
+  | 'equipos'
+  | 'perfil_laboral'
+  | 'politica_laboral';
 
 type SeccionPatronoItem = {
   id: SeccionPatronoId;
@@ -81,6 +87,8 @@ const SECCIONES_PATRONO: SeccionPatronoItem[] = [
   { id: 'mercantil', label: 'Mercantil', icon: FileText },
   { id: 'permisos', label: 'Permisología', icon: Calendar },
   { id: 'medios', label: 'Logo / sello', icon: ImageIcon },
+  { id: 'perfil_laboral', label: 'Perfil laboral', icon: Briefcase, soloEdicion: true },
+  { id: 'politica_laboral', label: 'Política laboral', icon: ScrollText, soloEdicion: true },
   { id: 'maquinaria', label: 'Maquinaria', icon: Truck, soloEdicion: true },
   { id: 'flota', label: 'Flota', icon: Fuel, soloEdicion: true },
   { id: 'equipos', label: 'Equipos y herramientas', icon: Package, soloEdicion: true },
@@ -95,11 +103,13 @@ const LABEL_SECCION: Record<SeccionPatronoId, string> = {
   maquinaria: 'Maquinaria',
   flota: 'Flota',
   equipos: 'Equipos y herramientas',
+  perfil_laboral: 'Perfil laboral',
+  politica_laboral: 'Política laboral',
 };
 
 /** Pestañas embebidas (sin Guardar del formulario de entidad). */
 function esTabPanelEmbebido(tab: SeccionPatronoId): boolean {
-  return tab === 'maquinaria' || tab === 'flota' || tab === 'equipos';
+  return tab === 'maquinaria' || tab === 'flota' || tab === 'equipos' || tab === 'perfil_laboral' || tab === 'politica_laboral';
 }
 
 function asRecord(v: unknown): Record<string, unknown> {
@@ -1305,6 +1315,18 @@ export default function FormularioEntidad({ open, onClose, entidad, onGuardado }
                   />
                 </div>
               </Tabs.Content>
+
+              {esEdicion && entidad?.id ? (
+                <Tabs.Content value="perfil_laboral" className="outline-none">
+                  <PerfilLaboralEntidadPanel entidadId={entidad.id} />
+                </Tabs.Content>
+              ) : null}
+
+              {esEdicion && entidad?.id ? (
+                <Tabs.Content value="politica_laboral" className="outline-none">
+                  <PoliticaLaboralEntidadPanel entidadId={entidad.id} />
+                </Tabs.Content>
+              ) : null}
 
               {esEdicion && entidad?.id ? (
                 <Tabs.Content value="maquinaria" className="outline-none">

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { FileArchive, FileSpreadsheet, FileText, MessageCircle, Mail } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiUrl } from '@/lib/http/apiUrl';
+import ComparacionPaquetePanel from '@/components/rrhh/ComparacionPaquetePanel';
 import { Button } from '@/components/ui/button';
 import type { ResumenNominaPeriodo } from '@/lib/nomina/resumenNominaPeriodo';
 
@@ -255,6 +256,11 @@ export default function RecibosPeriodoPanel({ periodoId, estadoPeriodo }: Props)
           ))}
         </ul>
       )}
+      {periodoId ? (
+        <div className="mt-3">
+          <ComparacionPaquetePanel origen="obra" periodoId={periodoId} titulo="Recibos: beneficios por paquete y por convención / LOTTT" />
+        </div>
+      ) : null}
     </section>
   );
 }

@@ -118,6 +118,12 @@ export default function RrhhSubnavEnlaces({ proyectoModuloId = null, className =
         <Briefcase className="h-3.5 w-3.5 shrink-0" aria-hidden />
         Nómina oficina
       </Link>
+      <Link href="/rrhh/conceptos-nomina" className="rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-white/5">Conceptos</Link>
+      <Link href="/rrhh/islr" className="rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-white/5">ISLR</Link>
+      <Link href="/rrhh/asientos-nomina" className="rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-white/5">Asientos</Link>
+      <Link href="/rrhh/papeles-trabajo" className="rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-white/5">Papeles de trabajo</Link>
+      <Link href="/rrhh/prestaciones" className="rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-white/5">Prestaciones</Link>
+      <Link href="/rrhh/vacaciones" className="rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-white/5">Vacaciones</Link>
       <Link
         href={hrefTrabajadores}
         className={btnActivo(
