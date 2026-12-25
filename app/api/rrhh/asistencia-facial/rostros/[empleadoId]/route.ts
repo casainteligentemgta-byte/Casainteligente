@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
+import { requireAlgunPermisoWebO503 } from '@/lib/rrhh/asistencia/accesoWeb';
 import {
   accesoRrhhObra,
   consentimientoEnFicha,
@@ -37,6 +38,8 @@ async function validar(req: Request, empleadoId: string, body: Record<string, un
  * Body: { proyecto_id, embedding: number[], foto?: dataURL, consentimiento: boolean, origen?: 'rrhh_captura'|'selfie_hoja_vida'|'foto_perfil' }
  */
 export async function POST(req: Request, { params }: { params: { empleadoId: string } }) {
+  const sesionPermiso = await requireAlgunPermisoWebO503(['equipo.gestionar', 'procura.solicitar', 'almacen.despacho']);
+  if (!sesionPermiso.ok) return sesionPermiso.response;
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const v = await validar(req, params.empleadoId, body);
   if (!v.ok) return v.response;
@@ -98,6 +101,8 @@ export async function POST(req: Request, { params }: { params: { empleadoId: str
 
 /** Asigna PIN de respaldo { pin } o elimina el rostro { accion: 'eliminar_rostro' } o revoca consentimiento. */
 export async function PATCH(req: Request, { params }: { params: { empleadoId: string } }) {
+  const sesionPermiso = await requireAlgunPermisoWebO503(['equipo.gestionar', 'procura.solicitar', 'almacen.despacho']);
+  if (!sesionPermiso.ok) return sesionPermiso.response;
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const v = await validar(req, params.empleadoId, body);
   if (!v.ok) return v.response;

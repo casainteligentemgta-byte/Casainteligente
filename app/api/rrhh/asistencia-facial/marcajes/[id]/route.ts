@@ -1,11 +1,14 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
+import { requireAlgunPermisoWebO503 } from '@/lib/rrhh/asistencia/accesoWeb';
 import { accesoRrhhObra, respuestaErrorDb } from '@/lib/rrhh/asistenciaFacial/server';
 
 export const dynamic = 'force-dynamic';
 
 /** Revisión de RRHH: aprobar/rechazar marcación por PIN, corregir tipo, anular. */
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+  const sesionPermiso = await requireAlgunPermisoWebO503(['equipo.gestionar', 'procura.solicitar', 'almacen.despacho']);
+  if (!sesionPermiso.ok) return sesionPermiso.response;
   const admin = supabaseAdminForRoute();
   if (!admin.ok) return admin.response;
   const db = admin.client;

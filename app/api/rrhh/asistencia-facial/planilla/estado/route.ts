@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
+import { requireAlgunPermisoWebO503 } from '@/lib/rrhh/asistencia/accesoWeb';
 import { lunesDeSemanaIso } from '@/lib/nomina/semanaIsoNomina';
 import { accesoRrhhObra, resolverSitio, respuestaErrorDb } from '@/lib/rrhh/asistenciaFacial/server';
 import { celdaAFila, construirPlanilla, obtenerOCrearPlanilla, type CeldaPlanilla } from '@/lib/rrhh/asistenciaFacial/planillaServer';
@@ -12,6 +13,8 @@ export const dynamic = 'force-dynamic';
  * la nómina semanal de obra usa para prefijar días, horas extra, feriados y descansos trabajados.
  */
 export async function POST(req: Request) {
+  const sesionPermiso = await requireAlgunPermisoWebO503(['equipo.gestionar', 'procura.solicitar', 'almacen.despacho']);
+  if (!sesionPermiso.ok) return sesionPermiso.response;
   const admin = supabaseAdminForRoute();
   if (!admin.ok) return admin.response;
   const db = admin.client;
