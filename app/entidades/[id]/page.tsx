@@ -96,6 +96,16 @@ export default function EditarEntidadPage() {
         ← Entidades
       </Link>
       <h1 className="mt-3 text-2xl font-bold text-slate-900">Editar entidad</h1>
+      {id ? (
+        <div className="mt-3 flex flex-wrap gap-2 text-sm">
+          <Link href={'/rrhh/beneficios-confianza?entidad_id=' + encodeURIComponent(id)} className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 font-semibold text-sky-700 hover:bg-sky-100">
+            Beneficios obrero de confianza
+          </Link>
+          <Link href={'/rrhh/nomina-confianza?entidad_id=' + encodeURIComponent(id)} className="rounded-xl border border-slate-200 bg-white px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50">
+            Nómina de obreros de confianza
+          </Link>
+        </div>
+      ) : null}
 
       {loading ? <p className="mt-6 text-slate-500">Cargando…</p> : null}
       {error && !loading ? <p className="mt-4 text-sm text-red-600">{error}</p> : null}

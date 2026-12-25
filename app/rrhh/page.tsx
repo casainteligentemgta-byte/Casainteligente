@@ -120,6 +120,12 @@ function RrhhHubInner() {
               Contrato de trabajo
             </Link>
             <Link
+              href="/rrhh/beneficios-confianza"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-sky-500/40 bg-sky-950/50 text-sky-50 text-xs font-black uppercase hover:bg-sky-900/55"
+            >
+              Beneficios obrero de confianza
+            </Link>
+            <Link
               href="/rrhh/carga-masiva"
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-500/40 bg-emerald-950/50 text-emerald-50 text-xs font-black uppercase hover:bg-emerald-900/55"
             >
