@@ -18,7 +18,9 @@ import {
 } from '@/lib/rrhh/asistencia/muestraSinSesion';
 import { hrefCierreSemanal, hrefListaTrabajadores } from '@/lib/rrhh/hrefTrabajadores';
 import { apiUrl } from '@/lib/http/apiUrl';
-import { esFeriadoBancarioVE } from '@/lib/finanzas/feriadosBancariosVE';
+import { FERIADOS_LOTTT_RESPALDO } from '@/lib/rrhh/feriadosLaborales';
+
+const FERIADOS_LOTTT_SET = new Set(FERIADOS_LOTTT_RESPALDO.map((f) => f.fecha));
 
 type TrabajadorDia = {
   id: string;
@@ -58,6 +60,9 @@ export default function AsistenciaDiariaMobile(props: {
   const [cargando, setCargando] = useState(true);
   const [expandido, setExpandido] = useState<string | null>(null);
   const [mock, setMock] = useState(false);
+  // null = todavía sin respuesta del servidor: se usa la lista LOTTT de respaldo.
+  const [feriadoServidor, setFeriadoServidor] = useState<boolean | null>(null);
+  const esFeriadoDelDia = feriadoServidor ?? FERIADOS_LOTTT_SET.has(fecha);
 
   const syncFn = useMemo(
     () =>
@@ -85,6 +90,7 @@ export default function AsistenciaDiariaMobile(props: {
   const cargar = useCallback(async () => {
     setCargando(true);
     setError(null);
+    setFeriadoServidor(null);
     const p = new URLSearchParams({ fecha });
     if (props.obraId) p.set('obra_id', props.obraId);
     if (props.proyectoId) p.set('proyecto_id', props.proyectoId);
@@ -105,6 +111,7 @@ export default function AsistenciaDiariaMobile(props: {
       if (!res.ok) throw new Error(j.hint || j.error || 'No se cargó la lista');
       setSitio(j.sitio as Sitio);
       setTrabajadores((j.trabajadores ?? []) as TrabajadorDia[]);
+      setFeriadoServidor(typeof j.feriado === 'boolean' ? j.feriado : null);
       setMock(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Error');
@@ -141,7 +148,7 @@ export default function AsistenciaDiariaMobile(props: {
       primera_entrada: extra?.primera_entrada ?? t.marca?.primera_entrada,
       ultima_salida: extra?.ultima_salida ?? t.marca?.ultima_salida,
       origen: offline.online ? 'capataz' : 'offline',
-      feriado: esFeriadoBancarioVE(fecha),
+      feriado: esFeriadoDelDia,
     });
     setTrabajadores((prev) =>
       prev.map((x) =>
@@ -203,8 +210,8 @@ export default function AsistenciaDiariaMobile(props: {
             className="mt-1 h-11 w-full rounded-xl border border-white/10 bg-black/40 px-3 text-sm"
           />
         </label>
-        {esFeriadoBancarioVE(fecha) ? (
-          <p className="mt-1 text-[11px] text-amber-200">Feriado bancario VE</p>
+        {esFeriadoDelDia ? (
+          <p className="mt-1 text-[11px] text-amber-200">Feriado</p>
         ) : null}
 
         <div className="mt-3 flex gap-2">
