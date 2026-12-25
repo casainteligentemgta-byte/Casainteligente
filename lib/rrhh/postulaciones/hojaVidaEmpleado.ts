@@ -1,3 +1,5 @@
+import { normalizarTipoSangre } from '@/lib/registro/tipoSangre';
+import { normalizarParentesco } from '@/lib/registro/parentesco';
 /**
  * Hoja de vida de EMPLEADO: adaptación de la hoja de vida del obrero (Gaceta) para personal
  * empleado. Luis (25-12-2026): «por ahora deja la de obrero para empleado, revísala y
@@ -99,10 +101,10 @@ export function normalizarHojaEmpleado(entrada: unknown, cedula: string): HojaEm
       fechaExpedicion: s(ap.fechaExpedicion, 20),
     },
     actividadGremial: { realizaActividad: sino(gr.realizaActividad), federacionSindicatoGremio: s(gr.federacionSindicatoGremio, 160) },
-    salud: { tipoSangre: s(sa.tipoSangre, 10), enfermedadesOAlergias: s(sa.enfermedadesOAlergias, 400) },
+    salud: { tipoSangre: s(normalizarTipoSangre(sa.tipoSangre), 10), enfermedadesOAlergias: s(sa.enfermedadesOAlergias, 400) },
     familiaresDependientes: arr(h.familiaresDependientes).slice(0, 8).map((x) => {
       const r = obj(x);
-      return { nombre: s(r.nombre, 80), apellido: s(r.apellido, 80), parentesco: s(r.parentesco, 40), fechaNacimiento: s(r.fechaNacimiento, 20) };
+      return { nombre: s(r.nombre, 80), apellido: s(r.apellido, 80), parentesco: s(normalizarParentesco(r.parentesco), 40), fechaNacimiento: s(r.fechaNacimiento, 20) };
     }).filter((r) => r.nombre || r.apellido),
     disponibilidad: s(h.disponibilidad, 60),
     aspiracionSalarial: s(h.aspiracionSalarial, 60),

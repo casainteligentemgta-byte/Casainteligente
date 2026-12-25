@@ -1,3 +1,5 @@
+import { normalizarTipoSangre } from '@/lib/registro/tipoSangre';
+import { normalizarParentesco } from '@/lib/registro/parentesco';
 /**
  * Hoja de vida FIJA del obrero (formato de la Gaceta Oficial, CCT de la rama construcción).
  *
@@ -132,7 +134,7 @@ export function normalizarGacetaObrero(entrada: unknown, cedula: string): Gaceta
       examenMedicoPrevio: sino(me.examenMedicoPrevio),
       efectuadoPor: s(me.efectuadoPor, 120),
       fechaExamenMedico: s(me.fechaExamenMedico, 20),
-      tipoSangre: s(me.tipoSangre, 10),
+      tipoSangre: s(normalizarTipoSangre(me.tipoSangre), 10),
       enfermedadesPadecidas: s(me.enfermedadesPadecidas, 400),
       incapacidadesFisicasOFuncionales: s(me.incapacidadesFisicasOFuncionales, 400),
     },
@@ -150,7 +152,7 @@ export function normalizarGacetaObrero(entrada: unknown, cedula: string): Gaceta
       return {
         nombre: s(r.nombre, 80),
         apellido: s(r.apellido, 80),
-        parentesco: s(r.parentesco, 40),
+        parentesco: s(normalizarParentesco(r.parentesco), 40),
         fechaNacimiento: s(r.fechaNacimiento, 20),
         noAplica: bool(r.noAplica),
         observaciones: s(r.observaciones, 200),

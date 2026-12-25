@@ -1,4 +1,6 @@
 import type { HojaVidaObreroCompleta, SiNo } from '@/lib/talento/hojaVidaObreroCompleta';
+import { normalizarParentesco } from '@/lib/registro/parentesco';
+import { normalizarTipoSangre } from '@/lib/registro/tipoSangre';
 import type { GacetaPostulacionFormState } from '@/lib/registro/gacetaPostulacionTypes';
 
 function siNo(v: boolean | SiNo): SiNo {
@@ -67,7 +69,7 @@ export function buildHojaVidaFromGacetaForm(
       examenMedicoPrevio: f.examenMedico ? 'si' : 'no',
       efectuadoPor: f.examenMedicoEfectuadoPor.trim(),
       fechaExamenMedico: f.examenMedicoFecha.trim(),
-      tipoSangre: f.tipoSangre.trim(),
+      tipoSangre: normalizarTipoSangre(f.tipoSangre),
       enfermedadesPadecidas: f.enfermedades.trim(),
       incapacidadesFisicasOFuncionales: f.incapacidades.trim(),
     },
@@ -83,7 +85,7 @@ export function buildHojaVidaFromGacetaForm(
     familiaresDependientes: f.familiares.map((r) => ({
       nombre: r.nombre.trim(),
       apellido: r.apellido.trim(),
-      parentesco: r.parentesco.trim(),
+      parentesco: normalizarParentesco(r.parentesco),
       fechaNacimiento: r.fechaNacimiento.trim(),
       noAplica: r.noAplica,
       observaciones: r.observaciones.trim(),

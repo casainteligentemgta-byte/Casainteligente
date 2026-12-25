@@ -1,5 +1,6 @@
 'use client';
 
+import { etiquetaTipoSangre } from '@/lib/registro/tipoSangre';
 import {
   AlertCircle,
   CheckCircle2,
@@ -97,12 +98,12 @@ function codigoNivelBadge(row: Record<string, unknown>): string | null {
 }
 
 function sangreDisplay(row: Record<string, unknown>, h: HojaVidaObreroCompleta): string {
-  return (
+  const v =
     h.antecedentesMedicos.tipoSangre.trim() ||
     str(row, 'salud_tipo_sangre') ||
     str(row, 'grupo_sanguineo') ||
-    '—'
-  );
+    '';
+  return etiquetaTipoSangre(v) || '—';
 }
 
 function alergiasDisplay(row: Record<string, unknown>, h: HojaVidaObreroCompleta): string {
