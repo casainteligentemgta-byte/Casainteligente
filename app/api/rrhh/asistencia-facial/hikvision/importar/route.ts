@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
+import { requireAlgunPermisoWebO503 } from '@/lib/rrhh/asistencia/accesoWeb';
 import { accesoRrhhObra, respuestaErrorDb } from '@/lib/rrhh/asistenciaFacial/server';
 import { parsearAcsEvent } from '@/lib/rrhh/asistenciaFacial/hikvision';
 import { registrarEventosHikvision, type DispositivoRow } from '@/lib/rrhh/asistenciaFacial/hikvisionServer';
@@ -12,6 +13,8 @@ export const dynamic = 'force-dynamic';
  * Body: { dispositivo_id, respuesta: <JSON de AcsEvent> }
  */
 export async function POST(req: Request) {
+  const sesionPermiso = await requireAlgunPermisoWebO503(['equipo.gestionar', 'procura.solicitar', 'almacen.despacho']);
+  if (!sesionPermiso.ok) return sesionPermiso.response;
   const admin = supabaseAdminForRoute();
   if (!admin.ok) return admin.response;
   const body = (await req.json().catch(() => ({}))) as { dispositivo_id?: string; respuesta?: unknown };

@@ -1,11 +1,14 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdminForRoute } from '@/lib/talento/supabase-admin';
+import { requireAlgunPermisoWebO503 } from '@/lib/rrhh/asistencia/accesoWeb';
 import { accesoRrhhObra, resolverSitio, respuestaErrorDb } from '@/lib/rrhh/asistenciaFacial/server';
 import { generarToken, hashToken, pistaToken } from '@/lib/rrhh/asistenciaFacial/tokens';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
+  const sesionPermiso = await requireAlgunPermisoWebO503(['equipo.gestionar', 'procura.solicitar', 'almacen.despacho']);
+  if (!sesionPermiso.ok) return sesionPermiso.response;
   const url = new URL(req.url);
   const admin = supabaseAdminForRoute();
   if (!admin.ok) return admin.response;
@@ -27,6 +30,8 @@ export async function GET(req: Request) {
 
 /** Crea un kiosco. El token se devuelve una sola vez (en la base solo queda su hash). */
 export async function POST(req: Request) {
+  const sesionPermiso = await requireAlgunPermisoWebO503(['equipo.gestionar', 'procura.solicitar', 'almacen.despacho']);
+  if (!sesionPermiso.ok) return sesionPermiso.response;
   const admin = supabaseAdminForRoute();
   if (!admin.ok) return admin.response;
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
@@ -56,6 +61,8 @@ export async function POST(req: Request) {
 
 /** Activa o desactiva un kiosco. */
 export async function PATCH(req: Request) {
+  const sesionPermiso = await requireAlgunPermisoWebO503(['equipo.gestionar', 'procura.solicitar', 'almacen.despacho']);
+  if (!sesionPermiso.ok) return sesionPermiso.response;
   const admin = supabaseAdminForRoute();
   if (!admin.ok) return admin.response;
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
