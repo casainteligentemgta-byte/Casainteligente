@@ -324,6 +324,8 @@ describe('toda ruta abierta del proyecto está revisada', () => {
       '/api/webhook-logs',
       // Foto de factura para la app contable del suegro: valida su propia clave (Bearer)
       '/api/externo/lectura-suegro/factura-foto',
+      // Libro CCO V10 publicado por la app del suegro: valida su propia clave (Bearer)
+      '/api/externo/cco-suegro/sincronizar',
       '/api/telegram',
       '/api/telegram/registrar-webhook',
       // Mini App del depositario: valida la firma de Telegram (initData) antes de entregar nada
